@@ -3,7 +3,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 cd "$root"
 logs=$root/target/check
-all_groups=(java_tests java_format web guards local_checks shell_lint script_tests notices)
+all_groups=(java_tests java_format web guards event_schemas local_checks shell_lint script_tests notices)
 groups=()
 fast=false
 
@@ -56,6 +56,10 @@ web() {
 guards() {
   scripts/permissions.py --check
   scripts/guards.py
+}
+
+event_schemas() {
+  scripts/event-schemas.py
 }
 
 local_checks() {
