@@ -1,0 +1,5 @@
+spring:
+  application:
+    name: fault
+  config:
+    import: [classpath:platform.yaml, classpath:database.yaml]

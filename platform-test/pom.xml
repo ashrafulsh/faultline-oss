@@ -29,6 +29,11 @@
       <artifactId>spring-boot-resttestclient</artifactId>
     </dependency>
     <dependency>
+      <groupId>org.springframework</groupId>
+      <artifactId>spring-jdbc</artifactId>
+      <optional>true</optional>
+    </dependency>
+    <dependency>
       <groupId>org.testcontainers</groupId>
       <artifactId>testcontainers-kafka</artifactId>
     </dependency>
@@ -49,7 +54,9 @@
             <exclude>dev/faultline/platformtest/LocalService*</exclude>
             <exclude>dev/faultline/platformtest/OpenApiContract*</exclude>
             <exclude>dev/faultline/platformtest/PinnedImages*</exclude>
+            <exclude>dev/faultline/platformtest/RoundTrips*</exclude>
             <exclude>dev/faultline/platformtest/ServiceArchitecture*</exclude>
+            <exclude>dev/faultline/platformtest/TenantIsolation*</exclude>
           </excludes>
         </configuration>
       </plugin>
