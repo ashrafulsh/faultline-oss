@@ -10,8 +10,10 @@ import java.util.function.Function;
 import java.util.function.IntFunction;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
+@Transactional
 class JdbcSliceEvents implements SliceEvents {
 
   private final JdbcClient database;
@@ -30,7 +32,7 @@ class JdbcSliceEvents implements SliceEvents {
             """
             insert into slice_event (id, tenant_id, received_at, body)
             select * from unnest(?::uuid[], ?::uuid[], ?::timestamptz[], ?::text[])
-            on conflict (id) do nothing
+            on conflict (tenant_id, id) do nothing
             """)
         .param(column(events, SliceEvent::id, UUID[]::new))
         .param(column(events, SliceEvent::tenantId, UUID[]::new))
@@ -40,6 +42,7 @@ class JdbcSliceEvents implements SliceEvents {
   }
 
   @Override
+  @Transactional(readOnly = true)
   public List<SliceEvent> newest(int limit) {
     return database
         .sql(

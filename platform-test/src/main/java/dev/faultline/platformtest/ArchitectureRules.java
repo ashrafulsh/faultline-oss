@@ -9,8 +9,10 @@ import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.sli
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.AccessTarget.CodeUnitAccessTarget;
 import com.tngtech.archunit.core.domain.JavaAccess;
+import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.lang.ArchRule;
 import java.util.List;
+import java.util.Set;
 
 public final class ArchitectureRules {
 
@@ -19,6 +21,12 @@ public final class ArchitectureRules {
   private static final String ADAPTER = "dev.faultline.*.adapter..";
   private static final String CONFIG = "dev.faultline.*.config..";
   private static final String PLATFORM = "dev.faultline.platform..";
+  private static final Set<String> DATABASE =
+      Set.of(
+          "org.springframework.jdbc.core.JdbcOperations",
+          "org.springframework.jdbc.core.JdbcTemplate",
+          "org.springframework.jdbc.core.simple.JdbcClient",
+          "javax.sql.DataSource");
   private static final String CLOCK = "java.time.Clock";
 
   private static final DescribedPredicate<JavaAccess<?>> READS_THE_WALL_CLOCK =
@@ -35,7 +43,8 @@ public final class ArchitectureRules {
         domainUsesOnlyJava(),
         innerLayersIgnoreAdapters(),
         servicesIgnoreEachOther(),
-        timeComesFromTheInjectedClock());
+        timeComesFromTheInjectedClock(),
+        everyStatementRunsInATransaction());
   }
 
   public static ArchRule domainUsesOnlyJava() {
@@ -73,6 +82,23 @@ public final class ArchitectureRules {
         .should()
         .accessTargetWhere(READS_THE_WALL_CLOCK)
         .allowEmptyShould(true);
+  }
+
+  public static ArchRule everyStatementRunsInATransaction() {
+    return classes()
+        .that()
+        .resideOutsideOfPackage(PLATFORM)
+        .and(DescribedPredicate.describe("use the database", ArchitectureRules::usesTheDatabase))
+        .should()
+        .beAnnotatedWith("org.springframework.transaction.annotation.Transactional")
+        .because("the tenant is set when a transaction begins")
+        .allowEmptyShould(true);
+  }
+
+  private static boolean usesTheDatabase(JavaClass type) {
+    return type.getDirectDependenciesFromSelf().stream()
+        .map(use -> use.getTargetClass().getName())
+        .anyMatch(DATABASE::contains);
   }
 
   private static boolean readsTheWallClock(CodeUnitAccessTarget target) {

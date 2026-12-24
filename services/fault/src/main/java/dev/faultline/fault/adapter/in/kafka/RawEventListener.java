@@ -2,10 +2,15 @@ package dev.faultline.fault.adapter.in.kafka;
 
 import dev.faultline.fault.application.SliceEvents;
 import dev.faultline.fault.domain.SliceEvent;
+import dev.faultline.platform.tenancy.TenantContext;
+import dev.faultline.platform.tenancy.TenantDirectory;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,29 +24,60 @@ import tools.jackson.databind.json.JsonMapper;
 class RawEventListener {
 
   private static final Logger LOG = LoggerFactory.getLogger(RawEventListener.class);
+  private static final Instant LATEST = Instant.parse("9999-12-31T23:59:59Z");
+  private static final int LONGEST_TEXT = 8_192;
 
   private final SliceEvents events;
+  private final TenantDirectory tenants;
   private final JsonMapper json;
 
-  RawEventListener(SliceEvents events, JsonMapper json) {
+  RawEventListener(SliceEvents events, TenantDirectory tenants, JsonMapper json) {
     this.events = events;
+    this.tenants = tenants;
     this.json = json;
   }
 
   record Message(UUID messageId, UUID tenantId, Instant receivedAt, String rawText) {
 
-    boolean isComplete() {
-      return messageId != null && tenantId != null && receivedAt != null && rawText != null;
+    boolean isStorable() {
+      return messageId != null
+          && tenantId != null
+          && receivedAt != null
+          && !receivedAt.isAfter(LATEST)
+          && rawText != null
+          && !rawText.isEmpty()
+          && rawText.codePointCount(0, rawText.length()) <= LONGEST_TEXT
+          && rawText.indexOf(0) < 0;
     }
   }
 
   @KafkaListener(topics = "intake.raw-event.v1", groupId = "fault-normaliser", batch = "true")
   void receive(List<ConsumerRecord<String, String>> poll) {
-    List<SliceEvent> readable = poll.stream().map(this::read).flatMap(Optional::stream).toList();
+    Map<UUID, List<SliceEvent>> readable =
+        poll.stream()
+            .map(this::read)
+            .flatMap(Optional::stream)
+            .collect(Collectors.groupingBy(SliceEvent::tenantId));
+    Set<UUID> known = tenants.known(readable.keySet());
+    readable.forEach(
+        (tenant, ofTenant) -> {
+          if (known.contains(tenant)) {
+            TenantContext.run(tenant, () -> add(ofTenant));
+          } else {
+            LOG.warn(
+                "skipped {} records of the unknown tenant {}, the first is {}",
+                ofTenant.size(),
+                tenant,
+                ofTenant.getFirst().id());
+          }
+        });
+  }
+
+  private void add(List<SliceEvent> ofTenant) {
     try {
-      events.add(readable);
+      events.add(ofTenant);
     } catch (DataIntegrityViolationException refused) {
-      readable.forEach(this::addUnlessRefused);
+      ofTenant.forEach(this::addUnlessRefused);
     }
   }
 
@@ -60,12 +96,12 @@ class RawEventListener {
     }
     try {
       Message message = json.readValue(stored.value(), Message.class);
-      if (message != null && message.isComplete()) {
+      if (message != null && message.isStorable()) {
         return Optional.of(
             new SliceEvent(
                 message.messageId(), message.tenantId(), message.receivedAt(), message.rawText()));
       }
-      LOG.warn("skipped an incomplete record at {}", place(stored));
+      LOG.warn("skipped a record that cannot be stored at {}", place(stored));
     } catch (JacksonException unreadable) {
       LOG.warn("skipped an unreadable record at {}", place(stored));
     }
