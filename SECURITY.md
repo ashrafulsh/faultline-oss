@@ -8,7 +8,7 @@ Say which commit you looked at, what you did, and what you could see or change t
 
 ## What counts
 
-The latest release and the `dev` branch. Until the login exists, everything that can reach the ports can read what is stored; that is known and written in the README.
+The latest release and the `dev` branch. The stack speaks HTTP without encryption and is meant for one machine; that is known and written in the README.
 
 ## Data and logins
 

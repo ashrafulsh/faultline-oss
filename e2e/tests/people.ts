@@ -1,0 +1,37 @@
+import { createHmac } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import type { Page } from '@playwright/test'
+
+interface Login {
+  password: string
+  seed?: string
+}
+
+export const MIRA = 'test-results/mira.json'
+export const NOBODY = { cookies: [], origins: [] }
+
+function loginOf(person: string) {
+  const folder = process.env['FAULTLINE_SECRETS_DIR'] ?? '../secrets'
+  const login = (JSON.parse(readFileSync(`${folder}/people.json`, 'utf8')) as Record<string, Login>)[person]
+  if (!login) throw new Error(`${person} has no login; scripts/up.sh makes one`)
+  return login
+}
+
+function oneTimeCode(seed: string) {
+  const counter = Buffer.alloc(8)
+  counter.writeBigInt64BE(BigInt(Math.floor(Date.now() / 30_000)))
+  const digest = createHmac('sha1', seed).update(counter).digest()
+  const number = digest.readInt32BE((digest.at(-1) ?? 0) & 15) & 0x7fffffff
+  return String(number % 1_000_000).padStart(6, '0')
+}
+
+export async function givePassword(page: Page, person: string) {
+  await page.getByLabel('Username').fill(person)
+  await page.getByRole('textbox', { name: 'Password' }).fill(loginOf(person).password)
+  await page.getByRole('button', { name: 'Sign in' }).click()
+}
+
+export async function giveCode(page: Page, person: string) {
+  await page.getByLabel('One-time code').fill(oneTimeCode(loginOf(person).seed ?? ''))
+  await page.getByRole('button', { name: 'Sign in' }).click()
+}
