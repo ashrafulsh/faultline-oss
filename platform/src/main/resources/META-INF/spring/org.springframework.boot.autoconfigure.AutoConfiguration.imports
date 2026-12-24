@@ -1,3 +1,5 @@
+dev.faultline.platform.config.ClockAutoConfiguration
 dev.faultline.platform.identity.IdentityAutoConfiguration
+dev.faultline.platform.messaging.MessagingAutoConfiguration
 dev.faultline.platform.tenancy.TenancyAutoConfiguration
 dev.faultline.platform.web.PlatformWebAutoConfiguration

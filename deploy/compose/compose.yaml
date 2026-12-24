@@ -58,7 +58,7 @@ services:
       KAFKA_ADDRESS: kafka:9092
       POSTGRES_ADDRESS: postgres:5432
       IDENTITY_KEYS: http://keycloak:8080/realms/faultline/protocol/openid-connect/certs
-    secrets: [postgres_fault_owner, postgres_fault_app]
+    secrets: [postgres_fault_owner, postgres_fault_app, postgres_fault_relay]
     mem_limit: 576m
     healthcheck:
       <<: *service-health
@@ -77,7 +77,7 @@ services:
     environment:
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_superuser
       POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
-    secrets: [postgres_superuser, postgres_fault_owner, postgres_fault_app, postgres_keycloak_owner]
+    secrets: [postgres_superuser, postgres_fault_owner, postgres_fault_app, postgres_fault_relay, postgres_keycloak_owner]
     tmpfs: ["/tmp:size=64m,mode=1777", "/var/run/postgresql:size=1m,uid=70,gid=70"]
     volumes:
       - postgres-data:/var/lib/postgresql
@@ -200,6 +200,7 @@ secrets:
   postgres_superuser: { file: ../../secrets/postgres_superuser }
   postgres_fault_owner: { file: ../../secrets/postgres_fault_owner }
   postgres_fault_app: { file: ../../secrets/postgres_fault_app }
+  postgres_fault_relay: { file: ../../secrets/postgres_fault_relay }
   postgres_keycloak_owner: { file: ../../secrets/postgres_keycloak_owner }
   keycloak_admin: { file: ../../secrets/keycloak_admin }
   keycloak_gateway_client: { file: ../../secrets/keycloak_gateway_client }

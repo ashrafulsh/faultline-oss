@@ -32,6 +32,10 @@ public final class TenantDirectory {
         .set();
   }
 
+  public List<UUID> all() {
+    return database.sql("select tenant_id from tenant_ref").query(UUID.class).list();
+  }
+
   void keep(List<Tenant> tenants) {
     database
         .sql(

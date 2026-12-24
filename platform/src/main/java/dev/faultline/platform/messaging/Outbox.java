@@ -1,0 +1,84 @@
+package dev.faultline.platform.messaging;
+
+import dev.faultline.platform.Uuid7;
+import dev.faultline.platform.tenancy.TenantContext;
+import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+public final class Outbox {
+
+  private static final int LARGEST_PAYLOAD = 1_000_000;
+  private static final String INSERT =
+      """
+      insert into outbox_event
+        (id, broker, tenant_id, topic, msg_key, type, payload, payload_bytes, headers, created_at)
+      values (?, 'KAFKA', ?, ?, ?, ?, ?::json, ?, ?::jsonb, ?)
+      """;
+
+  private final JdbcTemplate database;
+  private final Clock clock;
+
+  Outbox(JdbcTemplate database, Clock clock) {
+    this.database = database;
+    this.clock = clock;
+  }
+
+  public List<UUID> add(List<Event> events) {
+    if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+      throw new IllegalStateException("a message is written in the transaction of its change");
+    }
+    UUID tenant =
+        TenantContext.current()
+            .orElseThrow(() -> new IllegalStateException("a message belongs to a tenant"));
+    Instant now = clock.instant();
+    List<UUID> ids = new ArrayList<>(events.size());
+    List<Object[]> rows = new ArrayList<>(events.size());
+    for (Event event : events) {
+      UUID id = Uuid7.at(now);
+      String payload = Message.JSON.writeValueAsString(event.data());
+      ids.add(id);
+      rows.add(
+          new Object[] {
+            id,
+            tenant,
+            event.topic(),
+            keyOf(tenant, event),
+            event.type(),
+            payload,
+            sizeOf(event, payload),
+            Message.JSON.writeValueAsString(
+                Map.of(
+                    Headers.SCHEMA_VERSION, Integer.toString(event.schemaVersion()),
+                    Headers.OCCURRED_AT, event.occurredAt().toString())),
+            Timestamp.from(now)
+          });
+    }
+    database.batchUpdate(INSERT, rows);
+    return ids;
+  }
+
+  private static String keyOf(UUID tenant, Event event) {
+    if (!Headers.belongsTo(event.key(), tenant)) {
+      throw new IllegalArgumentException(
+          "the key of " + event.type() + " does not begin with the tenant");
+    }
+    return event.key();
+  }
+
+  private static int sizeOf(Event event, String payload) {
+    int bytes = payload.getBytes(StandardCharsets.UTF_8).length;
+    if (bytes > LARGEST_PAYLOAD) {
+      throw new IllegalArgumentException(
+          "the payload of " + event.type() + " is larger than 1,000,000 bytes");
+    }
+    return bytes;
+  }
+}

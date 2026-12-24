@@ -123,7 +123,7 @@ public abstract class TenantIsolation {
             database
                 .sql(
                     """
-                    insert into %1$s
+                    insert into %1$s overriding system value
                     select (jsonb_populate_record(null::%1$s,
                               to_jsonb(own) || jsonb_build_object('tenant_id', ?::text))).*
                       from (select * from %1$s limit 1) own
