@@ -1,10 +1,12 @@
 package dev.faultline.fault;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import dev.faultline.fault.application.SliceEvents;
 import dev.faultline.fault.domain.SliceEvent;
+import dev.faultline.platform.messaging.Headers;
 import dev.faultline.platform.tenancy.TenantContext;
 import dev.faultline.platformtest.LocalService;
 import dev.faultline.platformtest.TestIdentity;
@@ -17,6 +19,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.apache.kafka.clients.admin.NewTopic;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -37,6 +40,7 @@ import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.transaction.support.TransactionOperations;
 import org.testcontainers.containers.Container.ExecResult;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
@@ -81,6 +85,7 @@ class SliceEventsIT {
     assertThat(rowsWith(id)).isEqualTo(1);
     assertThat(
             asTenant(
+                TENANT,
                 () ->
                     database
                         .sql("select body, tenant_id from slice_event where id = ?")
@@ -134,6 +139,27 @@ class SliceEventsIT {
         Arguments.of("x".repeat(8_193), usual),
         Arguments.of("nul \u0000 inside", usual),
         Arguments.of("too far away", "+999999-01-01T00:00:00Z"));
+  }
+
+  @Test
+  void recordsOfEachTenantStayApartAndAnUnknownTenantIsRefused() throws Exception {
+    UUID both = UUID.randomUUID();
+    UUID nobody = UUID.randomUUID();
+    UUID unknown = UUID.randomUUID();
+    UUID last = UUID.randomUUID();
+
+    send(unknown, nobody.toString(), message(nobody, "of nobody"));
+    send(TestIdentity.OSTREL, both.toString(), message(both, "of ostrel"));
+    send(message(both, "of veldmark"));
+    send(message(last, "after them"));
+
+    await()
+        .atMost(LIMIT)
+        .until(() -> rowsWith(last) == 1 && rowsOf(TestIdentity.OSTREL, both) == 1);
+    assertThat(rowsWith(both)).isEqualTo(1);
+    assertThat(rowsWith(nobody)).isZero();
+    assertThat(rowsOf(TestIdentity.OSTREL, nobody)).isZero();
+    assertThat(rowsOf(unknown, nobody)).isZero();
   }
 
   @Test
@@ -264,7 +290,24 @@ class SliceEventsIT {
   }
 
   private void send(String message) throws Exception {
-    kafka.send(TOPIC, TENANT + ":dev", message).get(20, TimeUnit.SECONDS);
+    JsonNode id = isAnObject(message) ? json.readTree(message).get("messageId") : null;
+    send(TENANT, id == null ? UUID.randomUUID().toString() : id.asString(), message);
+  }
+
+  private static boolean isAnObject(String message) {
+    return message != null && message.startsWith("{");
+  }
+
+  private void send(UUID tenant, String id, String message) throws Exception {
+    ProducerRecord<String, String> stored = new ProducerRecord<>(TOPIC, tenant + ":dev", message);
+    Map.of(
+            Headers.MESSAGE_ID, id,
+            Headers.TENANT_ID, tenant.toString(),
+            Headers.TYPE, "raw-event",
+            Headers.SCHEMA_VERSION, "1",
+            Headers.OCCURRED_AT, "2027-01-01T00:00:00Z")
+        .forEach((name, value) -> stored.headers().add(name, value.getBytes(UTF_8)));
+    kafka.send(stored).get(20, TimeUnit.SECONDS);
   }
 
   private String message(UUID id, String text) {
@@ -285,7 +328,12 @@ class SliceEventsIT {
   }
 
   private int rowsWith(UUID id) {
+    return rowsOf(TENANT, id);
+  }
+
+  private int rowsOf(UUID tenant, UUID id) {
     return asTenant(
+        tenant,
         () ->
             database
                 .sql("select count(*) from slice_event where id = ?")
@@ -294,8 +342,8 @@ class SliceEventsIT {
                 .single());
   }
 
-  private <T> T asTenant(Supplier<T> work) {
-    return TenantContext.call(TENANT, () -> transactions.execute(begun -> work.get()));
+  private <T> T asTenant(UUID tenant, Supplier<T> work) {
+    return TenantContext.call(tenant, () -> transactions.execute(begun -> work.get()));
   }
 
   @TestConfiguration(proxyBeanMethods = false)
