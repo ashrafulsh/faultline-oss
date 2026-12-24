@@ -470,6 +470,21 @@ class GatewaySessionIT extends SignedInPeople {
     }
   }
 
+  @Test
+  void loginWrittenInAnotherWayIsCheckedAndCountedLikeEveryOther() {
+    try (TestBrowser browser = new TestBrowser()) {
+      String login = GATEWAY + "/%6Cogin";
+      assertThat(browser.get(login, Map.of("Sec-Fetch-Dest", "image")).statusCode()).isEqualTo(403);
+      assertThat(browser.cookies()).isEmpty();
+      assertThat(
+              IntStream.rangeClosed(1, 11)
+                  .mapToObj(number -> browser.get(login))
+                  .map(TestBrowser::target)
+                  .anyMatch(place -> place.contains("/sign-in/limited")))
+          .isTrue();
+    }
+  }
+
   private double counted(String result) {
     return metrics.counter(LoginPages.METRIC, "result", result).count();
   }

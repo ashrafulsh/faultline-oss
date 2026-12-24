@@ -54,7 +54,7 @@ final class RequestCheck extends OncePerRequestFilter {
           "The request must say how long its body is.");
     }
     String use = request.getHeader("Sec-Fetch-Dest");
-    return LoginStart.PATH.equals(request.getRequestURI()) && use != null && !use.equals("document")
+    return LoginStart.REQUEST.matches(request) && use != null && !use.equals("document")
         ? foreign()
         : null;
   }

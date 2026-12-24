@@ -30,7 +30,7 @@ final class RequestLimit extends OncePerRequestFilter {
   protected void doFilterInternal(
       HttpServletRequest request, HttpServletResponse response, FilterChain chain)
       throws ServletException, IOException {
-    if (LoginStart.PATH.equals(request.getRequestURI())) {
+    if (LoginStart.REQUEST.matches(request)) {
       if (limits.login(request.getRemoteAddr()).isPositive()) {
         metrics.counter(LoginPages.METRIC, "result", "limited").increment();
         response.sendRedirect(LoginStart.page("limited", ReturnPath.askedBy(request)));

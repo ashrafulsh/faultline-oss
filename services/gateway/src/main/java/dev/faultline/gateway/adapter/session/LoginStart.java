@@ -13,6 +13,8 @@ import org.springframework.security.oauth2.client.web.DefaultOAuth2Authorization
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestCustomizers;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestResolver;
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.util.UriComponentsBuilder;
 
 final class LoginStart implements OAuth2AuthorizationRequestResolver {
@@ -21,6 +23,8 @@ final class LoginStart implements OAuth2AuthorizationRequestResolver {
   static final String CALLBACK = "/login/callback";
   static final String RETURN_TO = "returnTo";
 
+  static final RequestMatcher REQUEST =
+      PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, PATH);
   private static final Collection<@Nullable String> OWN_PAGE = Arrays.asList("same-origin", "none");
 
   private final Keycloak keycloak;
@@ -40,9 +44,7 @@ final class LoginStart implements OAuth2AuthorizationRequestResolver {
 
   @Override
   public @Nullable OAuth2AuthorizationRequest resolve(HttpServletRequest request) {
-    if (!HttpMethod.GET.matches(request.getMethod())
-        || !PATH.equals(request.getRequestURI())
-        || !keycloak.answers()) {
+    if (!REQUEST.matches(request) || !keycloak.answers()) {
       return null;
     }
     endTheLoginBefore(request);
