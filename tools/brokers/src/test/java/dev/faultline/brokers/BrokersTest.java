@@ -21,16 +21,26 @@ class BrokersTest {
     Files.writeString(secrets.resolve("kafka_fault"), LONG + "\n");
     Files.writeString(secrets.resolve("postgres_fault_app"), LONG);
 
-    assertThat(Brokers.passwords(secrets)).isEqualTo(Map.of("fault", LONG));
+    assertThat(Brokers.passwords(secrets, "kafka_")).isEqualTo(Map.of("fault", LONG));
   }
 
   @Test
   void shortOrMissingPasswordIsRefused() throws IOException {
-    assertThatThrownBy(() -> Brokers.passwords(secrets)).hasMessageContaining("no password");
+    assertThatThrownBy(() -> Brokers.passwords(secrets, "kafka_"))
+        .hasMessageContaining("no password");
 
     Files.writeString(secrets.resolve("kafka_fault"), "short");
 
-    assertThatThrownBy(() -> Brokers.passwords(secrets)).hasMessageContaining("kafka_fault");
+    assertThatThrownBy(() -> Brokers.passwords(secrets, "kafka_"))
+        .hasMessageContaining("kafka_fault");
+  }
+
+  @Test
+  void definitionsOfAnEarlierStartAreNoPassword() throws IOException {
+    Files.writeString(secrets.resolve("rabbitmq_fault"), LONG);
+    Files.writeString(secrets.resolve("rabbitmq_definitions"), "{}");
+
+    assertThat(Brokers.passwords(secrets, "rabbitmq_")).containsOnlyKeys("fault");
   }
 
   @Test

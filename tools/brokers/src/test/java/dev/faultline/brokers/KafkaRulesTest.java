@@ -31,6 +31,8 @@ class KafkaRulesTest {
         .containsExactlyInAnyOrder(
             "User:fault WRITE TOPIC fault.alarm-changed.v1 LITERAL",
             "User:fault WRITE TRANSACTIONAL_ID fault- PREFIXED",
+            "User:fault READ TOPIC fault.alarm-changed.v1.dlt. PREFIXED",
+            "User:fault DESCRIBE_CONFIGS TOPIC fault.alarm-changed.v1 LITERAL",
             "User:fault READ TOPIC fault.alarm-changed.v1 LITERAL",
             "User:fault READ GROUP fault-live- PREFIXED",
             "User:opsdesk READ TOPIC fault.alarm-changed.v1 LITERAL",
