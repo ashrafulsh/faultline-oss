@@ -5,6 +5,7 @@ import static org.awaitility.Awaitility.await;
 
 import dev.faultline.fault.application.SliceEvents;
 import dev.faultline.fault.domain.SliceEvent;
+import dev.faultline.platform.tenancy.TenantContext;
 import dev.faultline.platformtest.LocalService;
 import java.time.Duration;
 import java.time.Instant;
@@ -12,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.junit.jupiter.api.AfterEach;
@@ -32,6 +34,7 @@ import org.springframework.kafka.config.TopicBuilder;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.client.RestTestClient;
+import org.springframework.transaction.support.TransactionOperations;
 import org.testcontainers.containers.Container.ExecResult;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -50,6 +53,7 @@ class SliceEventsIT {
   @Autowired private KafkaTemplate<String, String> kafka;
   @Autowired private JsonMapper json;
   @Autowired private SliceEvents events;
+  @Autowired private TransactionOperations transactions;
 
   @AfterEach
   void bringEverythingBack() {
@@ -69,11 +73,13 @@ class SliceEventsIT {
     await().atMost(LIMIT).until(() -> rowsWith(last) == 1);
     assertThat(rowsWith(id)).isEqualTo(1);
     assertThat(
-            database
-                .sql("select body, tenant_id from slice_event where id = ?")
-                .param(id)
-                .query()
-                .singleRow())
+            asTenant(
+                () ->
+                    database
+                        .sql("select body, tenant_id from slice_event where id = ?")
+                        .param(id)
+                        .query()
+                        .singleRow()))
         .isEqualTo(Map.of("body", "hello", "tenant_id", TENANT));
   }
 
@@ -153,7 +159,7 @@ class SliceEventsIT {
     Instant later = Instant.parse("2099-01-01T00:00:00Z");
     SliceEvent older = new SliceEvent(UUID.randomUUID(), TENANT, later, "older");
     SliceEvent newer = new SliceEvent(UUID.randomUUID(), TENANT, later.plusSeconds(1), "newer");
-    events.add(List.of(older, newer));
+    TenantContext.run(TENANT, () -> events.add(List.of(older, newer)));
 
     client
         .get()
@@ -238,11 +244,17 @@ class SliceEventsIT {
   }
 
   private int rowsWith(UUID id) {
-    return database
-        .sql("select count(*) from slice_event where id = ?")
-        .param(id)
-        .query(Integer.class)
-        .single();
+    return asTenant(
+        () ->
+            database
+                .sql("select count(*) from slice_event where id = ?")
+                .param(id)
+                .query(Integer.class)
+                .single());
+  }
+
+  private <T> T asTenant(Supplier<T> work) {
+    return TenantContext.call(TENANT, () -> transactions.execute(begun -> work.get()));
   }
 
   @TestConfiguration(proxyBeanMethods = false)

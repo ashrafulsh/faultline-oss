@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchRule;
+import dev.faultline.fixture.adapter.out.RowsInATransaction;
+import dev.faultline.fixture.adapter.out.RowsWithoutATransaction;
 import dev.faultline.fixture.adapter.out.StoredAlarm;
 import dev.faultline.fixture.application.ApplicationMakingItsOwnClock;
 import dev.faultline.fixture.application.ApplicationReadingMilliseconds;
@@ -57,6 +59,13 @@ class ArchitectureRulesTest {
         ArchitectureRules.timeComesFromTheInjectedClock(),
         CleanDomain.class,
         ConfigurationMakingTheClock.class);
+  }
+
+  @Test
+  void repositoryWithoutATransactionIsRefused() {
+    assertViolated(
+        ArchitectureRules.everyStatementRunsInATransaction(), RowsWithoutATransaction.class);
+    assertHeld(ArchitectureRules.everyStatementRunsInATransaction(), RowsInATransaction.class);
   }
 
   private static void assertViolated(ArchRule rule, Class<?>... classes) {
