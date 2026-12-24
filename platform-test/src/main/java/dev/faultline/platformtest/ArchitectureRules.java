@@ -1,0 +1,89 @@
+package dev.faultline.platformtest;
+
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
+
+import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.core.domain.AccessTarget.CodeUnitAccessTarget;
+import com.tngtech.archunit.core.domain.JavaAccess;
+import com.tngtech.archunit.lang.ArchRule;
+import java.util.List;
+
+public final class ArchitectureRules {
+
+  private static final String DOMAIN = "dev.faultline.*.domain..";
+  private static final String APPLICATION = "dev.faultline.*.application..";
+  private static final String ADAPTER = "dev.faultline.*.adapter..";
+  private static final String CONFIG = "dev.faultline.*.config..";
+  private static final String PLATFORM = "dev.faultline.platform..";
+  private static final String CLOCK = "java.time.Clock";
+
+  private static final DescribedPredicate<JavaAccess<?>> READS_THE_WALL_CLOCK =
+      DescribedPredicate.describe(
+          "target reads the time without an injected clock",
+          access ->
+              access.getTarget() instanceof CodeUnitAccessTarget target
+                  && readsTheWallClock(target));
+
+  private ArchitectureRules() {}
+
+  public static List<ArchRule> all() {
+    return List.of(
+        domainUsesOnlyJava(),
+        innerLayersIgnoreAdapters(),
+        servicesIgnoreEachOther(),
+        timeComesFromTheInjectedClock());
+  }
+
+  public static ArchRule domainUsesOnlyJava() {
+    return classes()
+        .that()
+        .resideInAPackage(DOMAIN)
+        .should()
+        .onlyDependOnClassesThat(resideInAnyPackage("java..", DOMAIN))
+        .allowEmptyShould(true);
+  }
+
+  public static ArchRule innerLayersIgnoreAdapters() {
+    return noClasses()
+        .that()
+        .resideInAnyPackage(DOMAIN, APPLICATION)
+        .should()
+        .dependOnClassesThat()
+        .resideInAPackage(ADAPTER)
+        .allowEmptyShould(true);
+  }
+
+  public static ArchRule servicesIgnoreEachOther() {
+    return slices()
+        .matching("dev.faultline.(*)..")
+        .namingSlices("$1")
+        .should()
+        .notDependOnEachOther()
+        .ignoreDependency(DescribedPredicate.alwaysTrue(), resideInAPackage(PLATFORM))
+        .allowEmptyShould(true);
+  }
+
+  public static ArchRule timeComesFromTheInjectedClock() {
+    return noClasses()
+        .that(DescribedPredicate.not(resideInAPackage(CONFIG)))
+        .should()
+        .accessTargetWhere(READS_THE_WALL_CLOCK)
+        .allowEmptyShould(true);
+  }
+
+  private static boolean readsTheWallClock(CodeUnitAccessTarget target) {
+    String owner = target.getOwner().getName();
+    boolean takesAClock =
+        target.getRawParameterTypes().stream().anyMatch(type -> type.getName().equals(CLOCK));
+    return switch (target.getName()) {
+      case "now" -> owner.startsWith("java.time.") && !takesAClock;
+      case "currentTimeMillis" -> owner.equals("java.lang.System");
+      case "<init>" -> owner.equals("java.util.Date") && target.getRawParameterTypes().isEmpty();
+      default -> owner.equals(CLOCK) && target.getName().startsWith("system");
+    };
+  }
+}
