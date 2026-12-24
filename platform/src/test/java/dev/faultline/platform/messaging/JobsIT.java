@@ -315,7 +315,7 @@ class JobsIT extends MessagingTest {
 
   private static Connection connectionOf(String user, String password) throws Exception {
     ConnectionFactory factory = new ConnectionFactory();
-    factory.setHost(LocalService.rabbit().getHost());
+    factory.setHost("127.0.0.1");
     factory.setPort(LocalService.rabbit().getMappedPort(5672));
     factory.setVirtualHost("faultline");
     factory.setUsername(user);
