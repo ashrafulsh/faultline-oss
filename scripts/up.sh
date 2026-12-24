@@ -2,7 +2,7 @@
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-declare -A profile_mib=([core]=2784 [full]=2784)
+declare -A profile_mib=([core]=3488 [full]=3488)
 first_port=21100
 last_port=21199
 spare_mib=512
@@ -36,6 +36,8 @@ needed=$((${profile_mib[$profile]} + spare_mib))
 
 check_files() {
   docker info >/dev/null 2>&1 || refuse "cannot start: Docker does not answer"
+  python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null ||
+    refuse "cannot start: Python 3.9 or newer is missing"
   [ -s "$secrets_dir/postgres_superuser" ] || ! docker volume inspect "${project}_postgres-data" >/dev/null 2>&1 ||
     refuse "cannot start: data of an earlier start exists but its passwords are gone; it may belong to another copy of this repository: start it there, or restore secrets/, or delete that data for good: scripts/down.sh --delete-data"
 }
@@ -122,7 +124,7 @@ mkdir -p "$root/.local"
 exec 9>"$root/.local/start.lock"
 flock --nonblock 9 || refuse "cannot start: another start is running"
 "$root/scripts/secrets.sh"
-"$root/scripts/pull.sh" JRE POSTGRES KAFKA
+"$root/scripts/pull.sh" JRE POSTGRES KAFKA KEYCLOAK
 if $build; then "$root/scripts/build.sh"; fi
 
 restarts_before=$(restart_counts)
@@ -133,6 +135,7 @@ compose exec -T postgres bash -s <"$root/deploy/compose/postgres/init.sh"
 mapfile -t wanted < <(docker compose --project-name "$project" --env-file "$root/deploy/compose/images.txt" \
   --file "$root/deploy/compose/compose.yaml" --profile "$profile" config --services)
 start "${wanted[@]}"
+FAULTLINE_SECRETS_DIR=$secrets_dir "$root/scripts/people.py" create
 echo "open http://localhost:$first_port, now watching for restarts until second $watch_seconds"
 remaining=$((watch_seconds - (SECONDS - started)))
 [ "$remaining" -le 0 ] || sleep "$remaining"

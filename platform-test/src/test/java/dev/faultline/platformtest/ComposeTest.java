@@ -11,6 +11,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -32,7 +33,7 @@ class ComposeTest {
   }
 
   @ParameterizedTest
-  @CsvSource({"core, 2784", "full, 2784"})
+  @CsvSource({"core, 3488", "full, 3488"})
   void limitsAddUpToWhatTheStartScriptAsksFor(String profile, int mebibytes) throws IOException {
     int total =
         services().values().stream()
@@ -43,6 +44,19 @@ class ComposeTest {
     assertThat(total).isEqualTo(mebibytes);
     assertThat(Files.readString(REPOSITORY.resolve("scripts/up.sh")))
         .contains("[" + profile + "]=" + mebibytes);
+  }
+
+  @Test
+  void f02_keycloakBuildVolumeBelongsToOneImage() throws IOException {
+    String image =
+        Files.readAllLines(REPOSITORY.resolve("deploy/compose/images.txt")).stream()
+            .filter(line -> line.startsWith("KEYCLOAK_IMAGE="))
+            .map(line -> line.replaceAll(".*@sha256:(.{12}).*", "$1"))
+            .findFirst()
+            .orElseThrow();
+
+    assertThat(Files.readString(REPOSITORY.resolve("deploy/compose/compose.yaml")))
+        .contains("name: faultline-oss_keycloak-build-" + image + "\n");
   }
 
   private static void assertConfined(Map<String, Object> service) {

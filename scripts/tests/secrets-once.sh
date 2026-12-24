@@ -18,10 +18,10 @@ first=$(fingerprint)
 [ "$first" = "$(fingerprint)" ] || { echo "FAIL a second run changed a secret"; exit 1; }
 echo "PASS a second run changes nothing"
 
-for name in postgres_superuser postgres_fault_owner postgres_fault_app; do
+for name in postgres_superuser postgres_fault_{owner,app} postgres_keycloak_owner keycloak_{admin,gateway_client,scripts_client}; do
   length=$(wc -c <"$FAULTLINE_SECRETS_DIR/$name")
   [ "$length" -eq 48 ] || { echo "FAIL $name has $length characters, expected 48"; exit 1; }
 done
-[ "$(sort -u "$FAULTLINE_SECRETS_DIR"/* | wc -c)" -ge 144 ] || { echo "FAIL two passwords are the same"; exit 1; }
+[ "$(sort -u "$FAULTLINE_SECRETS_DIR"/* | wc -c)" -ge 336 ] || { echo "FAIL two passwords are the same"; exit 1; }
 [ "$(stat -c %a "$FAULTLINE_SECRETS_DIR")" = 700 ] || { echo "FAIL the folder is open to others"; exit 1; }
 echo "PASS passwords are long, different and in a private folder"

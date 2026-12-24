@@ -1,0 +1,184 @@
+#!/usr/bin/env python3
+import base64
+import hashlib
+import hmac
+import json
+import os
+import pathlib
+import secrets
+import string
+import struct
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+SECRETS = pathlib.Path(os.environ.get("FAULTLINE_SECRETS_DIR", ROOT / "secrets"))
+SERVER = os.environ.get("FAULTLINE_KEYCLOAK", "http://127.0.0.1:21101")
+REALM = f"{SERVER}/admin/realms/faultline"
+LETTERS = string.ascii_letters + string.digits
+VELDMARK = "11111111-1111-7111-8111-111111111111"
+OSTREL = "22222222-2222-7222-8222-222222222222"
+
+PEOPLE = [
+    ("mira.holt", "Mira", "Holt", "noc_operator", VELDMARK),
+    ("tomas.riel", "Tomas", "Riel", "noc_supervisor", VELDMARK),
+    ("ines.varga", "Ines", "Varga", "network_engineer", VELDMARK),
+    ("oskar.lind", "Oskar", "Lind", "service_manager", VELDMARK),
+    ("petra.noor", "Petra", "Noor", "tenant_admin", VELDMARK),
+    ("julian.aske", "Julian", "Aske", "auditor", VELDMARK),
+    ("root.platform", "Platform", "Admin", "platform_admin", None),
+    ("dario.pinho", "Dario", "Pinho", "noc_operator", OSTREL),
+]
+DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+WITH_CODE = {"noc_supervisor", "network_engineer", "tenant_admin", "platform_admin"}
+
+
+def send(method, url, data, headers):
+    request = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with DIRECT.open(request, timeout=20) as response:
+            content = response.read()
+            return json.loads(content) if content else None
+    except urllib.error.HTTPError as refused:
+        detail = refused.read().decode(errors="replace")
+        sys.exit(f"Keycloak refused {method} {urllib.parse.urlsplit(url).path}: {refused.code} {detail}")
+    except OSError as away:
+        sys.exit(f"Keycloak does not answer at {SERVER}: {away}")
+
+
+class Admin:
+    def __init__(self):
+        form = {
+            "grant_type": "client_credentials",
+            "client_id": "faultline-scripts",
+            "client_secret": (SECRETS / "keycloak_scripts_client").read_text(encoding="utf-8"),
+        }
+        answer = send(
+            "POST",
+            f"{SERVER}/realms/faultline/protocol/openid-connect/token",
+            urllib.parse.urlencode(form).encode(),
+            {"Content-Type": "application/x-www-form-urlencoded"},
+        )
+        self.headers = {
+            "Authorization": f"Bearer {answer['access_token']}",
+            "Content-Type": "application/json",
+        }
+
+    def call(self, method, path, body=None):
+        return send(method, REALM + path, None if body is None else json.dumps(body).encode(), self.headers)
+
+    def find(self, username):
+        found = self.call("GET", "/users?" + urllib.parse.urlencode({"username": username, "exact": "true"}))
+        return found[0] if found else None
+
+    def create(self, person, login):
+        username, first, last, _, tenant = person
+        self.call(
+            "POST",
+            "/users",
+            {
+                "username": username,
+                "firstName": first,
+                "lastName": last,
+                "enabled": True,
+                "attributes": owned_by(tenant),
+                "credentials": credentials(login),
+            },
+        )
+        return self.find(username)
+
+    def give_role(self, user, role):
+        described = self.call("GET", f"/roles/{role}")
+        self.call(
+            "POST",
+            f"/users/{user['id']}/role-mappings/realm",
+            [{"id": described["id"], "name": role}],
+        )
+
+
+def owned_by(tenant):
+    return {"tenant_id": [tenant]} if tenant else {}
+
+
+def credentials(login):
+    kept = [{"type": "password", "value": login["password"], "temporary": False}]
+    if "seed" in login:
+        kept.append(
+            {
+                "type": "otp",
+                "userLabel": "demo",
+                "secretData": json.dumps({"value": login["seed"]}),
+                "credentialData": json.dumps(
+                    {"subType": "totp", "digits": 6, "period": 30, "algorithm": "HmacSHA1", "counter": 0}
+                ),
+            }
+        )
+    return kept
+
+
+def text(length):
+    return "".join(secrets.choice(LETTERS) for _ in range(length))
+
+
+def logins():
+    file = SECRETS / "people.json"
+    return json.loads(file.read_text(encoding="utf-8")) if file.exists() else {}
+
+
+def new_login(role):
+    return {"password": text(20)} | ({"seed": text(20)} if role in WITH_CODE else {})
+
+
+def keep(known):
+    draft = SECRETS / "people.json.new"
+    with open(os.open(draft, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as target:
+        json.dump(known, target, indent=2)
+    os.replace(draft, SECRETS / "people.json")
+
+
+def create():
+    known = logins()
+    admin = Admin()
+    for person in PEOPLE:
+        username, _, _, role, tenant = person
+        user = admin.find(username)
+        if user and user.get("attributes", {}) != owned_by(tenant):
+            sys.exit(f"{username} exists with other attributes; delete the user in Keycloak first")
+        if username not in known:
+            known[username] = new_login(role)
+            if user:
+                admin.call("DELETE", f"/users/{user['id']}")
+                user = None
+        user = user or admin.create(person, known[username])
+        admin.give_role(user, role)
+    keep(known)
+    print("people are ready, scripts/passwords.sh prints their logins")
+
+
+def one_time_code(seed):
+    digest = hmac.new(seed.encode(), struct.pack(">Q", int(time.time()) // 30), hashlib.sha1).digest()
+    start = digest[-1] & 15
+    return f"{(struct.unpack('>I', digest[start:start + 4])[0] & 0x7FFFFFFF) % 1_000_000:06d}"
+
+
+def show():
+    known = logins()
+    if not known:
+        sys.exit("there are no logins yet; start the stack first: scripts/up.sh core")
+    print(f"{'login':<15} {'role':<18} {'password':<21} {'code now':<9} key for an authenticator")
+    for username, _, _, role, _ in PEOPLE:
+        login = known[username]
+        seed = login.get("seed")
+        code = one_time_code(seed) if seed else "-"
+        key = base64.b32encode(seed.encode()).decode() if seed else ""
+        print(f"{username:<15} {role:<18} {login['password']:<21} {code:<9} {key}".rstrip())
+
+
+COMMANDS = {"create": create, "show": show}
+
+if len(sys.argv) != 2 or sys.argv[1] not in COMMANDS:
+    sys.exit("usage: scripts/people.py create|show")
+COMMANDS[sys.argv[1]]()

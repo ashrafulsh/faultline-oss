@@ -4,11 +4,11 @@ Faultline is an operations support system for telecom networks: it takes what ne
 
 **State**: under construction. One thin path works end to end: a syslog line arrives over UDP, travels through Kafka, is stored in Postgres and shows in the browser. Everything else arrives one pull request at a time, and [CHANGELOG.md](CHANGELOG.md) says what is there.
 
-> **Do not expose it.** There is no login yet. Every port is bound to `127.0.0.1`, and it has to stay that way until there is one.
+> **Do not expose it.** The pages do not ask for a login yet. Every port is bound to `127.0.0.1`, and it has to stay that way until there is one.
 
 ## Quick start
 
-You need Linux and Docker with 4 GiB of memory free.
+You need Linux with Python 3.9 or newer, and Docker with 4 GiB of memory free.
 
 ```
 git clone https://github.com/ashrafulsh/faultline-oss.git && cd faultline-oss
