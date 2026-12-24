@@ -13,7 +13,8 @@ import org.testcontainers.utility.MountableFile;
 
 public enum LocalService {
   POSTGRES(postgres(), LocalService::postgresSettings),
-  KAFKA(kafka(), LocalService::kafkaSettings);
+  KAFKA(kafka(), LocalService::kafkaSettings),
+  REDIS(redis(), LocalService::redisSettings);
 
   private final GenericContainer<?> container;
   private final Function<GenericContainer<?>, Map<String, String>> settings;
@@ -74,6 +75,35 @@ public enum LocalService {
     Map<String, String> settings = new LinkedHashMap<>(Passwords.DATABASE);
     settings.put("POSTGRES_ADDRESS", container.getHost() + ":" + container.getMappedPort(5432));
     return settings;
+  }
+
+  private static final class RedisPassword {
+    static final String GATEWAY = UUID.randomUUID().toString();
+  }
+
+  private static GenericContainer<?> redis() {
+    GenericContainer<?> container =
+        new GenericContainer<>(PinnedImages.named("REDIS", "redis"))
+            .withCopyFileToContainer(
+                MountableFile.forHostPath(
+                    PinnedImages.REPOSITORY.resolve("deploy/compose/redis/start.sh")),
+                "/start.sh")
+            .withCopyToContainer(
+                Transferable.of(RedisPassword.GATEWAY), "/run/secrets/redis_gateway")
+            .withCopyToContainer(
+                Transferable.of(UUID.randomUUID().toString()), "/run/secrets/redis_operator")
+            .withCommand("sh", "/start.sh");
+    container.setPortBindings(List.of("127.0.0.1::6379"));
+    container.addExposedPort(6379);
+    return container;
+  }
+
+  private static Map<String, String> redisSettings(GenericContainer<?> container) {
+    return Map.of(
+        "REDIS_ADDRESS",
+        container.getHost() + ":" + container.getMappedPort(6379),
+        "redis_gateway",
+        RedisPassword.GATEWAY);
   }
 
   private static GenericContainer<?> kafka() {

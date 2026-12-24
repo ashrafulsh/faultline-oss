@@ -2,7 +2,7 @@ import 'antd/dist/reset.css'
 import './fonts.css'
 import './ui.css'
 import { App, ConfigProvider } from 'antd'
-import { useLayoutEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { use, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { keep, readKept } from './kept'
 import { LookContext, UiContext, type UiSettings } from './settings'
 import { antTheme, themeVariables, type Look } from './theme'
@@ -22,6 +22,10 @@ function watchMotion(tell: () => void) {
   return () => {
     wish.removeEventListener('change', tell)
   }
+}
+
+export function UiFor({ children, ...person }: Partial<UiSettings> & { children: ReactNode }) {
+  return <UiContext value={{ ...use(UiContext), ...person }}>{children}</UiContext>
 }
 
 export function UiProvider({ children, ...given }: Partial<UiSettings> & { children: ReactNode }) {

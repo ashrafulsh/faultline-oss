@@ -1,10 +1,28 @@
 server:
   port: 21100
+  servlet:
+    session:
+      cookie:
+        name: FLSESSION
+        path: /
+        http-only: true
+        secure: true
+        same-site: lax
 spring:
   application:
     name: gateway
   config:
-    import: classpath:platform.yaml
+    import: [classpath:platform.yaml, classpath:tenants.yaml]
+  data:
+    redis:
+      url: redis://gateway:${redis_gateway}@${REDIS_ADDRESS:127.0.0.1:21114}
+      connect-timeout: 2s
+      timeout: 2s
+  session:
+    timeout: 30m
+    data:
+      redis:
+        namespace: fl:sess
   cloud:
     gateway:
       server:
@@ -23,3 +41,15 @@ spring:
       cache:
         cachecontrol:
           no-cache: true
+faultline:
+  gateway:
+    address: ${GATEWAY_ADDRESS:http://localhost:21100}
+    issuer: ${IDENTITY_ISSUER:http://localhost:21101/realms/faultline}
+    keycloak: ${KEYCLOAK_ADDRESS:http://127.0.0.1:21101}
+    client-secret: ${keycloak_gateway_client}
+    session-key: ${gateway_session_key}
+    logins-per-minute: 10
+management:
+  health:
+    redis:
+      enabled: false

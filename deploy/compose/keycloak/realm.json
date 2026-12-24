@@ -1,6 +1,7 @@
 {
   "realm": "faultline",
   "displayName": "Faultline",
+  "loginTheme": "faultline",
   "enabled": true,
   "sslRequired": "external",
   "registrationAllowed": false,
@@ -115,9 +116,7 @@
       ],
       "webOrigins": [],
       "attributes": {
-        "pkce.code.challenge.method": "S256",
-        "backchannel.logout.url": "${GATEWAY_INSIDE_ADDRESS}/login/ended",
-        "backchannel.logout.session.required": "true"
+        "pkce.code.challenge.method": "S256"
       },
       "defaultClientScopes": [
         "basic",

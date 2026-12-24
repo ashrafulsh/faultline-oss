@@ -5,6 +5,8 @@ info:
   license: { name: Apache-2.0, url: "https://www.apache.org/licenses/LICENSE-2.0.txt" }
 servers:
   - url: http://localhost:21100
+security:
+  - accessToken: []
 tags:
   - name: SliceEvents
 paths:
@@ -13,6 +15,7 @@ paths:
       operationId: listSliceEvents
       tags: [SliceEvents]
       summary: Newest received lines first
+      x-permission: alarm:read
       parameters:
         - name: limit
           in: query
@@ -28,12 +31,27 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
+        "401":
+          description: The access token is missing or not good
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "403":
+          description: The role has no permission, or the tenant is unknown or suspended
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
         "503":
-          description: The database cannot be reached
+          description: The database or the sign-in service cannot be reached
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
 components:
+  securitySchemes:
+    accessToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
   schemas:
     SliceEventPage:
       type: object

@@ -2,7 +2,7 @@
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-declare -A profile_mib=([core]=3488 [full]=3488)
+declare -A profile_mib=([core]=3584 [full]=3584)
 first_port=21100
 last_port=21199
 spare_mib=512
@@ -124,7 +124,7 @@ mkdir -p "$root/.local"
 exec 9>"$root/.local/start.lock"
 flock --nonblock 9 || refuse "cannot start: another start is running"
 "$root/scripts/secrets.sh"
-"$root/scripts/pull.sh" JRE POSTGRES KAFKA KEYCLOAK
+"$root/scripts/pull.sh" JRE POSTGRES KAFKA KEYCLOAK REDIS
 if $build; then "$root/scripts/build.sh"; fi
 
 restarts_before=$(restart_counts)

@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test'
+import { MIRA } from './tests/people.ts'
 
 export default defineConfig({
   testDir: 'tests',
@@ -14,4 +15,8 @@ export default defineConfig({
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',
   },
+  projects: [
+    { name: 'sign-in', testMatch: 'sign-in.setup.ts' },
+    { name: 'product', dependencies: ['sign-in'], use: { storageState: MIRA } },
+  ],
 })

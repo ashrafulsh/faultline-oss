@@ -125,12 +125,13 @@ body {
   display: none;
 }
 .fl-content {
+  isolation: isolate;
   min-width: 0;
   border-left: 1px solid var(--fl-line);
   padding-bottom: var(--fl-space-5);
   outline: none;
 }
-.fl-content > :not(.fl-page-header, .fl-list, .fl-table-tools, section, .fl-bones-rows) {
+.fl-content > :not(.fl-page-header, .fl-announced, .fl-list, .fl-table-tools, section, .fl-bones-rows) {
   margin-inline: var(--fl-gutter);
 }
 .fl-page-header {
@@ -145,6 +146,56 @@ body {
 }
 .fl-page-header > div {
   min-width: 0;
+}
+.fl-page-header .fl-under-title {
+  max-width: 720px;
+  margin: var(--fl-space-1) 0 0;
+  text-wrap: pretty;
+}
+.fl-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fl-space-2) var(--fl-space-3);
+  padding: var(--fl-space-2) var(--fl-gutter);
+  border-bottom: 1px solid var(--fl-line);
+  background: var(--fl-surface);
+}
+.fl-notice > .anticon {
+  color: var(--fl-warn);
+}
+.fl-notice > span:not(.anticon) {
+  flex: 1 1 200px;
+}
+.fl-notice > .ant-btn {
+  margin-left: auto;
+}
+.fl-account {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.fl-account strong {
+  font-weight: 600;
+}
+.fl-account > :is(.fl-muted, .fl-danger) {
+  font-size: var(--fl-text-small);
+}
+.fl-plain {
+  --fl-gutter: 0px;
+  box-sizing: border-box;
+  max-width: 392px;
+  margin: 0 auto;
+  padding: max(var(--fl-space-6), 16vh) var(--fl-space-4) var(--fl-space-6);
+}
+.fl-plain .fl-brand {
+  padding: 0;
+}
+.fl-plain p {
+  margin: 0 0 var(--fl-space-5);
+  text-wrap: pretty;
 }
 .fl-page-header h1 {
   margin: 0;

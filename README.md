@@ -4,7 +4,7 @@ Faultline is an operations support system for telecom networks: it takes what ne
 
 **State**: under construction. One thin path works end to end: a syslog line arrives over UDP, travels through Kafka, is stored in Postgres and shows in the browser. Everything else arrives one pull request at a time, and [CHANGELOG.md](CHANGELOG.md) says what is there.
 
-> **Do not expose it.** The pages do not ask for a login yet. Every port is bound to `127.0.0.1`, and it has to stay that way until there is one.
+> **Do not expose it.** It speaks HTTP without encryption and starts with invented logins. Every port is bound to `127.0.0.1`; keep it that way.
 
 ## Quick start
 
@@ -15,7 +15,7 @@ git clone https://github.com/ashrafulsh/faultline-oss.git && cd faultline-oss
 scripts/up.sh core
 ```
 
-Open <http://localhost:21100>, then send a line to the syslog port:
+Open <http://localhost:21100> and sign in. `scripts/passwords.sh` shows one invented login per role; `mira.holt` is an operator and needs no one-time code. Then send a line to the syslog port:
 
 ```
 printf '<34>1 2027-01-01T00:00:00Z demo app - - - hello' | nc -u -w1 127.0.0.1 21131
@@ -29,17 +29,18 @@ It is on the page within a few seconds.
 
 | Service | Port | Job |
 |---|---|---|
-| gateway | 21100 | the only entry for browsers, serves the pages |
+| gateway | 21100 | the only entry for browsers: signs people in, serves the pages |
 | intake | 21131/udp | listens to the network |
 | fault | none | keeps what arrived |
 
-Three more follow. Why they are separate: [ADR-002](docs/adr/002-services.md). What each container uses: [memory](docs/memory.md). What was measured before the design: [spikes](docs/spikes.md).
+Three more follow. Why they are separate: [ADR-002](docs/adr/002-services.md). Who may see what: [access](docs/security/access.md). What each container uses: [memory](docs/memory.md). What was measured before the design: [spikes](docs/spikes.md).
 
 ## Look inside
 
 ```
 scripts/sql.sh fault "select received_at, body from slice_event order by id desc limit 5"
 scripts/topic.sh intake.raw-event.v1 1
+scripts/redis.sh --scan --pattern 'fl:sess:*'
 ```
 
 ## Checks

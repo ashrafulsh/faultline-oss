@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App, routes } from '../App'
+import { signedIn } from '../session/testing'
 
 const server = vi.fn<typeof fetch>()
 const line = { id: '019430c2-7a00-7000-8000-000000000001', receivedAt: '2027-01-01T00:00:00.123Z', body: '<34>1 hello' }
@@ -13,7 +14,7 @@ function answer(status: number, content: unknown) {
 }
 
 beforeEach(() => {
-  vi.stubGlobal('fetch', server)
+  vi.stubGlobal('fetch', signedIn(server))
 })
 
 afterEach(() => {

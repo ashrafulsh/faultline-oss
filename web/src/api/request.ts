@@ -1,6 +1,8 @@
 import type { Problem } from '../../target/generated/fault'
+import { live } from '../session/live'
 
 const TIME_LIMIT = 15_000
+export const SIGNED_OUT = 401
 
 export class RequestFailed extends Error {
   readonly traceId: string
@@ -23,10 +25,14 @@ export async function request<T>(url: string, options: RequestInit): Promise<T> 
   const traceId = randomHex(16)
   const timeLimit = AbortSignal.timeout(TIME_LIMIT)
   const signal = options.signal ? AbortSignal.any([options.signal, timeLimit]) : timeLimit
-  const response = await fetch(url, { ...options, signal, headers: { ...options.headers, traceparent: `00-${traceId}-${randomHex(8)}-01` } }).catch((failure: unknown) => {
+  const headers = new Headers(options.headers)
+  headers.set('traceparent', `00-${traceId}-${randomHex(8)}-01`)
+  if ((options.method ?? 'GET') !== 'GET') headers.set('X-CSRF-Token', live.csrfToken)
+  const response = await fetch(url, { ...options, signal, headers }).catch((failure: unknown) => {
     if (options.signal?.aborted) throw failure
     throw new RequestFailed('The server cannot be reached. Try again in a moment.', traceId)
   })
+  if (response.status < 500 && response.status !== SIGNED_OUT) live.answeredAt = Date.now()
   const isJson = response.headers.get('content-type')?.includes('json') ?? false
   const content: unknown = isJson ? await response.json() : undefined
   if (!response.ok) {

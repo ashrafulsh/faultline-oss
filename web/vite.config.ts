@@ -2,7 +2,8 @@ import react from '@vitejs/plugin-react'
 import type { BuildEnvironmentOptions } from 'vite'
 import { defineConfig } from 'vitest/config'
 
-const SAFE_PAGE = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'"
+const SAFE_PAGE = "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; style-src 'self' 'unsafe-inline'"
+const GATEWAY = 'http://127.0.0.1:21100'
 
 export const parted: BuildEnvironmentOptions = {
   manifest: true,
@@ -16,7 +17,7 @@ export default defineConfig(({ mode }) => ({
     host: '127.0.0.1',
     port: 21150,
     strictPort: true,
-    proxy: { '/api': 'http://127.0.0.1:21100' },
+    proxy: { '/api': GATEWAY, '/login': GATEWAY, '/logout': GATEWAY },
   },
   preview: { host: '127.0.0.1', port: 21150, strictPort: true, headers: { 'Content-Security-Policy': SAFE_PAGE } },
   build: { ...parted, outDir: mode === 'gallery' ? 'target/gallery' : 'dist' },

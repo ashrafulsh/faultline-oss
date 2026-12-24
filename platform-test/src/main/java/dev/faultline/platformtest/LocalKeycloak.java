@@ -35,8 +35,12 @@ public final class LocalKeycloak {
     return "http://localhost:" + GATEWAY_PORT;
   }
 
+  public static String address() {
+    return "http://localhost:" + PORT;
+  }
+
   public static String issuer() {
-    return "http://localhost:" + PORT + "/realms/faultline";
+    return address() + "/realms/faultline";
   }
 
   public static void makePeople() {
@@ -71,7 +75,7 @@ public final class LocalKeycloak {
           new ProcessBuilder(
               PinnedImages.REPOSITORY.resolve("scripts/people.py").toString(), "create");
       script.environment().put("FAULTLINE_SECRETS_DIR", folder.toString());
-      script.environment().put("FAULTLINE_KEYCLOAK", "http://localhost:" + PORT);
+      script.environment().put("FAULTLINE_KEYCLOAK", address());
       Process run = script.redirectErrorStream(true).start();
       String output = new String(run.getInputStream().readAllBytes());
       if (run.waitFor() != 0) {
@@ -92,13 +96,20 @@ public final class LocalKeycloak {
                 MountableFile.forHostPath(
                     PinnedImages.REPOSITORY.resolve("deploy/compose/keycloak/realm.json")),
                 "/opt/keycloak/data/import/faultline-realm.json")
-            .withEnv("KC_HOSTNAME", "http://localhost:" + PORT)
+            .withCopyFileToContainer(
+                MountableFile.forHostPath(
+                    PinnedImages.REPOSITORY.resolve(
+                        "deploy/compose/keycloak/theme/theme.properties")),
+                "/opt/keycloak/themes/faultline/login/theme.properties")
+            .withCopyFileToContainer(
+                MountableFile.forHostPath(
+                    PinnedImages.REPOSITORY.resolve("deploy/compose/keycloak/theme/css")),
+                "/opt/keycloak/themes/faultline/login/resources/css")
+            .withEnv("KC_HOSTNAME", address())
             .withEnv("KC_HOSTNAME_BACKCHANNEL_DYNAMIC", "true")
             .withEnv("GATEWAY_CLIENT_SECRET", GATEWAY_SECRET)
             .withEnv("SCRIPTS_CLIENT_SECRET", SCRIPTS_SECRET)
             .withEnv("GATEWAY_ADDRESS", gatewayAddress())
-            .withEnv("GATEWAY_INSIDE_ADDRESS", "http://host.docker.internal:" + GATEWAY_PORT)
-            .withExtraHost("host.docker.internal", "host-gateway")
             .withCommand("start-dev", "--import-realm")
             .waitingFor(
                 Wait.forHttp("/realms/faultline")

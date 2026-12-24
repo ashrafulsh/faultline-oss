@@ -25,12 +25,19 @@ class WebPages implements WebMvcConfigurer {
 
   private static final ClassPathResource PAGE = new ClassPathResource("static/index.html");
   private static final RequestPredicate READ = methods(HttpMethod.GET, HttpMethod.HEAD);
-  private static final RequestPredicate START = path("/").or(path("/events")).or(path("/events/"));
+  private static final RequestPredicate PAGES =
+      path("/")
+          .or(path("/events"))
+          .or(path("/events/"))
+          .or(path("/admin/access"))
+          .or(path("/sign-in/failed"))
+          .or(path("/sign-in/ended"));
   private static final RequestPredicate NO_PAGE =
       path("/api/**")
           .or(path("/internal/**"))
           .or(path("/actuator/**"))
           .or(path("/assets/**"))
+          .or(path("/login"))
           .or(path("/error"))
           .or(path("/index.html"))
           .or(path("/favicon.svg"));
@@ -47,7 +54,9 @@ class WebPages implements WebMvcConfigurer {
   @Order(Ordered.LOWEST_PRECEDENCE)
   RouterFunction<ServerResponse> pages() {
     return RouterFunctions.route()
-        .route(READ.and(START), request -> page(HttpStatus.OK))
+        .route(READ.and(PAGES), request -> page(HttpStatus.OK))
+        .route(READ.and(path("/sign-in/away")), request -> page(HttpStatus.SERVICE_UNAVAILABLE))
+        .route(READ.and(path("/sign-in/limited")), request -> page(HttpStatus.TOO_MANY_REQUESTS))
         .route(READ.and(NO_PAGE.negate()), request -> page(HttpStatus.NOT_FOUND))
         .build();
   }

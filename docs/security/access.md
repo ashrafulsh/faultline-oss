@@ -24,7 +24,7 @@ Partitions have no policy of their own; they are safe because nobody but the own
 | Entry | Tenant |
 |---|---|
 | Record from Kafka | the tenant in the message; a tenant that `tenant_ref` does not know is refused and logged |
-| Page and API | the claim `tenant_id` of the token; until the gateway has a login, one fixed tenant |
+| Page and API | the claim `tenant_id` of the token |
 
 `tenant_ref` is the list of tenants that each service keeps for itself.
 
@@ -35,8 +35,19 @@ Keycloak keeps the logins in the realm `faultline` (`deploy/compose/keycloak/rea
 - `noc_supervisor`, `network_engineer`, `tenant_admin` and `platform_admin` must give a one-time code.
 - Five wrong passwords lock a login for 5 minutes.
 - An access token lives 5 minutes. A refresh token works once.
-- After a change of a role end the sessions of that person in Keycloak: an open session is not asked for a code again.
+- After a change of a role end the sessions of that person in Keycloak: an open session is not asked for a code again. The gateway notices an ended session when it renews the token, within 5 minutes.
 - Keycloak reads `realm.json` only when the realm does not exist yet. A later change of the file needs the same change in its console.
+
+## The session of a browser
+The gateway holds the tokens, the browser only a cookie: [ADR-008](../adr/008-session-in-the-gateway.md).
+
+- `FLSESSION` is closed to scripts, sent over HTTPS or `localhost` only, and gets a new value at sign-in.
+- The tokens stand encrypted in Redis. `scripts/redis.sh` looks inside with a login that can only read. The cookie carries a seal of the gateway, so the name of a stored session is not enough to use it.
+- A new sign-in from our own pages ends the login before it, here and in Keycloak.
+- A request that changes something needs the header `X-CSRF-Token` with the value from `GET /api/session`. Otherwise 403 `csrf`.
+- The way back after sign-in is a path of this site; anything else leads to `/`.
+- One address may begin 10 sign-ins a minute; more end on a page that says so. Behind a proxy or Docker many people share one address. One session may send 20 requests a second, 60 at once; more get 429 with `Retry-After`.
+- A program sends `Authorization: Bearer ...` and no cookie. Both together are refused.
 
 ## Who may do what
 `contracts/permissions.yaml` is the only place that says it. `scripts/permissions.py` writes `Permission.java` and `permissions.ts` from it, and the check fails when they differ.
@@ -48,7 +59,7 @@ Keycloak keeps the logins in the realm `faultline` (`deploy/compose/keycloak/rea
 | `four-eyes` | not what this person asked for |
 | `platform` | on platform pages, without the data of a tenant |
 
-`platform` holds the check for the services; `fault` starts to use it together with the login of the gateway. Every endpoint of a controller carries `@RequiresPermission(...)` or `@SignedInIsEnough`; a service with one that has neither does not start, and any other kind of endpoint is refused when it is called. `own` and `four-eyes` open an endpoint only when it says `narrowed = true`, and then its code has to look at the person. `@PlatformEndpoint` is for platform administrators alone.
+`platform` holds the check for the services. Every endpoint of a controller carries `@RequiresPermission(...)` or `@SignedInIsEnough`; a service with one that has neither does not start, and any other kind of endpoint is refused when it is called. `own` and `four-eyes` open an endpoint only when it says `narrowed = true`, and then its code has to look at the person. `@PlatformEndpoint` is for platform administrators alone.
 
 ## What a service checks
 1. Signature, issuer, audience `faultline-api` and time, with 30 seconds for clocks that differ. Otherwise 401.
