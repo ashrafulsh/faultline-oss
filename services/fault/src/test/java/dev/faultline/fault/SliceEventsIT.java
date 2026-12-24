@@ -192,6 +192,15 @@ class SliceEventsIT {
     SliceEvent own =
         new SliceEvent(UUID.randomUUID(), TENANT, Instant.parse("2099-01-02T00:00:00Z"), "own");
     TenantContext.run(TENANT, () -> events.add(List.of(own)));
+    UUID another = UUID.randomUUID();
+    database
+        .sql(
+            """
+            insert into tenant_ref (tenant_id, slug, name, zone, status)
+            values (?, 'no-lines-yet', 'No lines yet', 'Europe/Lisbon', 'ACTIVE')
+            """)
+        .param(another)
+        .update();
 
     client
         .get()
@@ -203,9 +212,7 @@ class SliceEventsIT {
         .get()
         .uri(EVENTS)
         .headers(
-            headers ->
-                headers.setBearerAuth(
-                    TestIdentity.shared().staff(TestIdentity.OSTREL, "noc_operator")))
+            headers -> headers.setBearerAuth(TestIdentity.shared().staff(another, "noc_operator")))
         .exchange()
         .expectStatus()
         .isOk()
