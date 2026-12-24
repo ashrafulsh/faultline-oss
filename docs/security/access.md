@@ -23,8 +23,10 @@ Partitions have no policy of their own; they are safe because nobody but the own
 ## Where the tenant comes from
 | Entry | Tenant |
 |---|---|
-| Record from Kafka | the tenant in the message; a tenant that `tenant_ref` does not know is refused and logged |
+| Record from Kafka | the header `tenant_id`. It must stand in `tenant_ref` and at the start of the key; otherwise the record goes to the dead letter topic with the reason `bad-tenant` |
 | Page and API | the claim `tenant_id` of the token |
+
+The relay that sends messages works for all tenants, so it has a login of its own (`<service>_relay`). It may read `outbox_event` and write the time of sending there, and nothing else.
 
 `tenant_ref` is the list of tenants that each service keeps for itself.
 
