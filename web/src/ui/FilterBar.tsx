@@ -1,0 +1,106 @@
+import { Button, Input, Select } from 'antd'
+import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
+import { useAddress } from './address'
+
+const SETTLE_MILLIS = 300
+
+export type Filter =
+  | { type: 'search'; name: string; label: string }
+  | { type: 'choice'; name: string; label: string; options: { value: string; label: string }[] }
+
+interface FieldProps {
+  id: string
+  value: string
+  onChange: (value: string) => void
+}
+
+function SearchField({ id, value, onChange }: FieldProps) {
+  const [typed, setTyped] = useState(value)
+  const [sent, setSent] = useState(value)
+  const [seen, setSeen] = useState(value)
+  if (value !== seen) {
+    setSeen(value)
+    if (value !== sent) {
+      setSent(value)
+      setTyped(value)
+    }
+  }
+  const settle = useEffectEvent(() => {
+    setSent(typed)
+    onChange(typed)
+  })
+  useEffect(() => {
+    if (typed === sent) return
+    const timer = setTimeout(settle, SETTLE_MILLIS)
+    return () => {
+      clearTimeout(timer)
+    }
+  }, [typed, sent])
+  return (
+    <Input
+      id={id}
+      type="search"
+      value={typed}
+      onChange={(event) => {
+        setTyped(event.target.value)
+      }}
+    />
+  )
+}
+
+function FilterField({ filter, value, onChange }: { filter: Filter; value: string; onChange: (value: string) => void }) {
+  const id = useId()
+  return (
+    <div className={`fl-filter fl-filter-${filter.type}`}>
+      <label htmlFor={id}>{filter.label}</label>
+      {filter.type === 'search' ? (
+        <SearchField id={id} value={value} onChange={onChange} />
+      ) : (
+        <Select
+          id={id}
+          allowClear
+          placeholder="All"
+          value={value || null}
+          options={filter.options}
+          onChange={(chosen: string | null | undefined) => {
+            onChange(chosen ?? '')
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+export function FilterBar({ filters, prefix }: { filters: Filter[]; prefix?: string | undefined }) {
+  const { read, change } = useAddress(prefix)
+  const [cleared, setCleared] = useState(0)
+  const bar = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (cleared > 0) bar.current?.querySelector('input')?.focus()
+  }, [cleared])
+  return (
+    <div role="search" className="fl-filters" ref={bar}>
+      {filters.map((filter) => (
+        <FilterField
+          key={`${filter.name} ${String(cleared)}`}
+          filter={filter}
+          value={read(filter.name) ?? ''}
+          onChange={(value) => {
+            change({ [filter.name]: value }, { replace: filter.type === 'search' })
+          }}
+        />
+      ))}
+      {filters.some(({ name }) => read(name)) ? (
+        <Button
+          type="link"
+          onClick={() => {
+            setCleared(cleared + 1)
+            change(Object.fromEntries(filters.map(({ name }) => [name, undefined])))
+          }}
+        >
+          Clear filters
+        </Button>
+      ) : null}
+    </div>
+  )
+}

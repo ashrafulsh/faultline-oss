@@ -1,24 +1,78 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { ConfigProvider, Layout, Typography } from 'antd'
 import { useState } from 'react'
-import { EventsPage } from './slice/EventsPage'
+import { Navigate, Outlet, RouterProvider, useRouteError, type createBrowserRouter, type RouteObject } from 'react-router'
+import { RequestFailed } from './api/request'
+import { AppFrame, asFailure, PageHeader, StateView, UiProvider, type Area } from './ui'
 
-const COLOURS = { colorPrimary: '#1f5f8b', colorInfo: '#1f5f8b', colorLink: '#1f5f8b', colorError: '#b3261e', colorBgLayout: '#f2f5f7' }
+const AREAS: Area[] = [{ label: 'Alarms', pages: [{ to: '/events', label: 'Events' }] }]
 
-export function App() {
-  const [client] = useState(() => new QueryClient())
+const gallery: RouteObject[] =
+  import.meta.env.MODE === 'production' ? [] : [{ path: '/dev/ui/:part?', lazy: async () => ({ Component: (await import('./gallery/Gallery')).Gallery }) }]
+
+function Shell() {
+  return (
+    <AppFrame areas={AREAS}>
+      <Outlet />
+    </AppFrame>
+  )
+}
+
+function PageFault() {
+  return (
+    <StateView
+      kind="error"
+      title="This page could not be shown"
+      failure={asFailure(useRouteError())}
+      onRetry={() => {
+        location.reload()
+      }}
+    />
+  )
+}
+
+function PageNotFound() {
+  return (
+    <>
+      <PageHeader title="Page not found" />
+      <p>Check the address, or pick a page from the menu.</p>
+    </>
+  )
+}
+
+export const routes: RouteObject[] = [
+  ...gallery,
+  {
+    element: <Shell />,
+    HydrateFallback: () => <StateView kind="loading" label="Loading the page" />,
+    children: [
+      {
+        ErrorBoundary: PageFault,
+        children: [
+          { path: '/', element: <Navigate to="/events" replace /> },
+          { path: '/events', lazy: async () => ({ Component: (await import('./slice/EventsPage')).EventsPage }) },
+          { path: '/index.html', element: <Navigate to="/events" replace /> },
+          { path: '*', element: <PageNotFound /> },
+        ],
+      },
+    ],
+  },
+]
+
+const TRIES = 2
+const TOO_MANY_REQUESTS = 429
+
+export function askAgain(tries: number, failure: Error) {
+  const refused = failure instanceof RequestFailed && failure.status !== undefined && failure.status < 500 && failure.status !== TOO_MANY_REQUESTS
+  return !refused && tries < TRIES
+}
+
+export function App({ router }: { router: ReturnType<typeof createBrowserRouter> }) {
+  const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: askAgain, staleTime: 5_000 } } }))
   return (
     <QueryClientProvider client={client}>
-      <ConfigProvider theme={{ token: COLOURS }}>
-        <Layout style={{ minHeight: '100vh' }}>
-          <Layout.Header style={{ background: '#ffffff' }}>
-            <Typography.Text strong>Faultline</Typography.Text>
-          </Layout.Header>
-          <Layout.Content style={{ padding: 24 }}>
-            <EventsPage />
-          </Layout.Content>
-        </Layout>
-      </ConfigProvider>
+      <UiProvider>
+        <RouterProvider router={router} />
+      </UiProvider>
     </QueryClientProvider>
   )
 }

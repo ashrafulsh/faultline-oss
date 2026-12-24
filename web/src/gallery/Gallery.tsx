@@ -1,0 +1,323 @@
+import type { ReactNode } from 'react'
+import { useParams } from 'react-router'
+import {
+  Amount,
+  AppFrame,
+  Button,
+  ConfirmAction,
+  DataTable,
+  Flex,
+  FormField,
+  FormPage,
+  IdText,
+  Input,
+  PageHeader,
+  PartBoundary,
+  StateView,
+  StatusTag,
+  UiProvider,
+  useAddress,
+  When,
+  type Area,
+  type ListAnswer,
+} from '../ui'
+import { ALARM_COLUMNS, ALARM_FILTERS, ALARM_STATES, ALARMS, MANY_ALARMS, RAISED_AT, WIDE_COLUMNS, type Alarm } from './alarms'
+
+const FAILURE = { message: 'The fault service did not answer within 10 seconds.', traceId: '4bf92f3577b34da6a3ce929d0e0e4736' }
+
+class Refused extends Error {
+  readonly status: number
+  readonly faults: { pointer: string; detail: string }[]
+
+  constructor(status: number, message: string, faults: { pointer: string; detail: string }[] = []) {
+    super(message)
+    this.status = status
+    this.faults = faults
+  }
+}
+
+function nothing() {
+  return undefined
+}
+
+function Alarms({ name, given, more }: { name: string; given: Partial<ListAnswer<Alarm>>; more?: Partial<Parameters<typeof DataTable<Alarm>>[0]> }) {
+  return (
+    <DataTable
+      name={name}
+      label="Alarms"
+      answer={{ data: undefined, error: null, isPending: false, dataUpdatedAt: Date.parse(RAISED_AT), refetch: nothing, ...given }}
+      columns={ALARM_COLUMNS}
+      rowId={(alarm) => alarm.id}
+      empty={{ title: 'No alarms', next: <p>An alarm appears here when a device reports a problem or stops answering.</p> }}
+      {...more}
+    />
+  )
+}
+
+function Case({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section aria-label={title}>
+      <h2>{title}</h2>
+      {children}
+    </section>
+  )
+}
+
+function AlarmDetail({ alarm }: { alarm: Alarm }) {
+  return (
+    <Flex vertical align="start" gap="middle">
+      <span className="fl-long-text">{alarm.problem}</span>
+      <StatusTag state={alarm.state} states={ALARM_STATES} />
+      <span>
+        Raised <When at={alarm.raised} />
+      </span>
+      <span>
+        Reported <Amount value={alarm.repeats} /> times from {alarm.site}
+      </span>
+      <ConfirmAction
+        action="Terminate alarm"
+        object={alarm.id}
+        effect="The alarm leaves the list although the device has not reported the end of the problem. This cannot be undone."
+        askReason
+        onConfirm={() => Promise.resolve()}
+      />
+    </Flex>
+  )
+}
+
+function useFound(alarms: Alarm[]) {
+  const { read } = useAddress()
+  const search = (read('q') ?? '').toLowerCase()
+  const state = read('state')
+  return alarms.filter(({ problem, resource, state: own }) => `${problem} ${resource}`.toLowerCase().includes(search) && (!state || own === state))
+}
+
+const DETAIL = { title: (alarm: Alarm) => `${alarm.resource}: ${alarm.id}`, body: (alarm: Alarm) => <AlarmDetail alarm={alarm} /> }
+
+function AlarmList() {
+  return (
+    <>
+      <PageHeader title="Active alarms" action={<Button type="primary">Acknowledge selected</Button>} />
+      <Alarms name="alarms" given={{ data: useFound(MANY_ALARMS.slice(0, 50)) }} more={{ next: 'AL-004051', filters: ALARM_FILTERS, detail: DETAIL }} />
+    </>
+  )
+}
+
+function DifficultRows() {
+  return (
+    <>
+      <PageHeader title={`Interface${'GigabitEthernet'.repeat(13)}`} />
+      <Alarms name="difficult" given={{ data: useFound(ALARMS) }} more={{ columns: WIDE_COLUMNS, next: 'AL-000008', filters: ALARM_FILTERS, detail: DETAIL }} />
+    </>
+  )
+}
+
+function TableStates() {
+  return (
+    <>
+      <PageHeader title="States of a table" />
+      <Case title="Loading">
+        <Alarms name="loading" given={{ isPending: true }} />
+      </Case>
+      <Case title="Empty">
+        <Alarms name="empty" given={{ data: [] }} />
+      </Case>
+      <Case title="One row">
+        <Alarms name="one" given={{ data: MANY_ALARMS.slice(0, 1) }} />
+      </Case>
+      <Case title="Failed">
+        <Alarms name="failed" given={{ error: new Error(FAILURE.message) }} />
+      </Case>
+      <Case title="Old rows after a failure">
+        <Alarms name="old" given={{ data: MANY_ALARMS.slice(0, 2), error: new Error(FAILURE.message) }} />
+      </Case>
+    </>
+  )
+}
+
+function WideTable() {
+  return (
+    <>
+      <PageHeader title="Long and wide table" />
+      <Alarms name="wide" given={{ data: MANY_ALARMS }} more={{ columns: WIDE_COLUMNS }} />
+    </>
+  )
+}
+
+function Broken(): ReactNode {
+  throw new Error('This part stops on purpose.')
+}
+
+function States() {
+  return (
+    <>
+      <PageHeader title="States of a page" />
+      <Case title="Loading">
+        <StateView kind="loading" label="Loading the resource" />
+      </Case>
+      <Case title="Loading a form">
+        <StateView kind="loading" shape="form" label="Loading the site" />
+      </Case>
+      <Case title="Empty">
+        <StateView kind="empty" title="No resource has this address">
+          <p>Check the address, or search by name.</p>
+        </StateView>
+      </Case>
+      <Case title="Failed">
+        <StateView kind="error" title="The resource cannot be loaded" failure={FAILURE} onRetry={nothing} />
+      </Case>
+      <Case title="Not allowed">
+        <StateView kind="forbidden" permission="alarm.read" />
+      </Case>
+      <Case title="Old data">
+        <StateView kind="old" since={RAISED_AT} failure={FAILURE} onRetry={nothing} />
+      </Case>
+      <Case title="A part that stopped">
+        <PartBoundary>
+          <Broken />
+        </PartBoundary>
+      </Case>
+    </>
+  )
+}
+
+interface Site {
+  name: string
+  address: string
+}
+
+function SiteForm({ onSave }: { onSave: () => Promise<unknown> }) {
+  return (
+    <FormPage<Site>
+      submit="Save site"
+      saved="Site saved."
+      initial={{ name: 'Halberg tower', address: '10.44.19.0/33' }}
+      onSave={onSave}
+      onLoadNewer={() => Promise.resolve({ name: 'Halberg tower, north mast', address: '10.44.19.0/24' })}
+    >
+      <FormField name="name" label="Name">
+        <Input />
+      </FormField>
+      <FormField name="address" label="Address range">
+        <Input />
+      </FormField>
+    </FormPage>
+  )
+}
+
+function Forms() {
+  return (
+    <>
+      <PageHeader title="Form" />
+      <Case title="Refused fields">
+        <SiteForm
+          onSave={() =>
+            Promise.reject(
+              new Refused(422, 'Two fields need a change.', [
+                { pointer: '#/name', detail: 'Another site has this name.' },
+                { pointer: '#/address', detail: 'A range ends in /0 to /32.' },
+              ]),
+            )
+          }
+        />
+      </Case>
+      <Case title="Changed by somebody else">
+        <SiteForm onSave={() => Promise.reject(new Refused(412, 'The site was saved at 02:41:50 by the field team. Your text is still here.'))} />
+      </Case>
+      <Case title="Saved">
+        <SiteForm onSave={() => Promise.resolve()} />
+      </Case>
+    </>
+  )
+}
+
+function Values() {
+  return (
+    <>
+      <PageHeader title="Values" />
+      <Case title="Amounts">
+        <Flex vertical align="end" style={{ width: 200 }}>
+          {[11111, 88888, -27.35, -0, 0, 99999999999999].map((value, place) => (
+            <Amount key={place} value={value} />
+          ))}
+          <Amount value={93.4} unit="%" />
+        </Flex>
+      </Case>
+      <Case title="Times and days">
+        <Flex vertical align="start" gap="small">
+          <When at="2027-01-14T02:47:09.318Z" />
+          <When at="2027-07-01T09:30:00Z" />
+          <When at="2027-01-14" />
+          <When at="next Tuesday" />
+        </Flex>
+      </Case>
+      <Case title="Numbers of things">
+        <Flex vertical gap="small">
+          <IdText id="AL-004112" />
+          <IdText id="019430c2-7a00-7000-8000-00000000beef" />
+        </Flex>
+      </Case>
+      <Case title="States of an alarm">
+        <Flex vertical gap="small">
+          {[...Object.keys(ALARM_STATES), 'SOMETHING_NEW'].map((state) => (
+            <StatusTag key={state} state={state} states={ALARM_STATES} />
+          ))}
+        </Flex>
+      </Case>
+    </>
+  )
+}
+
+function Actions() {
+  return (
+    <>
+      <PageHeader title="Actions" action={<Button type="primary">Open incident</Button>}>
+        <span>A page has one main action</span>
+      </PageHeader>
+      <Case title="Buttons">
+        <Flex wrap gap="small">
+          <Button>Retry</Button>
+          <Button type="link">Clear filters</Button>
+          <Button disabled>Not possible now</Button>
+        </Flex>
+      </Case>
+      <Case title="Cannot be undone">
+        <ConfirmAction
+          action="Terminate alarm"
+          object="AL-004112"
+          effect="The alarm on dst-core-02 leaves the list although the device has not reported the end of the problem. This cannot be undone."
+          askReason
+          onConfirm={() => Promise.reject(new Error('The device reported the end of the problem a moment ago, so the alarm is already cleared.'))}
+        />
+      </Case>
+    </>
+  )
+}
+
+const PAGES: Record<string, { area: string; label: string; Page: () => ReactNode }> = {
+  alarms: { area: 'Lists', label: 'Alarms', Page: AlarmList },
+  'difficult-rows': { area: 'Lists', label: 'Difficult rows', Page: DifficultRows },
+  'table-states': { area: 'Lists', label: 'Table states', Page: TableStates },
+  'wide-table': { area: 'Lists', label: 'Wide table', Page: WideTable },
+  states: { area: 'Pages', label: 'Page states', Page: States },
+  form: { area: 'Pages', label: 'Form', Page: Forms },
+  actions: { area: 'Pages', label: 'Actions', Page: Actions },
+  values: { area: 'Values', label: 'Values', Page: Values },
+}
+
+const AREAS: Area[] = ['Lists', 'Pages', 'Values'].map((label) => ({
+  label,
+  pages: Object.entries(PAGES).flatMap(([name, page]) => (page.area === label ? [{ to: `/dev/ui/${name}`, label: page.label }] : [])),
+}))
+
+export function Gallery() {
+  const { part = 'alarms' } = useParams()
+  const Page = PAGES[part]?.Page ?? AlarmList
+  return (
+    <UiProvider locale="en-GB" zone="Europe/Oslo" user="gallery">
+      <AppFrame areas={AREAS} account={<span>Ingrid Solbakken</span>}>
+        <Page key={part} />
+      </AppFrame>
+    </UiProvider>
+  )
+}
