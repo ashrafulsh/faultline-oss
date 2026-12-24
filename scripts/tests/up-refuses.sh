@@ -20,15 +20,20 @@ expect() {
 }
 
 expect 0 "ready to start core" core --docker-free $enough --host-free $enough
-expect 1 "the Docker machine has 3295 MiB free, profile core needs 3296 MiB" core --docker-free 3295 --host-free $enough
-expect 1 "this computer has 3295 MiB free, profile full needs 3296 MiB" full --docker-free $enough --host-free 3295
-expect 0 "ready to start core" core --docker-free $enough --host-free 3295 --host-ok
+expect 1 "the Docker machine has 3999 MiB free, profile core needs 4000 MiB" core --docker-free 3999 --host-free $enough
+expect 1 "this computer has 3999 MiB free, profile full needs 4000 MiB" full --docker-free $enough --host-free 3999
+expect 0 "ready to start core" core --docker-free $enough --host-free 3999 --host-ok
 expect 64 "usage:" none
 
 printf '#!/bin/sh\nexit 0\n' >"$fake/docker"
 chmod +x "$fake/docker"
 FAULTLINE_SECRETS_DIR=$fake/none PATH=$fake:$PATH \
   expect 1 "data of an earlier start exists but its passwords are gone" core --docker-free $enough --host-free $enough
+
+printf '#!/bin/sh\nexit 1\n' >"$fake/python3"
+chmod +x "$fake/python3"
+PATH=$fake:$PATH expect 1 "Python 3.9 or newer is missing" core --docker-free $enough --host-free $enough
+rm "$fake/python3" "$fake/docker"
 
 for kind in STREAM DGRAM; do
   python3 -c 'import socket, sys, time

@@ -2,7 +2,7 @@
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-names=(postgres_superuser postgres_fault_{owner,app})
+names=(postgres_superuser postgres_fault_{owner,app} postgres_keycloak_owner keycloak_{admin,gateway_client,scripts_client})
 
 mkdir -p "$secrets_dir"
 chmod 700 "$secrets_dir"

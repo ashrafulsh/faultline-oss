@@ -73,7 +73,7 @@ services:
     environment:
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_superuser
       POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
-    secrets: [postgres_superuser, postgres_fault_owner, postgres_fault_app]
+    secrets: [postgres_superuser, postgres_fault_owner, postgres_fault_app, postgres_keycloak_owner]
     tmpfs: ["/tmp:size=64m,mode=1777", "/var/run/postgresql:size=1m,uid=70,gid=70"]
     volumes:
       - postgres-data:/var/lib/postgresql
@@ -120,6 +120,43 @@ services:
       timeout: 3s
       retries: 30
 
+  keycloak:
+    <<: *confined
+    image: ${KEYCLOAK_IMAGE}
+    profiles: [core, full]
+    user: "1000:0"
+    mem_limit: 704m
+    ports: ["127.0.0.1:21101:8080"]
+    networks: [backend]
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - KC_DB_PASSWORD="$$(cat /run/secrets/postgres_keycloak_owner)" KC_BOOTSTRAP_ADMIN_PASSWORD="$$(cat /run/secrets/keycloak_admin)" GATEWAY_CLIENT_SECRET="$$(cat /run/secrets/keycloak_gateway_client)" SCRIPTS_CLIENT_SECRET="$$(cat /run/secrets/keycloak_scripts_client)" exec /opt/keycloak/bin/kc.sh start-dev --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/fl_keycloak
+      KC_DB_USERNAME: keycloak_owner
+      KC_DB_POOL_MAX_SIZE: "10"
+      KC_HEALTH_ENABLED: "true"
+      KC_HOSTNAME: http://localhost:21101
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      GATEWAY_ADDRESS: http://localhost:21100
+      GATEWAY_INSIDE_ADDRESS: http://gateway:21100
+      JAVA_OPTS_KC_HEAP: -XX:MaxRAMPercentage=55
+    secrets: [keycloak_admin, keycloak_gateway_client, keycloak_scripts_client, postgres_keycloak_owner]
+    tmpfs: ["/tmp:size=64m,mode=1777", "/opt/keycloak/data:size=64m,uid=1000,gid=0"]
+    volumes:
+      - ./keycloak/HealthProbe.java:/probe/HealthProbe.java:ro
+      - ./keycloak/realm.json:/opt/keycloak/data/import/faultline-realm.json:ro
+      - keycloak-build:/opt/keycloak/lib/quarkus
+    healthcheck:
+      test: ["CMD", "java", "-Xmx48m", "-XX:TieredStopAtLevel=1", "/probe/HealthProbe.java", "http://127.0.0.1:9000/health/ready", "http://127.0.0.1:8080/realms/faultline/.well-known/openid-configuration"]
+      start_period: 120s
+      start_interval: 5s
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
 networks:
   edge:
   devices:
@@ -129,8 +166,14 @@ networks:
 volumes:
   postgres-data:
   kafka-data:
+  keycloak-build:
+    name: faultline-oss_keycloak-build-d6fa62cdbf02
 
 secrets:
   postgres_superuser: { file: ../../secrets/postgres_superuser }
   postgres_fault_owner: { file: ../../secrets/postgres_fault_owner }
   postgres_fault_app: { file: ../../secrets/postgres_fault_app }
+  postgres_keycloak_owner: { file: ../../secrets/postgres_keycloak_owner }
+  keycloak_admin: { file: ../../secrets/keycloak_admin }
+  keycloak_gateway_client: { file: ../../secrets/keycloak_gateway_client }
+  keycloak_scripts_client: { file: ../../secrets/keycloak_scripts_client }

@@ -5,6 +5,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 cd "$root"
 
 generate() {
+  rm -f target/notices/java.txt
   ./mvnw -q license:aggregate-add-third-party \
     -Dlicense.outputDirectory="$root/target/notices" -Dlicense.thirdPartyFilename=java.txt \
     -Dlicense.excludedScopes=test -Dlicense.excludedGroups='dev\.faultline' -Dlicense.useMissingFile=false

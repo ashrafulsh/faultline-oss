@@ -1,0 +1,34 @@
+permissions:
+  inventory:read: { tenant: [noc_operator, noc_supervisor, network_engineer, service_manager, tenant_admin, auditor, nbi_client] }
+  inventory:write: { tenant: [network_engineer] }
+  discovery:run: { tenant: [network_engineer, tenant_admin] }
+  discrepancy:resolve: { tenant: [network_engineer] }
+  alarm:read: { tenant: [noc_operator, noc_supervisor, network_engineer, service_manager, tenant_admin, auditor, nbi_client] }
+  alarm:ack: { tenant: [noc_operator, noc_supervisor, network_engineer, nbi_client] }
+  alarm:clear: { tenant: [noc_operator, noc_supervisor, network_engineer, nbi_client] }
+  alarm:force-clear: { tenant: [noc_supervisor] }
+  alarm:shelve: { tenant: [noc_supervisor, network_engineer] }
+  group:correct: { tenant: [noc_operator, noc_supervisor, network_engineer] }
+  rule:manage: { tenant: [network_engineer] }
+  rule:approve: { four-eyes: [noc_supervisor, network_engineer, tenant_admin] }
+  source:manage: { tenant: [network_engineer, tenant_admin] }
+  credential:manage: { tenant: [tenant_admin] }
+  quarantine:manage: { platform: [platform_admin] }
+  perf:read: { tenant: [noc_operator, noc_supervisor, network_engineer, service_manager, tenant_admin, auditor, nbi_client] }
+  kpi:manage: { tenant: [network_engineer] }
+  service:read: { tenant: [noc_operator, noc_supervisor, network_engineer, service_manager, tenant_admin, auditor, nbi_client] }
+  sla:manage: { tenant: [service_manager] }
+  ticket:read: { tenant: [noc_operator, noc_supervisor, network_engineer, service_manager, tenant_admin, auditor, nbi_client] }
+  ticket:write: { tenant: [noc_operator, noc_supervisor, network_engineer, service_manager, nbi_client] }
+  ticket:close: { own: [noc_operator, network_engineer], tenant: [noc_supervisor] }
+  change:request: { tenant: [noc_supervisor, network_engineer] }
+  change:approve: { four-eyes: [noc_supervisor, tenant_admin] }
+  window:control: { tenant: [noc_supervisor] }
+  oncall:manage: { tenant: [noc_supervisor, tenant_admin] }
+  search:use: { tenant: [noc_operator, noc_supervisor, network_engineer, service_manager, tenant_admin, auditor] }
+  audit:read: { tenant: [tenant_admin, auditor], platform: [platform_admin] }
+  hub:manage: { tenant: [tenant_admin, nbi_client] }
+  dashboard:use: { own: [noc_operator, noc_supervisor, network_engineer, service_manager, tenant_admin, auditor] }
+  dashboard:admin: { tenant: [tenant_admin] }
+  tenant:manage: { platform: [platform_admin] }
+  tenant-setting:manage: { tenant: [tenant_admin] }

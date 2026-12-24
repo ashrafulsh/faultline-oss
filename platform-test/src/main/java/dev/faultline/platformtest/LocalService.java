@@ -48,7 +48,7 @@ public enum LocalService {
 
   private static Map<String, String> databasePasswords() {
     Map<String, String> passwords = new LinkedHashMap<>();
-    for (String role : List.of("fault_owner", "fault_app")) {
+    for (String role : List.of("fault_owner", "fault_app", "keycloak_owner")) {
       passwords.put("postgres_" + role, UUID.randomUUID().toString());
     }
     return passwords;

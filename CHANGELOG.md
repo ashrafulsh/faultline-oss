@@ -10,6 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - Scripts that start and stop the stack, make local passwords, and refuse to start on a machine that is too small or whose ports are taken.
 - Build with architecture rules, a coverage floor, a format check and guards for comments, open ports and unpinned images.
 - Postgres shows a service only the rows of the tenant of its transaction. A service with an open table does not start.
+- Keycloak with one invented login per role, a one-time code for the strong roles and a lock after five wrong passwords.
+- One file says which role may do what, and a shared part for services checks each token and each endpoint against it. No service uses it yet.
 - Shared parts for every page with a dark and a light set of colours, a gallery of all parts and checks of contrast, weight and pictures.
 - Five spikes with measured results for the metric store, encrypted traps, INFORM, correlation and the live stream.
 - Continuous integration with unit, integration, contract, browser, container and security jobs.

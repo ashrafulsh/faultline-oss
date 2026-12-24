@@ -24,6 +24,35 @@ Partitions have no policy of their own; they are safe because nobody but the own
 | Entry | Tenant |
 |---|---|
 | Record from Kafka | the tenant in the message; a tenant that `tenant_ref` does not know is refused and logged |
-| Page and API | one fixed tenant until the login exists |
+| Page and API | the claim `tenant_id` of the token; until the gateway has a login, one fixed tenant |
 
 `tenant_ref` is the list of tenants that each service keeps for itself.
+
+## People and roles
+Keycloak keeps the logins in the realm `faultline` (`deploy/compose/keycloak/realm.json`). A person belongs to one tenant and has one role; platform administrators have no tenant.
+
+- `scripts/up.sh` makes one invented login per role. `scripts/passwords.sh` prints them with the current one-time code, on a terminal only.
+- `noc_supervisor`, `network_engineer`, `tenant_admin` and `platform_admin` must give a one-time code.
+- Five wrong passwords lock a login for 5 minutes.
+- An access token lives 5 minutes. A refresh token works once.
+- After a change of a role end the sessions of that person in Keycloak: an open session is not asked for a code again.
+- Keycloak reads `realm.json` only when the realm does not exist yet. A later change of the file needs the same change in its console.
+
+## Who may do what
+`contracts/permissions.yaml` is the only place that says it. `scripts/permissions.py` writes `Permission.java` and `permissions.ts` from it, and the check fails when they differ.
+
+| Scope | Meaning |
+|---|---|
+| `tenant` | everything of the own tenant |
+| `own` | only what is assigned to this person |
+| `four-eyes` | not what this person asked for |
+| `platform` | on platform pages, without the data of a tenant |
+
+`platform` holds the check for the services; `fault` starts to use it together with the login of the gateway. Every endpoint of a controller carries `@RequiresPermission(...)` or `@SignedInIsEnough`; a service with one that has neither does not start, and any other kind of endpoint is refused when it is called. `own` and `four-eyes` open an endpoint only when it says `narrowed = true`, and then its code has to look at the person. `@PlatformEndpoint` is for platform administrators alone.
+
+## What a service checks
+1. Signature, issuer, audience `faultline-api` and time, with 30 seconds for clocks that differ. Otherwise 401.
+2. The tenant of the token is known and active. Otherwise 403 `tenant-unknown` or `tenant-suspended`.
+3. The role has the permission. Otherwise 403 that names the permission.
+
+A key the service does not know makes it load the keys again, at most twice in 30 seconds. When Keycloak is away the known keys stay good for an hour; without any key the answer is 503, not 401.

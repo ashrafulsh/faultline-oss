@@ -1,0 +1,4 @@
+faultline:
+  identity:
+    issuer: ${IDENTITY_ISSUER:http://localhost:21101/realms/faultline}
+    keys: ${IDENTITY_KEYS:http://127.0.0.1:21101/realms/faultline/protocol/openid-connect/certs}
