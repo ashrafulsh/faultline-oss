@@ -47,6 +47,7 @@ abstract class MessagingTest {
   void bringEverythingBack() {
     LocalService.POSTGRES.resume();
     LocalService.KAFKA.resume();
+    LocalService.RABBITMQ.resume();
     relays.start();
   }
 

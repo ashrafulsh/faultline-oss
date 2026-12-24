@@ -86,12 +86,12 @@ class SignInIT {
 
   @Test
   void onlyTheAccessTokenOfKeycloakOpensAService() throws MalformedURLException {
-    JwtDecoder service =
-        new IdentityAutoConfiguration()
-            .jwtDecoder(
-                new IdentitySettings(
-                    LocalKeycloak.issuer(),
-                    URI.create(LocalKeycloak.issuer() + "/protocol/openid-connect/certs").toURL()));
+    IdentitySettings settings =
+        new IdentitySettings(
+            LocalKeycloak.issuer(),
+            URI.create(LocalKeycloak.issuer() + "/protocol/openid-connect/certs").toURL());
+    IdentityAutoConfiguration identity = new IdentityAutoConfiguration();
+    JwtDecoder service = identity.jwtDecoder(identity.signingKeys(settings), settings);
     try (TestBrowser browser = new TestBrowser()) {
       JsonNode tokens = tokens(browser, "mira.holt");
 
@@ -103,6 +103,32 @@ class SignInIT {
             .as(other)
             .isInstanceOf(BadJwtException.class);
       }
+    }
+  }
+
+  @Test
+  void replayGetsATokenForTheInternalEndpointsAndNothingElse() throws IOException {
+    try (TestBrowser browser = new TestBrowser()) {
+      HttpResponse<String> answer =
+          browser.post(
+              LocalKeycloak.issuer() + "/protocol/openid-connect/token",
+              Map.of(
+                  "grant_type",
+                  "client_credentials",
+                  "client_id",
+                  "faultline-replay",
+                  "client_secret",
+                  Files.readString(LocalKeycloak.secrets().resolve("keycloak_replay_client"))),
+              Map.of());
+      JsonNode token = claims(JSON.readTree(answer.body()).get("access_token").asString());
+
+      assertThat(token.get("aud").asString()).isEqualTo("faultline-internal");
+      assertThat(token.has("resource_access")).isFalse();
+      assertThat(token.get("roles"))
+          .extracting(JsonNode::asString)
+          .containsExactly("platform_admin");
+      assertThat(token.has("tenant_id")).isFalse();
+      assertThat(token.get("typ").asString()).isEqualTo("Bearer");
     }
   }
 
