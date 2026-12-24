@@ -38,6 +38,8 @@ One laptop with an Intel Core i5-1334U and 24 GB of memory, Docker Desktop 29.10
 
 The load generators ran in containers on the same laptop, and other programs were in use at the same time. After about ten seconds of full load the processor of this laptop lowers its clock, so S1 and S5 have a warm-up that is not counted. Read the numbers as "enough for the design", not as the limit of the software.
 
+S1 ran once more later that day, with more programs open: 71,655 rows/s in the median and 47,245 in the slowest run. The three runs differ by 36%, so the script calls that series `UNSTABLE`. Its slowest run is still more than twice the number that is needed.
+
 In S4 the generated network is regular and most searches stay small. A real network can be slower; the distance to the required number is more than a hundredfold.
 
 ## Run them
