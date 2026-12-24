@@ -21,7 +21,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with: { distribution: temurin, java-version: "25", cache: maven }
+        with: { distribution: temurin, java-version: "25" }
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: ~/.m2, key: "maven-${{ hashFiles('**/pom.xml', '.mvn/**') }}", restore-keys: maven- }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: "24", cache: npm, cache-dependency-path: "*/package-lock.json" }
       - run: scripts/build.sh pages
@@ -56,7 +58,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with: { distribution: temurin, java-version: "25", cache: maven, cache-read-only: true }
+        with: { distribution: temurin, java-version: "25" }
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: ~/.m2, key: "maven-${{ hashFiles('**/pom.xml', '.mvn/**') }}", restore-keys: maven- }
       - run: ./mvnw verify -am -pl "$MODULES"
         env:
           MODULES: ${{ matrix.modules }}
