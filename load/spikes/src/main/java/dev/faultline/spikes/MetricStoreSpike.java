@@ -12,6 +12,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -168,14 +169,14 @@ final class MetricStoreSpike {
 
   private Stored stored() throws SQLException {
     try (Connection owner = superuser();
-        Statement statement = owner.createStatement();
-        ResultSet total =
-            statement.executeQuery(
-                "select count(*), sum(value) filter (where ts >= '"
-                    + FIRST_NEW_PERIOD
-                    + "') from metric_sample")) {
-      total.next();
-      return new Stored(total.getLong(1), total.getDouble(2));
+        PreparedStatement statement =
+            owner.prepareStatement(
+                "select count(*), sum(value) filter (where ts >= ?) from metric_sample")) {
+      statement.setObject(1, FIRST_NEW_PERIOD.atOffset(ZoneOffset.UTC));
+      try (ResultSet total = statement.executeQuery()) {
+        total.next();
+        return new Stored(total.getLong(1), total.getDouble(2));
+      }
     }
   }
 
