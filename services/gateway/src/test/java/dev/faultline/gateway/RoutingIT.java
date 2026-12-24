@@ -12,6 +12,7 @@ import java.util.concurrent.Executors;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
@@ -19,6 +20,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -36,7 +38,13 @@ class RoutingIT {
 
   private static final HttpServer FAULT = fault();
 
-  @Autowired private RestTestClient client;
+  private final RestTestClient client;
+
+  @Autowired
+  RoutingIT(RestTestClient client) {
+    this.client =
+        client.mutate().defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer of.a.program").build();
+  }
 
   @DynamicPropertySource
   static void pointAtTheStub(DynamicPropertyRegistry settings) {
@@ -79,7 +87,16 @@ class RoutingIT {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"/", "/index.html", "/events", "/events/"})
+  @ValueSource(
+      strings = {
+        "/",
+        "/index.html",
+        "/events",
+        "/events/",
+        "/admin/access",
+        "/sign-in/failed",
+        "/sign-in/ended"
+      })
   void pageAddressOpensTheApplicationAndIsCheckedForUpdates(String path) {
     client
         .get()
@@ -90,6 +107,19 @@ class RoutingIT {
         .isOk()
         .expectHeader()
         .valueEquals("Cache-Control", "no-cache")
+        .expectBody(String.class)
+        .value(page -> assertThat(page).contains("page under test"));
+  }
+
+  @ParameterizedTest
+  @CsvSource({"/sign-in/away, 503", "/sign-in/limited, 429"})
+  void pageThatExplainsARefusalSaysSoToMachinesToo(String path, int status) {
+    client
+        .get()
+        .uri(path)
+        .exchange()
+        .expectStatus()
+        .isEqualTo(status)
         .expectBody(String.class)
         .value(page -> assertThat(page).contains("page under test"));
   }
