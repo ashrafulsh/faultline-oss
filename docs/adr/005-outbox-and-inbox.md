@@ -16,6 +16,10 @@ A service changes a row and other services have to hear of it. A message sent be
 
 **Tenant.** The header names the operator. It has to be known and has to be the one in the key, otherwise the record is a dead letter with the reason `bad-tenant`.
 
+**Jobs.** Work for exactly one reader goes through RabbitMQ (`rmq:<queue>` in the outbox) with a relay loop of its own, so one broker that is away does not hold back the other. A job that fails is given back and comes again after 5 seconds to 5 minutes; after the ninth delivery it lies in `<queue>.dlq`. There is no order between jobs.
+
+**Again.** Records in a dead letter topic can be sent to their topic once more with the same `message_id` and the same operator (`scripts/replay.py`). The owner of the topic does it, because only the owner may write there. Every reader of the topic sees them again, and the inbox drops what was done. The inbox forgets after 8 days, so messages older than 7 days are left out. Topics that keep only the newest state of a key are refused.
+
 The promise is **at least once, in order per key**. It is never exactly once: what looks like it is the inbox at work.
 
 ## Rejected

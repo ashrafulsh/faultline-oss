@@ -13,6 +13,7 @@ import org.testcontainers.utility.MountableFile;
 public enum LocalService {
   POSTGRES(postgres(), LocalService::postgresSettings),
   KAFKA(new LocalKafka(), kafka -> ((LocalKafka) kafka).settings()),
+  RABBITMQ(new LocalRabbit(), rabbit -> ((LocalRabbit) rabbit).settings()),
   REDIS(redis(), LocalService::redisSettings);
 
   private final GenericContainer<?> container;
@@ -30,6 +31,10 @@ public enum LocalService {
 
   public static LocalKafka kafka() {
     return (LocalKafka) KAFKA.container;
+  }
+
+  public static LocalRabbit rabbit() {
+    return (LocalRabbit) RABBITMQ.container;
   }
 
   Map<String, String> settings() {

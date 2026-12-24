@@ -5,10 +5,8 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.DriverManager;
 import java.time.Clock;
 import java.time.Duration;
-import java.util.List;
 import java.util.Map;
 import java.util.Properties;
-import java.util.concurrent.atomic.AtomicReference;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -39,8 +37,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 @ConditionalOnBean(TenantDirectory.class)
 class MessagingAutoConfiguration {
 
-  private static final String KAFKA = "KAFKA";
-
   @Bean
   Outbox outbox(JdbcTemplate database, Clock clock) {
     return new Outbox(database, clock);
@@ -61,13 +57,10 @@ class MessagingAutoConfiguration {
   }
 
   @Bean
-  Relays relays(
+  Relay.Connections relayConnections(
       @Value("${spring.application.name}") String service,
       @Value("${spring.datasource.url}") String url,
-      @Value("${faultline.relay.password}") String password,
-      ProducerFactory<String, String> producers,
-      MeterRegistry metrics,
-      Clock clock) {
+      @Value("${faultline.relay.password}") String password) {
     Properties login = new Properties();
     login.putAll(
         Map.of(
@@ -76,20 +69,27 @@ class MessagingAutoConfiguration {
             "connectTimeout", "2",
             "socketTimeout", "5",
             "ApplicationName", "outbox-relay"));
-    AtomicReference<Duration> lag = new AtomicReference<>(Duration.ZERO);
-    metrics.gauge("faultline.outbox.lag.seconds", lag, age -> age.get().toMillis() / 1000.0);
+    return () -> DriverManager.getConnection(url, login);
+  }
+
+  @Bean
+  Relay kafkaRelay(
+      @Value("${spring.application.name}") String service,
+      Relay.Connections database,
+      ProducerFactory<String, String> producers,
+      MeterRegistry metrics,
+      Clock clock) {
     DefaultKafkaProducerFactory<String, String> transactional =
         new DefaultKafkaProducerFactory<>(producers.getConfigurationProperties());
     transactional.setTransactionIdPrefix(service + "-relay-");
     transactional.setTransactionIdSuffixStrategy(new DefaultTransactionIdSuffixStrategy(1));
-    return new Relays(
-        List.of(
-            new Relay(
-                KAFKA,
-                () -> DriverManager.getConnection(url, login),
-                new KafkaSender(new KafkaTemplate<>(transactional)),
-                clock,
-                lag::set)));
+    return Relay.watched(
+        "KAFKA", database, new KafkaSender(new KafkaTemplate<>(transactional)), metrics, clock);
+  }
+
+  @Bean
+  Relays relays(ObjectProvider<Relay> relays) {
+    return new Relays(relays.stream().toList());
   }
 
   @Bean(defaultCandidate = false)
@@ -120,8 +120,8 @@ class MessagingAutoConfiguration {
   }
 
   @Bean
-  HealthIndicator messagingHealthIndicator(Relays relays, EventConsumers consumers) {
-    return () -> (relays.areWell() && consumers.areWell() ? Health.up() : Health.down()).build();
+  HealthIndicator messagingHealthIndicator(ObjectProvider<Watched> parts) {
+    return () -> (parts.stream().allMatch(Watched::areWell) ? Health.up() : Health.down()).build();
   }
 
   @Bean

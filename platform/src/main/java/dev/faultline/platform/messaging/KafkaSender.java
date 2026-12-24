@@ -2,9 +2,7 @@ package dev.faultline.platform.messaging;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.errors.InvalidTopicException;
@@ -19,21 +17,7 @@ import org.springframework.kafka.KafkaException;
 import org.springframework.kafka.core.KafkaOperations;
 import org.springframework.kafka.core.KafkaTemplate;
 
-final class KafkaSender {
-
-  record Row(
-      long seq,
-      UUID id,
-      UUID tenantId,
-      String topic,
-      String key,
-      String type,
-      String payload,
-      Map<String, String> headers) {}
-
-  record Refused(String topic, @Nullable String key, long from) {}
-
-  record Result(boolean sent, List<Refused> refused) {}
+final class KafkaSender implements Sender {
 
   private record Answer(Row row, CompletableFuture<?> given) {}
 
@@ -45,7 +29,8 @@ final class KafkaSender {
     kafka = transactional;
   }
 
-  Result send(List<Row> rows) {
+  @Override
+  public Result send(List<Row> rows) {
     List<Answer> answers = new ArrayList<>(rows.size());
     try {
       kafka.executeInTransaction(
@@ -59,7 +44,7 @@ final class KafkaSender {
             transaction.flush();
             return true;
           });
-      return new Result(true, List.of());
+      return new Result(rows, List.of());
     } catch (KafkaException | org.apache.kafka.common.KafkaException failure) {
       List<Refused> refused =
           answers.stream().map(KafkaSender::refusal).filter(Objects::nonNull).toList();
@@ -68,7 +53,7 @@ final class KafkaSender {
           rows.size(),
           refused,
           NestedExceptionUtils.getMostSpecificCause(failure).toString());
-      return new Result(false, refused);
+      return new Result(List.of(), refused);
     }
   }
 

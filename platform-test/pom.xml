@@ -68,6 +68,7 @@
             <exclude>dev/faultline/platformtest/HealthContract*</exclude>
             <exclude>dev/faultline/platformtest/LocalKafka*</exclude>
             <exclude>dev/faultline/platformtest/LocalKeycloak*</exclude>
+            <exclude>dev/faultline/platformtest/LocalRabbit*</exclude>
             <exclude>dev/faultline/platformtest/LocalService*</exclude>
             <exclude>dev/faultline/platformtest/OpenApiContract*</exclude>
             <exclude>dev/faultline/platformtest/PinnedImages*</exclude>

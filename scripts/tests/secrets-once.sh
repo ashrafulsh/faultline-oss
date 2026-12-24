@@ -18,7 +18,7 @@ first=$(fingerprint)
 [ "$first" = "$(fingerprint)" ] || { echo "FAIL a second run changed a secret"; exit 1; }
 echo "PASS a second run changes nothing"
 
-for name in postgres_superuser postgres_fault_{owner,app,relay} postgres_keycloak_owner keycloak_{admin,gateway_client,scripts_client} kafka_{intake,fault} redis_{gateway,operator} gateway_session_key; do
+for name in postgres_superuser postgres_fault_{owner,app,relay} postgres_keycloak_owner keycloak_{admin,gateway_client,scripts_client,replay_client} kafka_{intake,fault} rabbitmq_{intake,fault,operator} redis_{gateway,operator} gateway_session_key; do
   length=$(wc -c <"$FAULTLINE_SECRETS_DIR/$name")
   [ "$length" -eq 48 ] || { echo "FAIL $name has $length characters, expected 48"; exit 1; }
 done

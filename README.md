@@ -41,6 +41,7 @@ Three more follow. Why they are separate: [ADR-002](docs/adr/002-services.md). W
 scripts/sql.sh fault "select received_at, body from slice_event order by id desc limit 5"
 scripts/topic.sh intake.raw-event.v1 1
 scripts/topic.sh intake.raw-event.v1.dlt.fault-normaliser 5
+scripts/queue.sh list
 scripts/redis.sh --scan --pattern 'fl:sess:*'
 ```
 

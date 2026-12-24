@@ -2,7 +2,7 @@
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-declare -A profile_mib=([core]=3584 [full]=3584)
+declare -A profile_mib=([core]=3904 [full]=3904)
 first_port=21100
 last_port=21199
 spare_mib=512
@@ -124,15 +124,20 @@ mkdir -p "$root/.local"
 exec 9>"$root/.local/start.lock"
 flock --nonblock 9 || refuse "cannot start: another start is running"
 "$root/scripts/secrets.sh"
-SECRETS_SUM=$(cat "$secrets_dir"/* | sha256sum | cut -c1-16)
-export SECRETS_SUM
-"$root/scripts/pull.sh" JRE POSTGRES KAFKA KEYCLOAK REDIS
+"$root/scripts/pull.sh" JRE POSTGRES KAFKA RABBITMQ KEYCLOAK REDIS
 if $build; then "$root/scripts/build.sh"; fi
+docker run --rm --network none --read-only --tmpfs /tmp:size=16m --cap-drop ALL --memory 128m \
+  --user "$(id -u):$(id -g)" --volume "$secrets_dir:/run/secrets:ro" \
+  faultline/brokers:local rabbitmq /run/secrets >"$root/.local/rabbitmq_definitions"
+install -m 644 "$root/.local/rabbitmq_definitions" "$secrets_dir/rabbitmq_definitions"
+rm "$root/.local/rabbitmq_definitions"
+SECRETS_SUM=$(find "$secrets_dir" -type f ! -name 'people.json*' -print0 | sort -z | xargs -0 cat | sha256sum | cut -c1-16)
+export SECRETS_SUM
 
 restarts_before=$(restart_counts)
 
 started=$SECONDS
-start postgres kafka
+start postgres kafka rabbitmq
 compose exec -T postgres bash -s <"$root/deploy/compose/postgres/init.sh"
 compose run --rm --no-deps brokers
 mapfile -t wanted < <(docker compose --project-name "$project" --env-file "$root/deploy/compose/images.txt" \

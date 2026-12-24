@@ -4,7 +4,7 @@ import java.time.Duration;
 import java.util.List;
 import org.springframework.context.SmartLifecycle;
 
-final class Relays implements SmartLifecycle {
+final class Relays implements SmartLifecycle, Watched {
 
   private static final Duration PATIENCE = Duration.ofSeconds(10);
 
@@ -38,7 +38,8 @@ final class Relays implements SmartLifecycle {
     running = List.of();
   }
 
-  synchronized boolean areWell() {
+  @Override
+  public synchronized boolean areWell() {
     return isRunning() && running.stream().allMatch(Thread::isAlive);
   }
 

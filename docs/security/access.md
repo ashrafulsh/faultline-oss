@@ -39,9 +39,30 @@ The relay that sends messages works for all tenants, so it has a login of its ow
 - Kafka also listens on `127.0.0.1` inside its own container, without a login and with all rights. Whoever may run commands in that container owns the broker; the setup and `scripts/topic.sh` use this way.
 - Passwords travel as SCRAM, never in clear, but the records themselves are not encrypted between the containers.
 
-The network `devices` is internal: a container in it reaches `intake` and nothing else. Without that, Docker would let it reach every port that another container publishes on this computer.
-
 A new topic: add it to the file, start again with `scripts/up.sh`, and give it a schema in `contracts/events`.
+
+### Sending dead letters again
+`scripts/replay.py <dead letter topic> <from> <to> [--limit <n>] [--tenant <id>]` asks the owner of the topic, which alone may read these dead letters and write to the topic.
+
+- The endpoint is `/internal/v1/dead-letters/replay` (`contracts/openapi/internal.yaml`). It takes only a token made for `faultline-internal` with the role `platform_admin`. A token of a person is made for `faultline-api` and gives 401.
+- The gateway passes nothing on to `/internal/**`, and no service publishes its port. The script calls it from inside the container of the service.
+- The login `faultline-replay` of Keycloak gets such a token and has no other right.
+- Records that name no operator, and messages older than 7 days, are skipped and counted: readers forget after 8 days what they have done.
+- Topics that keep the newest state of each key are refused with 409, because an old state would replace a newer one. Their owner has to send the state again.
+- A reader writes its own dead letters, and the owner sends them on as its own records. Look at them with `scripts/topic.sh` first when that service may have been broken into.
+- An installation made before this login existed needs it added in the console of Keycloak.
+
+## The logins of the services on RabbitMQ
+`contracts/queues.yaml` lists every queue with the services that put jobs into it and the one that works on them. `scripts/up.sh` makes `secrets/rabbitmq_definitions` from it (queues, logins as hashes, rights), and RabbitMQ loads that file when it starts.
+
+- Each queue has an exchange of the same name. A service may write to the exchanges of its queues and read its own queues. The exchange without a name, which reaches every queue, is closed to all.
+- No service may make or change a queue.
+- A job that fails is given back and comes again after 5 seconds to 5 minutes. After the first delivery and 8 repeats it lies in `<queue>.dlq`. While that queue cannot take it, RabbitMQ keeps it and tries again every 3 minutes. A job without its right operator goes there at once.
+- The login `operator` (password in `secrets/rabbitmq_operator`) may look at the numbers on http://localhost:21113 and nothing else. `scripts/queue.sh list` shows the same without a login.
+- Loading the file adds and changes, it does not remove: a queue or a login taken out of the list stays until it is deleted by hand.
+
+## The network of the devices
+The network `devices` is internal: a container in it reaches `intake` and nothing else. Without that, Docker would let it reach every port that another container publishes on this computer.
 
 ## People and roles
 Keycloak keeps the logins in the realm `faultline` (`deploy/compose/keycloak/realm.json`). A person belongs to one tenant and has one role; platform administrators have no tenant.

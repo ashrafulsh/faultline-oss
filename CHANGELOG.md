@@ -15,6 +15,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - Sign-in through the gateway. The browser holds a cookie that scripts cannot read, never a token; a session ends after 30 minutes without use and after 8 hours in any case.
 - A change and the message about it are stored together, and a relay sends the message to Kafka. A reader does the work of a message once, even when it comes twice; a message that fails four times is set aside.
 - Each service has its own login on Kafka. It writes only to its own topics and reads only with its own groups, and one file lists all topics and says who may do what.
+- Jobs that one service leaves for another travel through RabbitMQ. A job that fails comes again after a growing delay and is set aside after the ninth delivery. While RabbitMQ is away, messages for Kafka go on.
+- `scripts/replay.py` sends messages that were set aside to their topic again, for a stretch of time and, if wanted, one operator. It leaves out messages older than 7 days, so nothing is done twice.
 - A check refuses a change of an event that would break its readers, and `docs/events.md` lists all events.
 - Pages and menu entries follow the permissions of the person, and a page shows who may do what.
 - Shared parts for every page with a dark and a light set of colours, a gallery of all parts and checks of contrast, weight and pictures.

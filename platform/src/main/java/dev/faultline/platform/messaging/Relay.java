@@ -1,7 +1,9 @@
 package dev.faultline.platform.messaging;
 
-import dev.faultline.platform.messaging.KafkaSender.Refused;
-import dev.faultline.platform.messaging.KafkaSender.Row;
+import dev.faultline.platform.messaging.Sender.Refused;
+import dev.faultline.platform.messaging.Sender.Row;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Tags;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -14,6 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -71,22 +74,29 @@ final class Relay implements Runnable {
 
   private final String broker;
   private final Connections connections;
-  private final KafkaSender sender;
+  private final Sender sender;
   private final Clock clock;
   private final Consumer<Duration> lag;
   private final Waiting held = new Waiting();
 
   Relay(
-      String broker,
-      Connections connections,
-      KafkaSender sender,
-      Clock clock,
-      Consumer<Duration> lag) {
+      String broker, Connections connections, Sender sender, Clock clock, Consumer<Duration> lag) {
     this.broker = broker;
     this.connections = connections;
     this.sender = sender;
     this.clock = clock;
     this.lag = lag;
+  }
+
+  static Relay watched(
+      String broker, Connections connections, Sender sender, MeterRegistry metrics, Clock clock) {
+    AtomicReference<Duration> lag = new AtomicReference<>(Duration.ZERO);
+    metrics.gauge(
+        "faultline.outbox.lag.seconds",
+        Tags.of("broker", broker),
+        lag,
+        age -> age.get().toMillis() / 1000.0);
+    return new Relay(broker, connections, sender, clock, lag::set);
   }
 
   @Override
@@ -138,14 +148,15 @@ final class Relay implements Runnable {
     if (rows.isEmpty()) {
       return Outcome.NOTHING_WAITS;
     }
-    KafkaSender.Result result = sender.send(rows);
-    if (result.sent()) {
-      mark(connection, rows);
-      return Outcome.MORE_WAITS;
+    Sender.Result result = sender.send(rows);
+    if (!result.sent().isEmpty()) {
+      mark(connection, result.sent());
     }
     Instant refused = clock.instant();
     result.refused().forEach(one -> held.hold(one, refused));
-    return result.refused().isEmpty() ? Outcome.HELD_UP : Outcome.MORE_WAITS;
+    return result.refused().isEmpty() && result.sent().size() < rows.size()
+        ? Outcome.HELD_UP
+        : Outcome.MORE_WAITS;
   }
 
   private List<Row> waiting(Connection connection, List<Refused> without) throws SQLException {

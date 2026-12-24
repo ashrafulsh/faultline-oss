@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -36,6 +37,7 @@ import org.yaml.snakeyaml.Yaml;
 @AutoConfigureRestTestClient
 public abstract class EndpointRefusals {
 
+  private static final Path CONTRACTS = PinnedImages.REPOSITORY.resolve("contracts");
   private static final Set<String> METHODS = Set.of("get", "post", "put", "patch", "delete");
   private static final Map<String, Map<String, List<String>>> MATRIX =
       EndpointRefusals.<Map<String, Map<String, List<String>>>>part(
@@ -56,6 +58,10 @@ public abstract class EndpointRefusals {
   private String service;
 
   private record Operation(String method, String path, @Nullable String permission) {
+
+    boolean isInternal() {
+      return path.startsWith("/internal/");
+    }
 
     @Override
     public String toString() {
@@ -95,6 +101,10 @@ public abstract class EndpointRefusals {
     assertThat(operation.permission()).as("x-permission").isNotNull();
     assertThat(statusOf(operation, null)).isEqualTo(401);
     assertThat(statusOf(operation, "rubbish")).isEqualTo(401);
+    if (operation.isInternal()) {
+      assertOpenToPlatformAdministratorsInside(operation);
+      return;
+    }
     if (operation.permission().equals("signed-in")) {
       return;
     }
@@ -121,6 +131,22 @@ public abstract class EndpointRefusals {
             });
   }
 
+  private void assertOpenToPlatformAdministratorsInside(Operation operation) {
+    TestIdentity people = TestIdentity.shared();
+    assertThat(operation.permission()).isEqualTo("platform-admin");
+    assertThat(statusOf(operation, people.withoutTenant("platform_admin"))).isEqualTo(401);
+    assertThat(ROLES)
+        .allSatisfy(
+            role -> {
+              int status = statusOf(operation, people.inside(role));
+              if (role.equals("platform_admin")) {
+                assertThat(status).isNotIn(401, 403);
+              } else {
+                assertThat(status).isEqualTo(403);
+              }
+            });
+  }
+
   private int statusOf(Operation operation, @Nullable String token) {
     return client
         .method(HttpMethod.valueOf(operation.method().toUpperCase(Locale.ROOT)))
@@ -140,7 +166,14 @@ public abstract class EndpointRefusals {
   }
 
   private Stream<Operation> operations() {
-    Map<String, Map<String, Object>> paths = part("openapi/" + service + ".yaml", "paths");
+    return Stream.of(service, "internal")
+        .map(name -> "openapi/" + name + ".yaml")
+        .filter(file -> Files.exists(CONTRACTS.resolve(file)))
+        .flatMap(EndpointRefusals::operations);
+  }
+
+  private static Stream<Operation> operations(String file) {
+    Map<String, Map<String, Object>> paths = part(file, "paths");
     return paths.entrySet().stream()
         .flatMap(
             path ->
@@ -156,9 +189,7 @@ public abstract class EndpointRefusals {
 
   private static <T> T part(String file, String name) {
     try {
-      Map<String, T> content =
-          new Yaml()
-              .load(Files.readString(PinnedImages.REPOSITORY.resolve("contracts").resolve(file)));
+      Map<String, T> content = new Yaml().load(Files.readString(CONTRACTS.resolve(file)));
       return content.get(name);
     } catch (IOException missing) {
       throw new UncheckedIOException(missing);
