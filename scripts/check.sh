@@ -54,6 +54,7 @@ web() {
 }
 
 guards() {
+  scripts/permissions.py --check
   scripts/guards.py
 }
 
