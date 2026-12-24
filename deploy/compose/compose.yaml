@@ -5,6 +5,7 @@ x-confined: &confined
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
   restart: unless-stopped
+  labels: { faultline.secrets: "${SECRETS_SUM:-none}" }
   logging:
     driver: json-file
     options: { max-size: 10m, max-file: "3" }
@@ -44,6 +45,7 @@ services:
     image: faultline/intake:local
     environment:
       KAFKA_ADDRESS: kafka:9092
+    secrets: [kafka_intake]
     mem_limit: 512m
     ports: ["127.0.0.1:21131:5514/udp"]
     networks: [devices, backend]
@@ -58,7 +60,7 @@ services:
       KAFKA_ADDRESS: kafka:9092
       POSTGRES_ADDRESS: postgres:5432
       IDENTITY_KEYS: http://keycloak:8080/realms/faultline/protocol/openid-connect/certs
-    secrets: [postgres_fault_owner, postgres_fault_app, postgres_fault_relay]
+    secrets: [postgres_fault_owner, postgres_fault_app, postgres_fault_relay, kafka_fault]
     mem_limit: 576m
     healthcheck:
       <<: *service-health
@@ -95,21 +97,8 @@ services:
     mem_limit: 704m
     ports: ["127.0.0.1:21111:21111"]
     networks: [backend]
+    entrypoint: [bash, /start.sh]
     environment:
-      CLUSTER_ID: ZmF1bHRsaW5lLW9zcy0xMA
-      KAFKA_NODE_ID: "1"
-      KAFKA_PROCESS_ROLES: broker,controller
-      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@127.0.0.1:9093
-      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
-      KAFKA_LISTENERS: INSIDE://:9092,CONTROLLER://127.0.0.1:9093,HOST://:21111
-      KAFKA_ADVERTISED_LISTENERS: INSIDE://kafka:9092,HOST://127.0.0.1:21111
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INSIDE:PLAINTEXT,CONTROLLER:PLAINTEXT,HOST:PLAINTEXT
-      KAFKA_INTER_BROKER_LISTENER_NAME: INSIDE
-      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
-      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
-      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
-      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
-      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: "0"
       KAFKA_LOG_DIRS: /var/lib/kafka/data
       KAFKA_HEAP_OPTS: -Xms384m -Xmx384m
     tmpfs:
@@ -118,11 +107,29 @@ services:
       - /opt/kafka/logs:size=32m,uid=1000,gid=1000
     volumes:
       - kafka-data:/var/lib/kafka/data
+      - ./kafka/start.sh:/start.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "nc -z 127.0.0.1 9092"]
       interval: 5s
       timeout: 3s
       retries: 30
+
+  brokers:
+    <<: *confined
+    image: faultline/brokers:local
+    pull_policy: never
+    user: "10001:10001"
+    profiles: [setup]
+    restart: "no"
+    command: [127.0.0.1:9094, /run/secrets]
+    network_mode: service:kafka
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    secrets: [kafka_intake, kafka_fault]
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 9094"]
+      interval: 5s
+      timeout: 3s
 
   redis:
     <<: *confined
@@ -187,6 +194,7 @@ services:
 networks:
   edge:
   devices:
+    internal: true
     ipam: { config: [{ subnet: 10.211.7.0/25 }] }
   backend:
 
@@ -205,6 +213,8 @@ secrets:
   keycloak_admin: { file: ../../secrets/keycloak_admin }
   keycloak_gateway_client: { file: ../../secrets/keycloak_gateway_client }
   keycloak_scripts_client: { file: ../../secrets/keycloak_scripts_client }
+  kafka_intake: { file: ../../secrets/kafka_intake }
+  kafka_fault: { file: ../../secrets/kafka_fault }
   redis_gateway: { file: ../../secrets/redis_gateway }
   redis_operator: { file: ../../secrets/redis_operator }
   gateway_session_key: { file: ../../secrets/gateway_session_key }

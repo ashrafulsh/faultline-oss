@@ -124,6 +124,8 @@ mkdir -p "$root/.local"
 exec 9>"$root/.local/start.lock"
 flock --nonblock 9 || refuse "cannot start: another start is running"
 "$root/scripts/secrets.sh"
+SECRETS_SUM=$(cat "$secrets_dir"/* | sha256sum | cut -c1-16)
+export SECRETS_SUM
 "$root/scripts/pull.sh" JRE POSTGRES KAFKA KEYCLOAK REDIS
 if $build; then "$root/scripts/build.sh"; fi
 
@@ -132,6 +134,7 @@ restarts_before=$(restart_counts)
 started=$SECONDS
 start postgres kafka
 compose exec -T postgres bash -s <"$root/deploy/compose/postgres/init.sh"
+compose run --rm --no-deps brokers
 mapfile -t wanted < <(docker compose --project-name "$project" --env-file "$root/deploy/compose/images.txt" \
   --file "$root/deploy/compose/compose.yaml" --profile "$profile" config --services)
 start "${wanted[@]}"

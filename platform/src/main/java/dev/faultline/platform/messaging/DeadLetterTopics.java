@@ -2,24 +2,19 @@ package dev.faultline.platform.messaging;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
-import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
-import org.apache.kafka.common.config.TopicConfig;
 import org.apache.kafka.common.errors.RecordTooLargeException;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.kafka.KafkaException;
-import org.springframework.kafka.config.TopicBuilder;
-import org.springframework.kafka.core.KafkaAdmin;
 import org.springframework.kafka.core.KafkaTemplate;
 
 final class DeadLetterTopics {
@@ -34,28 +29,17 @@ final class DeadLetterTopics {
   }
 
   private static final Logger LOG = LoggerFactory.getLogger(DeadLetterTopics.class);
-  private static final Duration KEPT = Duration.ofDays(14);
 
   private final KafkaTemplate<String, String> kafka;
-  private final KafkaAdmin topics;
   private final MeterRegistry metrics;
 
-  DeadLetterTopics(KafkaTemplate<String, String> kafka, KafkaAdmin topics, MeterRegistry metrics) {
+  DeadLetterTopics(KafkaTemplate<String, String> kafka, MeterRegistry metrics) {
     this.kafka = kafka;
-    this.topics = topics;
     this.metrics = metrics;
   }
 
   static String name(String topic, String group) {
     return topic + ".dlt." + group;
-  }
-
-  static NewTopic topicOf(EventConsumer consumer) {
-    return TopicBuilder.name(name(consumer.topic(), consumer.group()))
-        .partitions(1)
-        .replicas(1)
-        .config(TopicConfig.RETENTION_MS_CONFIG, Long.toString(KEPT.toMillis()))
-        .build();
   }
 
   Set<ConsumerRecord<String, String>> keep(String group, List<Letter> letters) {
@@ -74,7 +58,6 @@ final class DeadLetterTopics {
             metrics.counter("faultline.dlt", "topic", record.topic(), "group", group).increment());
     if (kept.size() < letters.size()) {
       LOG.warn("{} of {} dead letters cannot be stored now", letters.size() - kept.size(), group);
-      topics.initialize();
     }
     return kept;
   }

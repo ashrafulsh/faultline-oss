@@ -4,11 +4,18 @@ import dev.faultline.intake.application.EventPublisher;
 import dev.faultline.intake.application.LossReport;
 import dev.faultline.intake.domain.RawEvent;
 import dev.faultline.platform.messaging.Headers;
+import jakarta.annotation.PostConstruct;
+import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.common.PartitionInfo;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.retry.RetryException;
+import org.springframework.core.retry.RetryPolicy;
+import org.springframework.core.retry.RetryTemplate;
 import org.springframework.kafka.KafkaException;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -20,6 +27,8 @@ class KafkaEventPublisher implements EventPublisher {
 
   static final String TOPIC = "intake.raw-event.v1";
 
+  private static final RetryPolicy UNTIL_KAFKA_ANSWERS =
+      RetryPolicy.builder().maxRetries(9).delay(Duration.ofMillis(200)).build();
   private static final Logger LOG = LoggerFactory.getLogger(KafkaEventPublisher.class);
 
   private final KafkaTemplate<String, String> kafka;
@@ -31,6 +40,24 @@ class KafkaEventPublisher implements EventPublisher {
     this.kafka = kafka;
     this.json = json;
     this.losses = losses;
+  }
+
+  @PostConstruct
+  void connect() {
+    try {
+      new RetryTemplate(UNTIL_KAFKA_ANSWERS).execute(this::partitions);
+    } catch (RetryException away) {
+      LOG.warn("Kafka does not answer at the start: {}", reason(away));
+    }
+  }
+
+  private List<PartitionInfo> partitions() {
+    try {
+      return kafka.partitionsFor(TOPIC);
+    } catch (KafkaException | org.apache.kafka.common.KafkaException notYet) {
+      kafka.getProducerFactory().reset();
+      throw notYet;
+    }
   }
 
   @Override

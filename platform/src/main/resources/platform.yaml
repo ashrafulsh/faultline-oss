@@ -13,7 +13,11 @@ spring:
       enabled: true
   kafka:
     bootstrap-servers: ${KAFKA_ADDRESS:127.0.0.1:21111}
+    security:
+      protocol: SASL_PLAINTEXT
     properties:
+      sasl.mechanism: SCRAM-SHA-512
+      sasl.jaas.config: org.apache.kafka.common.security.scram.ScramLoginModule required username="${spring.application.name}" password="${kafka_${spring.application.name}}";
       bootstrap.resolve.timeout.ms: 2147483647
     admin:
       operation-timeout: 5s
