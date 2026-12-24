@@ -17,6 +17,7 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.common.config.SaslConfigs;
 import org.apache.kafka.common.header.Header;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -134,9 +135,16 @@ class SyslogToTopicIT {
     private final BlockingQueue<ConsumerRecord<String, String>> received =
         new LinkedBlockingQueue<>();
 
-    @KafkaListener(topics = "intake.raw-event.v1", groupId = "test")
+    @KafkaListener(
+        topics = "intake.raw-event.v1",
+        groupId = "fault-normaliser",
+        properties = "sasl.jaas.config=#{__listener.loginOfFault()}")
     void take(ConsumerRecord<String, String> stored) {
       received.add(stored);
+    }
+
+    public String loginOfFault() {
+      return LocalService.kafka().loginOf("fault").get(SaslConfigs.SASL_JAAS_CONFIG).toString();
     }
 
     ConsumerRecord<String, String> next() throws InterruptedException {

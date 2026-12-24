@@ -1,0 +1,11 @@
+topics:
+  - name: fault.probe-noted.v1
+    owner: fault
+    partitions: 3
+    days: 1
+    readers:
+      fault: [fault-recorder, fault-loser]
+  - name: fault.nobody-made-this.v1
+    owner: fault
+    partitions: 1
+    days: 1
