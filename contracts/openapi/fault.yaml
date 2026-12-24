@@ -1,0 +1,72 @@
+openapi: 3.1.0
+info:
+  title: Faultline fault service
+  version: 1.0.0
+  license: { name: Apache-2.0, url: "https://www.apache.org/licenses/LICENSE-2.0.txt" }
+servers:
+  - url: http://localhost:21100
+tags:
+  - name: SliceEvents
+paths:
+  /api/fault/v1/slice-events:
+    get:
+      operationId: listSliceEvents
+      tags: [SliceEvents]
+      summary: Newest received lines first
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, format: int32, minimum: 1, maximum: 200, default: 20 }
+      responses:
+        "200":
+          description: The newest lines
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SliceEventPage" }
+        "400":
+          description: A parameter is outside its limits
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "503":
+          description: The database cannot be reached
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+components:
+  schemas:
+    SliceEventPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/SliceEventItem" }
+        nextCursor: { type: [string, "null"] }
+    SliceEventItem:
+      type: object
+      required: [id, receivedAt, body]
+      properties:
+        id: { type: string, format: uuid }
+        receivedAt: { type: string, format: date-time }
+        body: { type: string, minLength: 1, maxLength: 8192 }
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer, format: int32 }
+        detail: { type: string }
+        instance: { type: string }
+        code: { type: string }
+        traceId: { type: string }
+        errors:
+          type: array
+          items: { $ref: "#/components/schemas/FieldError" }
+    FieldError:
+      type: object
+      required: [pointer, detail]
+      properties:
+        pointer: { type: string }
+        detail: { type: string }

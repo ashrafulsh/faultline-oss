@@ -1,0 +1,25 @@
+server:
+  port: 21100
+spring:
+  application:
+    name: gateway
+  config:
+    import: classpath:platform.yaml
+  cloud:
+    gateway:
+      server:
+        webmvc:
+          routes:
+            - id: fault
+              uri: http://${FAULT_ADDRESS:127.0.0.1:21104}
+              predicates:
+                - Path=/api/fault/**
+  http:
+    clients:
+      connect-timeout: 2s
+      read-timeout: 10s
+  web:
+    resources:
+      cache:
+        cachecontrol:
+          no-cache: true

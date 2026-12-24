@@ -1,0 +1,12 @@
+package dev.faultline.fault;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+@SpringBootApplication
+public class FaultApplication {
+
+  public static void main(String[] args) {
+    SpringApplication.run(FaultApplication.class, args);
+  }
+}
