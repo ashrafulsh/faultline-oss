@@ -181,6 +181,21 @@ class IdentityIT {
   }
 
   @Test
+  void writeWithoutATokenIsRefusedAndLeavesNothingBehind() {
+    refused(
+        client
+            .post()
+            .uri("/probe/acknowledge")
+            .contentType(MediaType.APPLICATION_JSON)
+            .body("{\"number\":1}")
+            .exchange()
+            .expectCookie()
+            .doesNotExist("JSESSIONID"),
+        401,
+        "unauthenticated");
+  }
+
+  @Test
   void rolesOfAnUnexpectedShapeOpenNothing() {
     for (Object roles : new Object[] {"noc_operator", Map.of("noc_operator", true), List.of(1)}) {
       refused(

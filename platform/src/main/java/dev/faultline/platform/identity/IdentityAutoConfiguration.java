@@ -41,6 +41,7 @@ import org.springframework.security.oauth2.server.resource.web.authentication.Be
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -146,7 +147,11 @@ class IdentityAutoConfiguration {
         .addFilterAfter(new TenantFilter(tenants, problems), AuthorizationFilter.class)
         .sessionManagement(
             session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-        .csrf(AbstractHttpConfigurer::disable)
+        .csrf(foreign -> foreign.csrfTokenRepository(new CookieCsrfTokenRepository()))
+        .exceptionHandling(
+            refusals ->
+                refusals.accessDeniedHandler(
+                    (request, response, refused) -> signInFirst.commence(request, response, null)))
         .logout(AbstractHttpConfigurer::disable)
         .requestCache(AbstractHttpConfigurer::disable)
         .build();

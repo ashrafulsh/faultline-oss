@@ -69,7 +69,7 @@ public final class LocalKeycloak {
     try {
       ProcessBuilder script =
           new ProcessBuilder(
-              "python3", PinnedImages.REPOSITORY.resolve("scripts/people.py").toString(), "create");
+              PinnedImages.REPOSITORY.resolve("scripts/people.py").toString(), "create");
       script.environment().put("FAULTLINE_SECRETS_DIR", folder.toString());
       script.environment().put("FAULTLINE_KEYCLOAK", "http://localhost:" + PORT);
       Process run = script.redirectErrorStream(true).start();
