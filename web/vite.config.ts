@@ -1,7 +1,16 @@
 import react from '@vitejs/plugin-react'
+import type { BuildEnvironmentOptions } from 'vite'
 import { defineConfig } from 'vitest/config'
 
-export default defineConfig({
+const SAFE_PAGE = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'"
+
+export const parted: BuildEnvironmentOptions = {
+  manifest: true,
+  chunkSizeWarningLimit: 1500,
+  rolldownOptions: { output: { codeSplitting: { groups: [{ name: 'charts', test: /node_modules[\\/](echarts|zrender)[\\/]/ }] } } },
+}
+
+export default defineConfig(({ mode }) => ({
   plugins: [react()],
   server: {
     host: '127.0.0.1',
@@ -9,10 +18,14 @@ export default defineConfig({
     strictPort: true,
     proxy: { '/api': 'http://127.0.0.1:21100' },
   },
-  build: { chunkSizeWarningLimit: 1000 },
+  preview: { host: '127.0.0.1', port: 21150, strictPort: true, headers: { 'Content-Security-Policy': SAFE_PAGE } },
+  build: { ...parted, outDir: mode === 'gallery' ? 'target/gallery' : 'dist' },
   test: {
-    environment: 'jsdom',
-    setupFiles: 'src/browser-parts.ts',
+    env: { TZ: 'UTC' },
+    projects: [
+      { extends: true, test: { name: 'pages', environment: 'jsdom', include: ['src/**/*.test.{ts,tsx}'], setupFiles: 'src/browser-parts.ts', testTimeout: 20_000 } },
+      { extends: true, test: { name: 'guards', environment: 'node', include: ['guards/**/*.test.ts'], testTimeout: 20_000 } },
+    ],
     coverage: {
       provider: 'v8',
       include: ['src/**'],
@@ -20,4 +33,4 @@ export default defineConfig({
       thresholds: { lines: 80 },
     },
   },
-})
+}))

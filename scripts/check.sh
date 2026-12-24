@@ -48,7 +48,9 @@ web() {
   npm --prefix e2e run types
   npm --prefix web run lint
   (cd e2e && ../web/node_modules/.bin/eslint --max-warnings 0 .)
+  (cd web && node_modules/.bin/vite build --outDir target/bundle && node guards/check.ts target/bundle)
   npm --prefix web test -- --coverage
+  scripts/gallery.sh
 }
 
 guards() {

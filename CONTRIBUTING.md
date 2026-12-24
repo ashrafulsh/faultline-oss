@@ -11,6 +11,8 @@
 - One service that uses the code of another.
 - Time that does not come from the injected `Clock`.
 - Comments in Java, SQL, YAML, TypeScript, shell and Python. Put the intent into names, types and tests.
+- Ant Design, an icon or a chart imported outside `web/src/ui`, and a colour or text size outside the theme file. How pages are built: [design](docs/design.md).
+- An `await` in a loop, and a page or frame that is heavier than its limit.
 - An action without a commit SHA, an image without a digest, a published port outside 21100 to 21199 or not on `127.0.0.1`.
 - A document or picture that git ignores.
 - Less than 80% of the lines of a module covered by its tests.

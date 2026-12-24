@@ -4,10 +4,14 @@ const TIME_LIMIT = 15_000
 
 export class RequestFailed extends Error {
   readonly traceId: string
+  readonly status: number | undefined
+  readonly faults: Problem['errors']
 
-  constructor(message: string, traceId: string) {
+  constructor(message: string, traceId: string, status?: number, faults?: Problem['errors']) {
     super(message)
     this.traceId = traceId
+    this.status = status
+    this.faults = faults
   }
 }
 
@@ -27,7 +31,7 @@ export async function request<T>(url: string, options: RequestInit): Promise<T> 
   const content: unknown = isJson ? await response.json() : undefined
   if (!response.ok) {
     const problem = content as Problem | undefined
-    throw new RequestFailed(problem?.detail ?? `The server answered ${String(response.status)}.`, traceId)
+    throw new RequestFailed(problem?.detail ?? `The server answered ${String(response.status)}.`, traceId, response.status, problem?.errors)
   }
   return content as T
 }

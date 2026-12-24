@@ -17,10 +17,16 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.client.RestTestClient;
+import org.springframework.web.servlet.function.RouterFunction;
+import org.springframework.web.servlet.function.RouterFunctions;
+import org.springframework.web.servlet.function.ServerResponse;
 
 @SpringBootTest(
     webEnvironment = WebEnvironment.RANDOM_PORT,
@@ -73,7 +79,7 @@ class RoutingIT {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"/", "/index.html"})
+  @ValueSource(strings = {"/", "/index.html", "/events", "/events/"})
   void pageAddressOpensTheApplicationAndIsCheckedForUpdates(String path) {
     client
         .get()
@@ -86,6 +92,58 @@ class RoutingIT {
         .valueEquals("Cache-Control", "no-cache")
         .expectBody(String.class)
         .value(page -> assertThat(page).contains("page under test"));
+  }
+
+  @Test
+  void pageAnswersACheckWithoutItsText() {
+    client
+        .method(HttpMethod.HEAD)
+        .uri("/events")
+        .exchange()
+        .expectStatus()
+        .isOk()
+        .expectHeader()
+        .contentType(MediaType.TEXT_HTML);
+  }
+
+  @Test
+  void faultInTheGatewayIsAProblemAndNotThePage() {
+    client
+        .get()
+        .uri("/api/broken")
+        .exchange()
+        .expectStatus()
+        .isEqualTo(500)
+        .expectHeader()
+        .contentType(MediaType.APPLICATION_PROBLEM_JSON);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"/dev/ui", "/elsewhere", "/events/unknown"})
+  void unknownPageIsNotFoundButStillShowsTheApplication(String path) {
+    client
+        .get()
+        .uri(path)
+        .accept(MediaType.TEXT_HTML)
+        .exchange()
+        .expectStatus()
+        .isNotFound()
+        .expectHeader()
+        .valueEquals("Cache-Control", "no-cache")
+        .expectBody(String.class)
+        .value(page -> assertThat(page).contains("page under test"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {"/api/unknown", "/actuator/env", "/internal/v1/anything", "/assets/absent.js"})
+  void unknownAddressOfAMachineNeverAnswersWithThePage(String path) {
+    client
+        .get()
+        .uri(path)
+        .exchange()
+        .expectBody(String.class)
+        .value(body -> assertThat(String.valueOf(body)).doesNotContain("page under test"));
   }
 
   @Test
@@ -137,5 +195,20 @@ class RoutingIT {
     exchange.sendResponseHeaders(201, answer.length);
     exchange.getResponseBody().write(answer);
     exchange.close();
+  }
+
+  @TestConfiguration(proxyBeanMethods = false)
+  static class Broken {
+
+    @Bean
+    RouterFunction<ServerResponse> broken() {
+      return RouterFunctions.route()
+          .GET(
+              "/api/broken",
+              request -> {
+                throw new IllegalStateException("broken on purpose");
+              })
+          .build();
+    }
   }
 }

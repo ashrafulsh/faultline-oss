@@ -29,6 +29,10 @@ for path, package in sorted(packages.items()):
         name = path.rpartition("node_modules/")[2]
         print(f"- ({package.get('license', 'GPL or unknown')}) {name} (npm:{name}:{package['version']} - no url)")
 PYTHON
+  echo
+  echo "## Fonts"
+  echo
+  echo "- (OFL-1.1) Barlow and Barlow Semi Condensed, copyright The Barlow Project Authors (https://github.com/jpt/barlow), licence text in web/src/ui/fonts/OFL.txt"
 }
 
 refuse_copyleft() {
