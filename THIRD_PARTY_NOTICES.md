@@ -4,6 +4,7 @@ Faultline uses the following libraries. Each keeps its own licence. `scripts/not
 
 ## Java
 
+- (Apache 2) SNMP4J (org.snmp4j:snmp4j:3.13.2 - https://snmp4j.org)
 - (Apache 2.0) Awaitility (org.awaitility:awaitility:4.3.0 - http://awaitility.org)
 - (Apache License 2.0) Hibernate Validator Engine (org.hibernate.validator:hibernate-validator:9.1.6.Final - https://hibernate.org/validator)
 - (Apache License 2.0) Jakarta Validation API (jakarta.validation:jakarta.validation-api:3.1.1 - https://beanvalidation.org)
@@ -109,6 +110,7 @@ Faultline uses the following libraries. Each keeps its own licence. `scripts/not
 - (MIT) mockito-core (org.mockito:mockito-core:5.24.0 - https://github.com/mockito/mockito)
 - (MIT) mockito-junit-jupiter (org.mockito:mockito-junit-jupiter:5.24.0 - https://github.com/mockito/mockito)
 - (MIT) SLF4J API Module (org.slf4j:slf4j-api:2.0.20 - http://www.slf4j.org)
+- (MIT) SLF4J NOP Provider (org.slf4j:slf4j-nop:2.0.20 - http://www.slf4j.org)
 - (MIT) Testcontainers :: Database-Commons (org.testcontainers:testcontainers-database-commons:2.0.5 - https://java.testcontainers.org)
 - (MIT) Testcontainers :: JDBC (org.testcontainers:testcontainers-jdbc:2.0.5 - https://java.testcontainers.org)
 - (MIT) Testcontainers :: JDBC :: PostgreSQL (org.testcontainers:testcontainers-postgresql:2.0.5 - https://java.testcontainers.org)
