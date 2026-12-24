@@ -1,2 +1,3 @@
+dev.faultline.platform.identity.IdentityAutoConfiguration
 dev.faultline.platform.tenancy.TenancyAutoConfiguration
 dev.faultline.platform.web.PlatformWebAutoConfiguration

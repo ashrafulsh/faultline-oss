@@ -2,4 +2,4 @@ spring:
   application:
     name: fault
   config:
-    import: [classpath:platform.yaml, classpath:database.yaml]
+    import: [classpath:platform.yaml, classpath:database.yaml, classpath:identity.yaml]

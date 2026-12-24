@@ -1,0 +1,182 @@
+package dev.faultline.platform.identity;
+
+import static org.springframework.security.config.Customizer.withDefaults;
+
+import com.nimbusds.jose.jwk.source.JWKSourceBuilder;
+import com.nimbusds.jose.jwk.source.RateLimitReachedException;
+import com.nimbusds.jose.proc.SecurityContext;
+import com.nimbusds.jose.util.DefaultResourceRetriever;
+import com.nimbusds.jose.util.health.HealthStatus;
+import dev.faultline.platform.tenancy.TenantDirectory;
+import dev.faultline.platform.web.Problems;
+import jakarta.servlet.DispatcherType;
+import java.time.Duration;
+import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.SmartInitializingSingleton;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.AuthenticationServiceException;
+import org.springframework.security.config.ObjectPostProcessor;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.jwt.JwtAudienceValidator;
+import org.springframework.security.oauth2.jwt.JwtClaimNames;
+import org.springframework.security.oauth2.jwt.JwtClaimValidator;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
+import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
+import org.springframework.security.web.AuthenticationEntryPoint;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import org.springframework.web.servlet.HandlerExceptionResolver;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+
+@AutoConfiguration(
+    afterName = "dev.faultline.platform.tenancy.TenancyAutoConfiguration",
+    beforeName = {
+      "org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration",
+      "org.springframework.boot.security.autoconfigure.web.servlet.ServletWebSecurityAutoConfiguration"
+    })
+@ConditionalOnClass(BearerTokenAuthenticationFilter.class)
+@EnableConfigurationProperties(IdentitySettings.class)
+class IdentityAutoConfiguration {
+
+  private static final Logger LOG = LoggerFactory.getLogger(IdentityAutoConfiguration.class);
+  private static final String AUDIENCE = "faultline-api";
+  private static final Duration CLOCK_DIFFERENCE = Duration.ofSeconds(30);
+  private static final Duration KEYS_ARE_FRESH = Duration.ofMinutes(10);
+  private static final Duration KEYS_OUTLIVE_AN_OUTAGE = Duration.ofHours(1);
+  private static final Duration BETWEEN_KEY_REQUESTS = Duration.ofSeconds(30);
+  private static final Duration KEY_REQUEST = Duration.ofSeconds(2);
+  private static final int KEY_BYTES = 64 * 1024;
+
+  private final AtomicBoolean keysAreAway = new AtomicBoolean();
+
+  @Bean
+  JwtDecoder jwtDecoder(IdentitySettings settings) {
+    int timeout = Math.toIntExact(KEY_REQUEST.toMillis());
+    var keys =
+        JWKSourceBuilder.<SecurityContext>create(
+                settings.keys(), new DefaultResourceRetriever(timeout, timeout, KEY_BYTES))
+            .cache(KEYS_ARE_FRESH.toMillis(), Duration.ofSeconds(15).toMillis())
+            .healthReporting(
+                report -> keysAreAway.set(report.getHealthStatus() == HealthStatus.NOT_HEALTHY))
+            .rateLimited(BETWEEN_KEY_REQUESTS.toMillis())
+            .outageTolerant(KEYS_OUTLIVE_AN_OUTAGE.toMillis())
+            .build();
+    NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSource(keys).build();
+    decoder.setJwtValidator(
+        new DelegatingOAuth2TokenValidator<>(
+            List.of(
+                new JwtTimestampValidator(CLOCK_DIFFERENCE),
+                new JwtClaimValidator<>(JwtClaimNames.EXP, Objects::nonNull),
+                new JwtClaimValidator<>("typ", "Bearer"::equals),
+                new JwtIssuerValidator(settings.issuer()),
+                new JwtAudienceValidator(AUDIENCE))));
+    return decoder;
+  }
+
+  @Bean
+  SecurityFilterChain protectedByToken(
+      HttpSecurity http,
+      TenantDirectory tenants,
+      @Qualifier("handlerExceptionResolver") HandlerExceptionResolver problems) {
+    AuthenticationEntryPoint signInFirst =
+        (request, response, refused) -> {
+          response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
+          problems.resolveException(
+              request,
+              response,
+              null,
+              Problems.refusal(HttpStatus.UNAUTHORIZED, "unauthenticated", "Sign in first."));
+        };
+    AuthenticationEntryPoint keysAway =
+        (request, response, outage) -> {
+          LOG.warn("the signing keys cannot be loaded: {}", outage.getMessage());
+          problems.resolveException(
+              request,
+              response,
+              null,
+              Problems.refusal(
+                  HttpStatus.SERVICE_UNAVAILABLE,
+                  "sign-in-unavailable",
+                  "The sign-in service does not answer. Try again in a moment."));
+        };
+    return http.authorizeHttpRequests(
+            paths ->
+                paths
+                    .dispatcherTypeMatchers(DispatcherType.ERROR)
+                    .permitAll()
+                    .requestMatchers("/actuator/health/**")
+                    .permitAll()
+                    .anyRequest()
+                    .authenticated())
+        .oauth2ResourceServer(
+            tokens ->
+                tokens
+                    .jwt(withDefaults())
+                    .authenticationEntryPoint(signInFirst)
+                    .withObjectPostProcessor(
+                        new ObjectPostProcessor<BearerTokenAuthenticationFilter>() {
+                          @Override
+                          public <F extends BearerTokenAuthenticationFilter> F postProcess(
+                              F filter) {
+                            filter.setAuthenticationFailureHandler(
+                                (request, response, refused) ->
+                                    (cannotBeChecked(refused) ? keysAway : signInFirst)
+                                        .commence(request, response, refused));
+                            return filter;
+                          }
+                        }))
+        .addFilterAfter(new TenantFilter(tenants, problems), AuthorizationFilter.class)
+        .sessionManagement(
+            session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+        .csrf(AbstractHttpConfigurer::disable)
+        .logout(AbstractHttpConfigurer::disable)
+        .requestCache(AbstractHttpConfigurer::disable)
+        .build();
+  }
+
+  @Bean
+  WebMvcConfigurer checksPermissions() {
+    return new WebMvcConfigurer() {
+      @Override
+      public void addInterceptors(InterceptorRegistry registry) {
+        registry.addInterceptor(new PermissionCheck());
+      }
+    };
+  }
+
+  @Bean
+  SmartInitializingSingleton refusesUnguardedEndpoints(
+      @Qualifier("requestMappingHandlerMapping") RequestMappingHandlerMapping endpoints) {
+    return PermissionCheck.refusesUnguarded(endpoints);
+  }
+
+  private boolean cannotBeChecked(Throwable refused) {
+    if (!(refused instanceof AuthenticationServiceException)) {
+      return false;
+    }
+    for (Throwable cause = refused; cause != null; cause = cause.getCause()) {
+      if (cause instanceof RateLimitReachedException) {
+        return keysAreAway.get();
+      }
+    }
+    return true;
+  }
+}

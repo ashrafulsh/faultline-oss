@@ -20,7 +20,7 @@ public abstract class LocalServices
   @Override
   public void initialize(ConfigurableApplicationContext context) {
     Startables.deepStart(needed.stream().map(LocalService::container)).join();
-    Map<String, String> settings = new HashMap<>();
+    Map<String, String> settings = new HashMap<>(TestIdentity.shared().settings());
     needed.forEach(service -> settings.putAll(service.settings()));
     TestPropertyValues.of(settings).applyTo(context);
   }

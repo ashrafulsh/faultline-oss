@@ -4,9 +4,9 @@ import static dev.faultline.platformtest.LocalService.POSTGRES;
 
 import dev.faultline.platformtest.LocalServices;
 
-final class ProbeServices extends LocalServices {
+public final class ProbeServices extends LocalServices {
 
-  ProbeServices() {
+  public ProbeServices() {
     super(POSTGRES);
   }
 }
