@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+secrets="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/secrets.sh"
+folder=$(mktemp -d)
+trap 'rm -rf "$folder"' EXIT
+export FAULTLINE_SECRETS_DIR=$folder/secrets
+
+fingerprint() {
+  (cd "$FAULTLINE_SECRETS_DIR" && sha256sum -- *)
+}
+
+mkdir "$FAULTLINE_SECRETS_DIR"
+touch "$FAULTLINE_SECRETS_DIR/postgres_fault_app"
+"$secrets" >/dev/null
+first=$(fingerprint)
+"$secrets" >/dev/null
+[ "$first" = "$(fingerprint)" ] || { echo "FAIL a second run changed a secret"; exit 1; }
+echo "PASS a second run changes nothing"
+
+for name in postgres_superuser postgres_fault_owner postgres_fault_app; do
+  length=$(wc -c <"$FAULTLINE_SECRETS_DIR/$name")
+  [ "$length" -eq 48 ] || { echo "FAIL $name has $length characters, expected 48"; exit 1; }
+done
+[ "$(sort -u "$FAULTLINE_SECRETS_DIR"/* | wc -c)" -ge 144 ] || { echo "FAIL two passwords are the same"; exit 1; }
+[ "$(stat -c %a "$FAULTLINE_SECRETS_DIR")" = 700 ] || { echo "FAIL the folder is open to others"; exit 1; }
+echo "PASS passwords are long, different and in a private folder"

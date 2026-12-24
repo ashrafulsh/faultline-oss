@@ -1,0 +1,136 @@
+name: faultline-oss
+
+x-confined: &confined
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "3" }
+
+x-service: &service
+  <<: *confined
+  pull_policy: never
+  user: "10001:10001"
+  profiles: [core, full]
+  tmpfs: ["/tmp:size=64m,mode=1777"]
+  networks: [backend]
+
+x-service-health: &service-health
+  interval: 5s
+  timeout: 3s
+  retries: 30
+  start_period: 10s
+
+services:
+  gateway:
+    <<: *service
+    image: faultline/gateway:local
+    environment:
+      FAULT_ADDRESS: fault:21104
+    mem_limit: 352m
+    ports: ["127.0.0.1:21100:21100"]
+    networks: [edge, backend]
+    healthcheck:
+      <<: *service-health
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:21100/actuator/health/readiness"]
+
+  intake:
+    <<: *service
+    image: faultline/intake:local
+    environment:
+      KAFKA_ADDRESS: kafka:9092
+    mem_limit: 512m
+    ports: ["127.0.0.1:21131:5514/udp"]
+    networks: [devices, backend]
+    healthcheck:
+      <<: *service-health
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:21107/actuator/health/readiness"]
+
+  fault:
+    <<: *service
+    image: faultline/fault:local
+    environment:
+      KAFKA_ADDRESS: kafka:9092
+      POSTGRES_ADDRESS: postgres:5432
+    secrets: [postgres_fault_owner, postgres_fault_app]
+    mem_limit: 576m
+    healthcheck:
+      <<: *service-health
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:21104/actuator/health/readiness"]
+
+  postgres:
+    <<: *confined
+    image: ${POSTGRES_IMAGE}
+    profiles: [core, full]
+    user: "70:70"
+    mem_limit: 640m
+    shm_size: 128m
+    ports: ["127.0.0.1:21110:5432"]
+    networks: [backend]
+    command: [postgres, -c, shared_buffers=160MB, -c, max_connections=120, -c, password_encryption=scram-sha-256]
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_superuser
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    secrets: [postgres_superuser, postgres_fault_owner, postgres_fault_app]
+    tmpfs: ["/tmp:size=64m,mode=1777", "/var/run/postgresql:size=1m,uid=70,gid=70"]
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -q -h 127.0.0.1"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  kafka:
+    <<: *confined
+    image: ${KAFKA_IMAGE}
+    profiles: [core, full]
+    user: "1000:1000"
+    mem_limit: 704m
+    ports: ["127.0.0.1:21111:21111"]
+    networks: [backend]
+    environment:
+      CLUSTER_ID: ZmF1bHRsaW5lLW9zcy0xMA
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@127.0.0.1:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENERS: INSIDE://:9092,CONTROLLER://127.0.0.1:9093,HOST://:21111
+      KAFKA_ADVERTISED_LISTENERS: INSIDE://kafka:9092,HOST://127.0.0.1:21111
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INSIDE:PLAINTEXT,CONTROLLER:PLAINTEXT,HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INSIDE
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: "0"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: -Xms384m -Xmx384m
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+      - /opt/kafka/config:size=1m,uid=1000,gid=1000
+      - /opt/kafka/logs:size=32m,uid=1000,gid=1000
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 9092"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+networks:
+  edge:
+  devices:
+    ipam: { config: [{ subnet: 10.211.7.0/25 }] }
+  backend:
+
+volumes:
+  postgres-data:
+  kafka-data:
+
+secrets:
+  postgres_superuser: { file: ../../secrets/postgres_superuser }
+  postgres_fault_owner: { file: ../../secrets/postgres_fault_owner }
+  postgres_fault_app: { file: ../../secrets/postgres_fault_app }
