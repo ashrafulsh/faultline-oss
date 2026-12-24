@@ -49,6 +49,9 @@ public abstract class OpenApiContract {
             CONTRACT,
             "--url=http://" + HOST + ":" + port,
             "--checks=all",
+            "--header=Authorization: Bearer "
+                + TestIdentity.shared()
+                    .staff(TestIdentity.VELDMARK, "noc_supervisor", "network_engineer"),
             "--max-examples=100",
             "--seed=1",
             "--no-color")

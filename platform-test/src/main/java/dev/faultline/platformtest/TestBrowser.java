@@ -14,10 +14,10 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -31,11 +31,26 @@ public final class TestBrowser implements AutoCloseable {
 
   private final HttpClient http =
       HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
-  private final Map<String, String> cookies = new HashMap<>();
-  private final List<HttpResponse<String>> seen = new ArrayList<>();
+  private final Map<String, String> cookies = new ConcurrentHashMap<>();
+  private final List<HttpResponse<String>> seen = new CopyOnWriteArrayList<>();
 
   public HttpResponse<String> get(String address) {
-    return send(request(address).GET());
+    return get(address, Map.of());
+  }
+
+  public HttpResponse<String> get(String address, Map<String, String> headers) {
+    HttpRequest.Builder request = request(address).GET();
+    headers.forEach(request::header);
+    return send(request);
+  }
+
+  public HttpResponse<String> stream(String address, String body, Map<String, String> headers) {
+    HttpRequest.Builder request =
+        request(address)
+            .version(HttpClient.Version.HTTP_1_1)
+            .POST(BodyPublishers.fromPublisher(BodyPublishers.ofString(body)));
+    headers.forEach(request::header);
+    return send(request);
   }
 
   public HttpResponse<String> post(

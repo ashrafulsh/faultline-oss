@@ -4,6 +4,4 @@ spring:
   application:
     name: fault
   config:
-    import: [classpath:platform.yaml, classpath:database.yaml]
-faultline:
-  dev-tenant: 11111111-1111-7111-8111-111111111111
+    import: [classpath:platform.yaml, classpath:database.yaml, classpath:identity.yaml]

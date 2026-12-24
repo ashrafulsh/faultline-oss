@@ -7,6 +7,7 @@ import dev.faultline.fault.application.SliceEvents;
 import dev.faultline.fault.domain.SliceEvent;
 import dev.faultline.platform.tenancy.TenantContext;
 import dev.faultline.platformtest.LocalService;
+import dev.faultline.platformtest.TestIdentity;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -48,12 +49,18 @@ class SliceEventsIT {
   private static final UUID TENANT = UUID.fromString("11111111-1111-7111-8111-111111111111");
   private static final Duration LIMIT = Duration.ofSeconds(30);
 
-  @Autowired private RestTestClient client;
+  private final RestTestClient client;
   @Autowired private JdbcClient database;
   @Autowired private KafkaTemplate<String, String> kafka;
   @Autowired private JsonMapper json;
   @Autowired private SliceEvents events;
   @Autowired private TransactionOperations transactions;
+
+  @Autowired
+  SliceEventsIT(RestTestClient client) {
+    String token = TestIdentity.shared().staff(TENANT, "noc_operator");
+    this.client = client.mutate().defaultHeaders(headers -> headers.setBearerAuth(token)).build();
+  }
 
   @AfterEach
   void bringEverythingBack() {
@@ -178,6 +185,33 @@ class SliceEventsIT {
         .isEqualTo("older")
         .jsonPath("$.nextCursor")
         .isEmpty();
+  }
+
+  @Test
+  void f02T08_anotherOperatorSeesNoneOfTheLines() {
+    SliceEvent own =
+        new SliceEvent(UUID.randomUUID(), TENANT, Instant.parse("2099-01-02T00:00:00Z"), "own");
+    TenantContext.run(TENANT, () -> events.add(List.of(own)));
+
+    client
+        .get()
+        .uri(EVENTS)
+        .exchange()
+        .expectBody(String.class)
+        .value(page -> assertThat(page).contains(own.id().toString()));
+    client
+        .get()
+        .uri(EVENTS)
+        .headers(
+            headers ->
+                headers.setBearerAuth(
+                    TestIdentity.shared().staff(TestIdentity.OSTREL, "noc_operator")))
+        .exchange()
+        .expectStatus()
+        .isOk()
+        .expectBody()
+        .jsonPath("$.items.length()")
+        .isEqualTo(0);
   }
 
   @ParameterizedTest
