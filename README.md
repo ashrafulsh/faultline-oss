@@ -33,7 +33,7 @@ It is on the page within a few seconds.
 | intake | 21131/udp | listens to the network |
 | fault | none | keeps what arrived |
 
-Three more follow. Why they are separate: [ADR-002](docs/adr/002-services.md). What each container uses: [memory](docs/memory.md).
+Three more follow. Why they are separate: [ADR-002](docs/adr/002-services.md). What each container uses: [memory](docs/memory.md). What was measured before the design: [spikes](docs/spikes.md).
 
 ## Look inside
 
