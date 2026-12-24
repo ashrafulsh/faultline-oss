@@ -18,9 +18,12 @@ spring:
     user: ${spring.application.name}_owner
     password: ${postgres_${spring.application.name}_owner}
     locations: [classpath:db/migration, classpath:db/platform]
+faultline:
+  relay:
+    password: ${postgres_${spring.application.name}_relay}
 management:
   endpoint:
     health:
       group:
         readiness:
-          include: readinessState,db
+          include: readinessState,db,messaging

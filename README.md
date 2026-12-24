@@ -33,13 +33,14 @@ It is on the page within a few seconds.
 | intake | 21131/udp | listens to the network |
 | fault | none | keeps what arrived |
 
-Three more follow. Why they are separate: [ADR-002](docs/adr/002-services.md). Who may see what: [access](docs/security/access.md). What each container uses: [memory](docs/memory.md). What was measured before the design: [spikes](docs/spikes.md).
+Three more follow. Why they are separate: [ADR-002](docs/adr/002-services.md). Who may see what: [access](docs/security/access.md). What travels between them: [events](docs/events.md). What each container uses: [memory](docs/memory.md). What was measured before the design: [spikes](docs/spikes.md).
 
 ## Look inside
 
 ```
 scripts/sql.sh fault "select received_at, body from slice_event order by id desc limit 5"
 scripts/topic.sh intake.raw-event.v1 1
+scripts/topic.sh intake.raw-event.v1.dlt.fault-normaliser 5
 scripts/redis.sh --scan --pattern 'fl:sess:*'
 ```
 
@@ -48,7 +49,7 @@ scripts/redis.sh --scan --pattern 'fl:sess:*'
 ```
 scripts/check.sh            everything
 scripts/check.sh --fast     without integration tests
-scripts/scan.sh secrets|code|files|images
+scripts/scan.sh secrets|code|performance|files|images
 ```
 
 They need Java 25, Node 24 and Python 3 on the machine, and Docker.

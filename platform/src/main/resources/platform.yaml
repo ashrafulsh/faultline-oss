@@ -27,6 +27,9 @@ spring:
         delivery.timeout.ms: 5000
     consumer:
       auto-offset-reset: earliest
+      enable-auto-commit: false
+      isolation-level: read-committed
+      max-poll-records: 500
       properties:
         session.timeout.ms: 10000
 logging:
@@ -35,6 +38,7 @@ logging:
       console: ecs
   level:
     org.apache.kafka.clients.ClientUtils: error
+    org.springframework.kafka.support.LoggingProducerListener: "off"
 management:
   endpoints:
     web:

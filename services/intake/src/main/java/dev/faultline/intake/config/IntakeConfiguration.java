@@ -19,11 +19,6 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 class IntakeConfiguration {
 
   @Bean
-  Clock clock() {
-    return Clock.systemUTC();
-  }
-
-  @Bean
   LossReport lossReport(Clock clock) {
     return new LossReport(clock);
   }
@@ -40,6 +35,7 @@ class IntakeConfiguration {
         .partitions(12)
         .replicas(1)
         .config(TopicConfig.RETENTION_MS_CONFIG, String.valueOf(Duration.ofDays(3).toMillis()))
+        .config(TopicConfig.SEGMENT_MS_CONFIG, String.valueOf(Duration.ofDays(1).toMillis()))
         .build();
   }
 }

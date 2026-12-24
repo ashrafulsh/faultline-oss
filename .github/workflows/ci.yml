@@ -30,7 +30,8 @@ jobs:
       - run: ./mvnw -q verify -DskipITs -Djacoco.skip -Dtest=ArchitectureTest -Dsurefire.failIfNoSpecifiedTests=false
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: jars, path: "services/*/target/*.jar", if-no-files-found: error, retention-days: 3 }
-      - run: scripts/check.sh --only java_format --only guards --only shell_lint --only script_tests --only notices
+      - run: git fetch --no-tags --depth=1 origin +refs/heads/dev:refs/remotes/origin/dev
+      - run: scripts/check.sh --only java_format --only guards --only event_schemas --only shell_lint --only script_tests --only notices
       - run: scripts/test-guards.sh
 
   web:

@@ -2,10 +2,12 @@ package dev.faultline.intake;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 
 import dev.faultline.intake.adapter.in.udp.SyslogUdpListener;
 import dev.faultline.platformtest.LocalService;
+import dev.faultline.platformtest.PinnedImages;
 import java.io.IOException;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
@@ -15,6 +17,7 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.common.header.Header;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -55,11 +58,21 @@ class SyslogToTopicIT {
     assertThat(event.propertyNames())
         .containsExactlyInAnyOrder(
             "messageId", "tenantId", "receivedAt", "protocol", "rawText", "truncated");
+    assertThat(event.propertyNames())
+        .containsExactlyInAnyOrderElementsOf(schema().get("properties").propertyNames());
     assertThat(event.get("tenantId").asString()).isEqualTo(TENANT);
     assertThat(event.get("protocol").asString()).isEqualTo("SYSLOG_UDP");
     assertThat(event.get("rawText").asString())
         .isEqualTo("<34>1 2027-01-01T00:00:00Z demo app - - - hello");
     assertThat(event.get("truncated").asBoolean()).isFalse();
+    assertThat(stored.headers())
+        .extracting(Header::key, header -> new String(header.value(), UTF_8))
+        .contains(
+            tuple("message_id", event.get("messageId").asString()),
+            tuple("tenant_id", TENANT),
+            tuple("type", "raw-event"),
+            tuple("schema_version", "1"),
+            tuple("occurred_at", event.get("receivedAt").asString()));
   }
 
   @Test
@@ -99,6 +112,13 @@ class SyslogToTopicIT {
               send("back".getBytes(UTF_8));
               return records.received("back");
             });
+  }
+
+  private JsonNode schema() {
+    return json.readTree(
+        PinnedImages.REPOSITORY
+            .resolve("contracts/events/intake.raw-event.v1.schema.json")
+            .toFile());
   }
 
   private void send(byte[] bytes) throws IOException {

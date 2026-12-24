@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A line exactly as a device sent it",
+  "type": "object",
+  "required": ["messageId", "tenantId", "receivedAt", "protocol", "rawText", "truncated"],
+  "properties": {
+    "messageId": { "type": "string", "format": "uuid" },
+    "tenantId": { "type": "string", "format": "uuid" },
+    "receivedAt": { "type": "string", "format": "date-time" },
+    "protocol": { "enum": ["SYSLOG_UDP"] },
+    "rawText": { "type": "string", "minLength": 1, "maxLength": 8192 },
+    "truncated": { "type": "boolean", "description": "The line was longer than rawText may be" }
+  }
+}

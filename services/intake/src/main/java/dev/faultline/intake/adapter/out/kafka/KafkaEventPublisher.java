@@ -3,7 +3,10 @@ package dev.faultline.intake.adapter.out.kafka;
 import dev.faultline.intake.application.EventPublisher;
 import dev.faultline.intake.application.LossReport;
 import dev.faultline.intake.domain.RawEvent;
+import dev.faultline.platform.messaging.Headers;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.kafka.KafkaException;
@@ -32,10 +35,9 @@ class KafkaEventPublisher implements EventPublisher {
 
   @Override
   public void publish(RawEvent event) {
-    String key = event.tenantId() + ":dev";
     try {
       kafka
-          .send(TOPIC, key, json.writeValueAsString(event))
+          .send(record(event))
           .whenComplete(
               (sent, failure) -> {
                 if (failure != null) {
@@ -45,6 +47,18 @@ class KafkaEventPublisher implements EventPublisher {
     } catch (KafkaException outage) {
       warn(outage);
     }
+  }
+
+  private ProducerRecord<String, String> record(RawEvent event) {
+    ProducerRecord<String, String> record =
+        new ProducerRecord<>(TOPIC, event.tenantId() + ":dev", json.writeValueAsString(event));
+    Headers.write(
+        record,
+        event.messageId(),
+        event.tenantId(),
+        "raw-event",
+        Map.of(Headers.SCHEMA_VERSION, "1", Headers.OCCURRED_AT, event.receivedAt().toString()));
+    return record;
   }
 
   @Scheduled(fixedDelay = 1, timeUnit = TimeUnit.SECONDS)

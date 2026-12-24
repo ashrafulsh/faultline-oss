@@ -2,46 +2,33 @@ package dev.faultline.fault.adapter.in.kafka;
 
 import dev.faultline.fault.application.SliceEvents;
 import dev.faultline.fault.domain.SliceEvent;
-import dev.faultline.platform.tenancy.TenantContext;
-import dev.faultline.platform.tenancy.TenantDirectory;
+import dev.faultline.platform.messaging.EventConsumer;
+import dev.faultline.platform.messaging.Message;
+import dev.faultline.platform.messaging.MessageRefused;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
-import org.apache.kafka.clients.consumer.ConsumerRecord;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.kafka.annotation.KafkaListener;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.json.JsonMapper;
 
 @Component
-class RawEventListener {
+class RawEventListener implements EventConsumer {
 
-  private static final Logger LOG = LoggerFactory.getLogger(RawEventListener.class);
   private static final Instant LATEST = Instant.parse("9999-12-31T23:59:59Z");
   private static final int LONGEST_TEXT = 8_192;
 
   private final SliceEvents events;
-  private final TenantDirectory tenants;
-  private final JsonMapper json;
 
-  RawEventListener(SliceEvents events, TenantDirectory tenants, JsonMapper json) {
+  RawEventListener(SliceEvents events) {
     this.events = events;
-    this.tenants = tenants;
-    this.json = json;
   }
 
-  record Message(UUID messageId, UUID tenantId, Instant receivedAt, String rawText) {
+  record RawEvent(
+      @Nullable UUID messageId, @Nullable Instant receivedAt, @Nullable String rawText) {
 
     boolean isStorable() {
       return messageId != null
-          && tenantId != null
           && receivedAt != null
           && !receivedAt.isAfter(LATEST)
           && rawText != null
@@ -51,64 +38,27 @@ class RawEventListener {
     }
   }
 
-  @KafkaListener(topics = "intake.raw-event.v1", groupId = "fault-normaliser", batch = "true")
-  void receive(List<ConsumerRecord<String, String>> poll) {
-    Map<UUID, List<SliceEvent>> readable =
-        poll.stream()
-            .map(this::read)
-            .flatMap(Optional::stream)
-            .collect(Collectors.groupingBy(SliceEvent::tenantId));
-    Set<UUID> known = tenants.known(readable.keySet());
-    readable.forEach(
-        (tenant, ofTenant) -> {
-          if (known.contains(tenant)) {
-            TenantContext.run(tenant, () -> add(ofTenant));
-          } else {
-            LOG.warn(
-                "skipped {} records of the unknown tenant {}, the first is {}",
-                ofTenant.size(),
-                tenant,
-                ofTenant.getFirst().id());
-          }
-        });
+  @Override
+  public String group() {
+    return "fault-normaliser";
   }
 
-  private void add(List<SliceEvent> ofTenant) {
-    try {
-      events.add(ofTenant);
-    } catch (DataIntegrityViolationException refused) {
-      ofTenant.forEach(this::addUnlessRefused);
-    }
+  @Override
+  public String topic() {
+    return "intake.raw-event.v1";
   }
 
-  private void addUnlessRefused(SliceEvent event) {
-    try {
-      events.add(List.of(event));
-    } catch (DataIntegrityViolationException refused) {
-      LOG.warn("skipped record {} because the database refuses it", event.id());
-    }
-  }
-
-  private Optional<SliceEvent> read(ConsumerRecord<String, String> stored) {
-    if (stored.value() == null) {
-      LOG.warn("skipped an empty record at {}", place(stored));
-      return Optional.empty();
-    }
-    try {
-      Message message = json.readValue(stored.value(), Message.class);
-      if (message != null && message.isStorable()) {
-        return Optional.of(
-            new SliceEvent(
-                message.messageId(), message.tenantId(), message.receivedAt(), message.rawText()));
+  @Override
+  public void handle(List<Message> messages) {
+    List<SliceEvent> lines = new ArrayList<>(messages.size());
+    for (Message message : messages) {
+      RawEvent event = message.as(RawEvent.class);
+      if (!event.isStorable()) {
+        throw new MessageRefused("not-storable", null);
       }
-      LOG.warn("skipped a record that cannot be stored at {}", place(stored));
-    } catch (JacksonException unreadable) {
-      LOG.warn("skipped an unreadable record at {}", place(stored));
+      lines.add(
+          new SliceEvent(message.id(), message.tenantId(), event.receivedAt(), event.rawText()));
     }
-    return Optional.empty();
-  }
-
-  private static String place(ConsumerRecord<String, String> stored) {
-    return stored.topic() + "-" + stored.partition() + "@" + stored.offset();
+    events.add(lines);
   }
 }

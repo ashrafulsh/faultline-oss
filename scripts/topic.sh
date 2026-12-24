@@ -16,6 +16,6 @@ offsets latest | while IFS=: read -r partition end; do
   start=$((end - WANTED > first[$partition] ? end - WANTED : first[$partition]))
   ./kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic "$TOPIC" --partition "$partition" \
     --offset "$start" --max-messages $((end - start)) --timeout-ms 5000 \
-    --formatter-property print.timestamp=true --formatter-property print.key=true 2>/dev/null
+    --formatter-property print.timestamp=true --formatter-property print.key=true --formatter-property print.headers=true 2>/dev/null
 done | sort | tail -n "$WANTED"
 INSIDE

@@ -13,6 +13,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - Keycloak with one invented login per role, a one-time code for the strong roles and a lock after five wrong passwords.
 - One file says which role may do what, and a shared part for services checks each token and each endpoint against it.
 - Sign-in through the gateway. The browser holds a cookie that scripts cannot read, never a token; a session ends after 30 minutes without use and after 8 hours in any case.
+- A change and the message about it are stored together, and a relay sends the message to Kafka. A reader does the work of a message once, even when it comes twice; a message that fails four times is set aside.
+- A check refuses a change of an event that would break its readers, and `docs/events.md` lists all events.
 - Pages and menu entries follow the permissions of the person, and a page shows who may do what.
 - Shared parts for every page with a dark and a light set of colours, a gallery of all parts and checks of contrast, weight and pictures.
 - Five spikes with measured results for the metric store, encrypted traps, INFORM, correlation and the live stream.
