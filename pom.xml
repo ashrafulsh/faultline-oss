@@ -27,6 +27,7 @@
     <module>services/gateway</module>
     <module>services/intake</module>
     <module>services/fault</module>
+    <module>load/spikes</module>
   </modules>
 
   <properties>
@@ -35,6 +36,7 @@
     <spring-cloud.version>2026.0.1</spring-cloud.version>
     <lz4.version>1.16.0</lz4.version>
     <snappy.version>1.1.10.12</snappy.version>
+    <snmp4j.version>3.13.2</snmp4j.version>
     <archunit.version>1.5.1</archunit.version>
     <spotless.version>3.12.0</spotless.version>
     <google-java-format.version>1.36.1</google-java-format.version>
@@ -77,6 +79,11 @@
         <groupId>org.xerial.snappy</groupId>
         <artifactId>snappy-java</artifactId>
         <version>${snappy.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.snmp4j</groupId>
+        <artifactId>snmp4j</artifactId>
+        <version>${snmp4j.version}</version>
       </dependency>
       <dependency>
         <groupId>com.tngtech.archunit</groupId>
