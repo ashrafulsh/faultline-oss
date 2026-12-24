@@ -1,0 +1,256 @@
+package dev.faultline.fault;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+
+import dev.faultline.fault.application.SliceEvents;
+import dev.faultline.fault.domain.SliceEvent;
+import dev.faultline.platformtest.LocalService;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
+import org.apache.kafka.clients.admin.NewTopic;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.kafka.config.TopicBuilder;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.web.servlet.client.RestTestClient;
+import org.testcontainers.containers.Container.ExecResult;
+import tools.jackson.databind.json.JsonMapper;
+
+@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+@AutoConfigureRestTestClient
+@ContextConfiguration(initializers = FaultServices.class)
+class SliceEventsIT {
+
+  private static final String TOPIC = "intake.raw-event.v1";
+  private static final String EVENTS = "/api/fault/v1/slice-events";
+  private static final UUID TENANT = UUID.fromString("11111111-1111-7111-8111-111111111111");
+  private static final Duration LIMIT = Duration.ofSeconds(30);
+
+  @Autowired private RestTestClient client;
+  @Autowired private JdbcClient database;
+  @Autowired private KafkaTemplate<String, String> kafka;
+  @Autowired private JsonMapper json;
+  @Autowired private SliceEvents events;
+
+  @AfterEach
+  void bringEverythingBack() {
+    LocalService.POSTGRES.resume();
+  }
+
+  @Test
+  void f00T02_recordBecomesOneRowWithItsMessageIdEvenWhenItComesTwice() throws Exception {
+    UUID id = UUID.randomUUID();
+    UUID last = UUID.randomUUID();
+    String message = message(id, "hello");
+
+    send(message);
+    send(message);
+    send(message(last, "after both"));
+
+    await().atMost(LIMIT).until(() -> rowsWith(last) == 1);
+    assertThat(rowsWith(id)).isEqualTo(1);
+    assertThat(
+            database
+                .sql("select body, tenant_id from slice_event where id = ?")
+                .param(id)
+                .query()
+                .singleRow())
+        .isEqualTo(Map.of("body", "hello", "tenant_id", TENANT));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"no json", "{}", "null", "{\"messageId\":\"not-an-id\"}"})
+  void recordThatCannotBeReadDoesNotStopTheOnesBehindIt(String broken) throws Exception {
+    UUID next = UUID.randomUUID();
+
+    send(broken);
+    send(message(next, "still here"));
+
+    await().atMost(LIMIT).until(() -> rowsWith(next) == 1);
+  }
+
+  @Test
+  void deletionMarkerDoesNotStopTheRecordsBehindIt() throws Exception {
+    UUID next = UUID.randomUUID();
+
+    send(null);
+    send(message(next, "still here"));
+
+    await().atMost(LIMIT).until(() -> rowsWith(next) == 1);
+  }
+
+  @ParameterizedTest
+  @MethodSource("refusedByTheDatabase")
+  void recordThatTheDatabaseRefusesDoesNotStopTheOnesBesideIt(String text, String receivedAt)
+      throws Exception {
+    UUID before = UUID.randomUUID();
+    UUID refused = UUID.randomUUID();
+    UUID after = UUID.randomUUID();
+
+    send(message(before, "before"));
+    send(message(refused, text).replace("2027-01-01T00:00:00Z", receivedAt));
+    send(message(after, "after"));
+
+    await().atMost(LIMIT).until(() -> rowsWith(before) == 1 && rowsWith(after) == 1);
+    assertThat(rowsWith(refused)).isZero();
+  }
+
+  static Stream<Arguments> refusedByTheDatabase() {
+    String usual = "2027-01-01T00:00:00Z";
+    return Stream.of(
+        Arguments.of("", usual),
+        Arguments.of("x".repeat(8_193), usual),
+        Arguments.of("nul \u0000 inside", usual),
+        Arguments.of("too far away", "+999999-01-01T00:00:00Z"));
+  }
+
+  @Test
+  void eventsWaitWhileTheDatabaseIsAwayAndThePageSaysSo() throws Exception {
+    UUID id = UUID.randomUUID();
+    LocalService.POSTGRES.pause();
+    send(message(id, "sent during the outage"));
+
+    client
+        .get()
+        .uri(EVENTS)
+        .exchange()
+        .expectStatus()
+        .isEqualTo(503)
+        .expectHeader()
+        .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+        .expectBody()
+        .jsonPath("$.code")
+        .isEqualTo("database-unavailable");
+    client.get().uri("/actuator/health/readiness").exchange().expectStatus().isEqualTo(503);
+    client.get().uri("/actuator/health/liveness").exchange().expectStatus().isOk();
+
+    LocalService.POSTGRES.resume();
+
+    await().atMost(LIMIT).ignoreExceptions().until(() -> rowsWith(id) == 1);
+  }
+
+  @Test
+  void newestComesFirstAndTheLimitHolds() {
+    Instant later = Instant.parse("2099-01-01T00:00:00Z");
+    SliceEvent older = new SliceEvent(UUID.randomUUID(), TENANT, later, "older");
+    SliceEvent newer = new SliceEvent(UUID.randomUUID(), TENANT, later.plusSeconds(1), "newer");
+    events.add(List.of(older, newer));
+
+    client
+        .get()
+        .uri(EVENTS + "?limit=2")
+        .exchange()
+        .expectStatus()
+        .isOk()
+        .expectBody()
+        .jsonPath("$.items.length()")
+        .isEqualTo(2)
+        .jsonPath("$.items[0].id")
+        .isEqualTo(newer.id().toString())
+        .jsonPath("$.items[0].receivedAt")
+        .isEqualTo("2099-01-01T00:00:01Z")
+        .jsonPath("$.items[1].body")
+        .isEqualTo("older")
+        .jsonPath("$.nextCursor")
+        .isEmpty();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"0", "201", "100000", "many"})
+  void limitOutsideItsBoundsIsRefused(String limit) {
+    client
+        .get()
+        .uri(EVENTS + "?limit=" + limit)
+        .exchange()
+        .expectStatus()
+        .isBadRequest()
+        .expectBody()
+        .jsonPath("$.code")
+        .isEqualTo("validation")
+        .jsonPath("$.type")
+        .isEqualTo("https://faultline.dev/problems/validation");
+  }
+
+  @Test
+  void loginOfTheServiceCanNeitherChangeNorDeleteAndOwnsNothing() {
+    assertThat(
+            database
+                .sql(
+                    """
+                    select has_table_privilege('slice_event', 'update')
+                        or has_table_privilege('slice_event', 'delete')
+                        or has_table_privilege('slice_event', 'truncate')
+                        or pg_has_role((select relowner from pg_class where relname = 'slice_event'), 'member')
+                    """)
+                .query(Boolean.class)
+                .single())
+        .isFalse();
+  }
+
+  @Test
+  void initScriptCanRunAgain() throws Exception {
+    ExecResult second =
+        LocalService.POSTGRES
+            .container()
+            .execInContainer("bash", "/docker-entrypoint-initdb.d/init.sh");
+
+    assertThat(second.getExitCode()).as(second.getStderr()).isZero();
+  }
+
+  private void send(String message) throws Exception {
+    kafka.send(TOPIC, TENANT + ":dev", message).get(20, TimeUnit.SECONDS);
+  }
+
+  private String message(UUID id, String text) {
+    return json.writeValueAsString(
+        Map.of(
+            "messageId",
+            id,
+            "tenantId",
+            TENANT,
+            "receivedAt",
+            "2027-01-01T00:00:00Z",
+            "protocol",
+            "SYSLOG_UDP",
+            "rawText",
+            text,
+            "truncated",
+            false));
+  }
+
+  private int rowsWith(UUID id) {
+    return database
+        .sql("select count(*) from slice_event where id = ?")
+        .param(id)
+        .query(Integer.class)
+        .single();
+  }
+
+  @TestConfiguration(proxyBeanMethods = false)
+  static class Topic {
+
+    @Bean
+    NewTopic rawEvents() {
+      return TopicBuilder.name(TOPIC).partitions(3).replicas(1).build();
+    }
+  }
+}

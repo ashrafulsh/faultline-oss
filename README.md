@@ -1,2 +1,69 @@
-# faultline-oss
-Telecom network operations: inventory, alarms, performance, service assurance
+# Faultline OSS
+
+Faultline is an operations support system for telecom networks: it takes what network devices report, and is being built to turn it into alarms with a known cause, an affected service and a person who works on it.
+
+**State**: under construction. One thin path works end to end: a syslog line arrives over UDP, travels through Kafka, is stored in Postgres and shows in the browser. Everything else arrives one pull request at a time, and [CHANGELOG.md](CHANGELOG.md) says what is there.
+
+> **Do not expose it.** There is no login yet. Every port is bound to `127.0.0.1`, and it has to stay that way until there is one.
+
+## Quick start
+
+You need Linux and Docker with 4 GiB of memory free.
+
+```
+git clone https://github.com/ashrafulsh/faultline-oss.git && cd faultline-oss
+scripts/up.sh core
+```
+
+Open <http://localhost:21100>, then send a line to the syslog port:
+
+```
+printf '<34>1 2027-01-01T00:00:00Z demo app - - - hello' | nc -u -w1 127.0.0.1 21131
+```
+
+It is on the page within a few seconds.
+
+`up.sh` checks memory and ports first, makes random passwords in `secrets/`, builds the images, and returns when every container is healthy. If something is missing it says so in one line and starts nothing. With Java 25 and Node 24 on the machine the build uses them, otherwise it runs in containers. `scripts/down.sh` stops the stack and keeps its data; `--delete-data` removes the data too.
+
+## Services
+
+| Service | Port | Job |
+|---|---|---|
+| gateway | 21100 | the only entry for browsers, serves the pages |
+| intake | 21131/udp | listens to the network |
+| fault | none | keeps what arrived |
+
+Three more follow. Why they are separate: [ADR-002](docs/adr/002-services.md). What each container uses: [memory](docs/memory.md).
+
+## Look inside
+
+```
+scripts/sql.sh fault "select received_at, body from slice_event order by id desc limit 5"
+scripts/topic.sh intake.raw-event.v1 1
+```
+
+## Checks
+
+```
+scripts/check.sh            everything
+scripts/check.sh --fast     without integration tests
+scripts/scan.sh secrets|code|files|images
+```
+
+They need Java 25, Node 24 and Python 3 on the machine, and Docker.
+
+Browser tests against the running stack:
+
+```
+cd e2e && npm ci --ignore-scripts && npx playwright install chromium && npm test
+```
+
+## Limits
+
+- While Kafka is down, `intake` drops what arrives and logs how much it dropped. Lines that the system threw away before `intake` could read them are not in that number yet.
+- Syslog over UDP has no login and can be forged. It is meant for a closed device network.
+- All data in this repository is invented.
+
+## Licence
+
+[Apache-2.0](LICENSE). Libraries and their licences: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Security problems: [SECURITY.md](SECURITY.md).

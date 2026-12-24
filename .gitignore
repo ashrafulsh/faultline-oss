@@ -1,0 +1,15 @@
+!*.md
+!*.png
+
+target/
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+.local/
+secrets/
+*.log
+.env
+.DS_Store
+site/.astro/

@@ -1,0 +1,12 @@
+# Changelog
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [Semantic Versioning](https://semver.org/).
+
+## Unreleased
+
+### Added
+
+- A syslog line sent over UDP is published to Kafka, stored in Postgres and shown on a page that refreshes itself.
+- Scripts that start and stop the stack, make local passwords, and refuse to start on a machine that is too small or whose ports are taken.
+- Build with architecture rules, a coverage floor, a format check and guards for comments, open ports and unpinned images.
+- Continuous integration with unit, integration, contract, browser, container and security jobs.

@@ -1,0 +1,29 @@
+server:
+  port: 21104
+spring:
+  application:
+    name: fault
+  config:
+    import: classpath:platform.yaml
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_ADDRESS:127.0.0.1:21110}/fl_fault
+    username: fault_app
+    password: ${postgres_fault_app}
+    hikari:
+      maximum-pool-size: 10
+      connection-timeout: 2000
+      validation-timeout: 1000
+      data-source-properties:
+        connectTimeout: 2
+        socketTimeout: 5
+        reWriteBatchedInserts: true
+  flyway:
+    url: ${spring.datasource.url}?connectTimeout=2&socketTimeout=60
+    user: fault_owner
+    password: ${postgres_fault_owner}
+management:
+  endpoint:
+    health:
+      group:
+        readiness:
+          include: readinessState,db
