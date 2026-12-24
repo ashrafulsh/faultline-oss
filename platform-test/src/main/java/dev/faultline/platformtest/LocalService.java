@@ -7,13 +7,12 @@ import java.util.UUID;
 import java.util.function.Function;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.images.builder.Transferable;
-import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.MountableFile;
 
 public enum LocalService {
   POSTGRES(postgres(), LocalService::postgresSettings),
-  KAFKA(kafka(), LocalService::kafkaSettings),
+  KAFKA(new LocalKafka(), kafka -> ((LocalKafka) kafka).settings()),
   REDIS(redis(), LocalService::redisSettings);
 
   private final GenericContainer<?> container;
@@ -27,6 +26,10 @@ public enum LocalService {
 
   public GenericContainer<?> container() {
     return container;
+  }
+
+  public static LocalKafka kafka() {
+    return (LocalKafka) KAFKA.container;
   }
 
   Map<String, String> settings() {
@@ -104,19 +107,5 @@ public enum LocalService {
         container.getHost() + ":" + container.getMappedPort(6379),
         "redis_gateway",
         RedisPassword.GATEWAY);
-  }
-
-  private static GenericContainer<?> kafka() {
-    KafkaContainer container =
-        new KafkaContainer(PinnedImages.named("KAFKA", "apache/kafka"))
-            .withEnv("KAFKA_AUTO_CREATE_TOPICS_ENABLE", "false")
-            .withEnv("KAFKA_HEAP_OPTS", "-Xms256m -Xmx256m")
-            .withStartupAttempts(3);
-    container.setPortBindings(List.of("127.0.0.1::9092"));
-    return container;
-  }
-
-  private static Map<String, String> kafkaSettings(GenericContainer<?> container) {
-    return Map.of("KAFKA_ADDRESS", ((KafkaContainer) container).getBootstrapServers());
   }
 }

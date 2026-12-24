@@ -51,10 +51,10 @@ files() {
 }
 
 images() {
-  local service failed=0 socket=(--volume /var/run/docker.sock:/var/run/docker.sock)
-  for service in "${services[@]}"; do
+  local name failed=0 socket=(--volume /var/run/docker.sock:/var/run/docker.sock)
+  for name in "${images[@]}"; do
     trivy image --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --no-progress \
-      --ignorefile .trivyignore.yaml "faultline/$service:local" || failed=1
+      --ignorefile .trivyignore.yaml "faultline/$name:local" || failed=1
   done
   return "$failed"
 }

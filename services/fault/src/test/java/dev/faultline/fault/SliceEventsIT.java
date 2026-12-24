@@ -18,7 +18,7 @@ import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
-import org.apache.kafka.clients.admin.NewTopic;
+import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -30,15 +30,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.kafka.config.TopicBuilder;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.util.function.SingletonSupplier;
 import org.testcontainers.containers.Container.ExecResult;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -49,13 +46,14 @@ import tools.jackson.databind.json.JsonMapper;
 class SliceEventsIT {
 
   private static final String TOPIC = "intake.raw-event.v1";
+  private static final Supplier<KafkaProducer<String, String>> INTAKE =
+      SingletonSupplier.of(() -> LocalService.kafka().producerOf("intake"));
   private static final String EVENTS = "/api/fault/v1/slice-events";
   private static final UUID TENANT = UUID.fromString("11111111-1111-7111-8111-111111111111");
   private static final Duration LIMIT = Duration.ofSeconds(30);
 
   private final RestTestClient client;
   @Autowired private JdbcClient database;
-  @Autowired private KafkaTemplate<String, String> kafka;
   @Autowired private JsonMapper json;
   @Autowired private SliceEvents events;
   @Autowired private TransactionOperations transactions;
@@ -307,7 +305,7 @@ class SliceEventsIT {
             Headers.SCHEMA_VERSION, "1",
             Headers.OCCURRED_AT, "2027-01-01T00:00:00Z")
         .forEach((name, value) -> stored.headers().add(name, value.getBytes(UTF_8)));
-    kafka.send(stored).get(20, TimeUnit.SECONDS);
+    INTAKE.get().send(stored).get(20, TimeUnit.SECONDS);
   }
 
   private String message(UUID id, String text) {
@@ -344,14 +342,5 @@ class SliceEventsIT {
 
   private <T> T asTenant(UUID tenant, Supplier<T> work) {
     return TenantContext.call(tenant, () -> transactions.execute(begun -> work.get()));
-  }
-
-  @TestConfiguration(proxyBeanMethods = false)
-  static class Topic {
-
-    @Bean
-    NewTopic rawEvents() {
-      return TopicBuilder.name(TOPIC).partitions(3).replicas(1).build();
-    }
   }
 }

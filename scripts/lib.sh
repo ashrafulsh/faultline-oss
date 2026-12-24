@@ -2,7 +2,7 @@
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 project=faultline-oss
 # shellcheck disable=SC2034
-services=(gateway intake fault)
+images=(gateway intake fault brokers)
 # shellcheck disable=SC2034
 secrets_dir=${FAULTLINE_SECRETS_DIR:-$root/secrets}
 

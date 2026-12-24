@@ -9,7 +9,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicReference;
-import org.apache.kafka.clients.admin.NewTopic;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -26,7 +25,6 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.DefaultTransactionIdSuffixStrategy;
-import org.springframework.kafka.core.KafkaAdmin;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.core.ProducerFactory;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
@@ -108,7 +106,6 @@ class MessagingAutoConfiguration {
       ObjectProvider<EventConsumer> consumers,
       MessageWork work,
       KafkaTemplate<String, String> kafka,
-      KafkaAdmin topics,
       ConsumerFactory<String, String> readers,
       MeterRegistry metrics,
       @Qualifier("messagingScheduler") ThreadPoolTaskScheduler scheduler,
@@ -116,7 +113,7 @@ class MessagingAutoConfiguration {
     return new EventConsumers(
         consumers.orderedStream().toList(),
         work,
-        new DeadLetterTopics(kafka, topics, metrics),
+        new DeadLetterTopics(kafka, metrics),
         readers,
         scheduler,
         clock);
@@ -125,12 +122,6 @@ class MessagingAutoConfiguration {
   @Bean
   HealthIndicator messagingHealthIndicator(Relays relays, EventConsumers consumers) {
     return () -> (relays.areWell() && consumers.areWell() ? Health.up() : Health.down()).build();
-  }
-
-  @Bean
-  KafkaAdmin.NewTopics deadLetters(ObjectProvider<EventConsumer> consumers) {
-    return new KafkaAdmin.NewTopics(
-        consumers.orderedStream().map(DeadLetterTopics::topicOf).toArray(NewTopic[]::new));
   }
 
   @Bean

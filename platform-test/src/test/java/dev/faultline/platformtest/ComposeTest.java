@@ -59,6 +59,17 @@ class ComposeTest {
         .contains("name: faultline-oss_keycloak-build-" + image + "\n");
   }
 
+  @Test
+  void f03T10_networkOfTheDevicesLeadsNowhereElseAndHoldsNoStore() throws IOException {
+    Map<String, Object> devices = networks().get("devices");
+    assertThat(devices).containsEntry("internal", true);
+    assertThat(services())
+        .allSatisfy(
+            (name, service) ->
+                assertThat(list(service, "networks").contains("devices"))
+                    .isEqualTo("intake".equals(name)));
+  }
+
   private static void assertConfined(Map<String, Object> service) {
     assertThat(list(service, "ports"))
         .allSatisfy(port -> assertThat(firstNumber(LOCAL_PORT, port)).isBetween(21100, 21199));
@@ -88,8 +99,16 @@ class ComposeTest {
   }
 
   private static Map<String, Map<String, Object>> services() throws IOException {
+    return part("services");
+  }
+
+  private static Map<String, Map<String, Object>> networks() throws IOException {
+    return part("networks");
+  }
+
+  private static Map<String, Map<String, Object>> part(String name) throws IOException {
     Map<String, Map<String, Map<String, Object>>> compose =
         new Yaml().load(Files.readString(REPOSITORY.resolve("deploy/compose/compose.yaml")));
-    return compose.get("services");
+    return compose.get(name);
   }
 }

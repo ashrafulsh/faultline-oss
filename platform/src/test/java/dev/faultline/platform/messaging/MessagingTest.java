@@ -14,16 +14,11 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.IntStream;
-import org.apache.kafka.clients.admin.NewTopic;
 import org.junit.jupiter.api.AfterEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.kafka.config.TopicBuilder;
-import org.springframework.kafka.core.KafkaAdmin;
 import org.springframework.test.context.ContextConfiguration;
 
 @SpringBootTest
@@ -141,19 +136,5 @@ abstract class MessagingTest {
 
   static List<Integer> upTo(int count) {
     return IntStream.range(0, count).boxed().toList();
-  }
-
-  @TestConfiguration(proxyBeanMethods = false)
-  static class Topics {
-
-    @Bean
-    KafkaAdmin.NewTopics probeTopics() {
-      return new KafkaAdmin.NewTopics(
-          topic(Effects.TOPIC), topic(DeadLetterTopics.name(Effects.TOPIC, "loser")));
-    }
-
-    private static NewTopic topic(String name) {
-      return TopicBuilder.name(name).partitions(3).replicas(1).build();
-    }
   }
 }

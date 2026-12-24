@@ -14,6 +14,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - One file says which role may do what, and a shared part for services checks each token and each endpoint against it.
 - Sign-in through the gateway. The browser holds a cookie that scripts cannot read, never a token; a session ends after 30 minutes without use and after 8 hours in any case.
 - A change and the message about it are stored together, and a relay sends the message to Kafka. A reader does the work of a message once, even when it comes twice; a message that fails four times is set aside.
+- Each service has its own login on Kafka. It writes only to its own topics and reads only with its own groups, and one file lists all topics and says who may do what.
 - A check refuses a change of an event that would break its readers, and `docs/events.md` lists all events.
 - Pages and menu entries follow the permissions of the person, and a page shows who may do what.
 - Shared parts for every page with a dark and a light set of colours, a gallery of all parts and checks of contrast, weight and pictures.

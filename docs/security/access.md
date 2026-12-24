@@ -30,6 +30,19 @@ The relay that sends messages works for all tenants, so it has a login of its ow
 
 `tenant_ref` is the list of tenants that each service keeps for itself.
 
+## The logins of the services on Kafka
+`contracts/topics.yaml` lists every topic with its owner, its settings and the groups that read it. `scripts/up.sh` runs the setup in `tools/brokers`, which makes the topics, one login per service (SCRAM-SHA-512) and the rules from that file. It can run again at any time: it repairs settings and takes away rules that are not in the file and logins that have no password in `secrets/`. It refuses to change the number of partitions, because that would mix up the order of the keys.
+
+- Only the owner of a topic may write to it. That is why a reader may trust the operator named in a record.
+- A service reads a topic only with its own groups, and writes only to the dead letters of these groups. It cannot make topics or rules.
+- Nothing is allowed without a rule, and the two addresses that other containers and this computer can reach ask for a login.
+- Kafka also listens on `127.0.0.1` inside its own container, without a login and with all rights. Whoever may run commands in that container owns the broker; the setup and `scripts/topic.sh` use this way.
+- Passwords travel as SCRAM, never in clear, but the records themselves are not encrypted between the containers.
+
+The network `devices` is internal: a container in it reaches `intake` and nothing else. Without that, Docker would let it reach every port that another container publishes on this computer.
+
+A new topic: add it to the file, start again with `scripts/up.sh`, and give it a schema in `contracts/events`.
+
 ## People and roles
 Keycloak keeps the logins in the realm `faultline` (`deploy/compose/keycloak/realm.json`). A person belongs to one tenant and has one role; platform administrators have no tenant.
 

@@ -21,12 +21,14 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
-import org.apache.kafka.clients.admin.AdminClient;
+import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.consumer.MockConsumer;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.serialization.StringDeserializer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -35,8 +37,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.kafka.core.ConsumerFactory;
-import org.springframework.kafka.core.KafkaAdmin;
 import org.springframework.kafka.core.KafkaTemplate;
 
 @Import(RoundTrips.class)
@@ -48,8 +48,6 @@ class ConsumerPollIT extends MessagingTest {
   @Autowired private MessageWork work;
   @Autowired private MeterRegistry metrics;
   @Autowired private KafkaTemplate<String, String> kafka;
-  @Autowired private KafkaAdmin topics;
-  @Autowired private ConsumerFactory<String, String> readers;
 
   @Test
   void f03_oneAndFiveHundredMessagesNeedTheSameRoundTrips() {
@@ -205,7 +203,7 @@ class ConsumerPollIT extends MessagingTest {
 
   @Test
   void lostConnectionWhileTheDatabaseAnswersIsNoOutage() {
-    double before = lettersOf("loser");
+    double before = lettersOf("fault-loser");
     AtomicInteger tries = new AtomicInteger();
     EventConsumer loser =
         new Failing(
@@ -222,7 +220,7 @@ class ConsumerPollIT extends MessagingTest {
     }
 
     assertThat(tries).hasValue(4);
-    assertThat(lettersOf("loser")).isEqualTo(before + 1);
+    assertThat(lettersOf("fault-loser")).isEqualTo(before + 1);
   }
 
   @ParameterizedTest
@@ -236,16 +234,16 @@ class ConsumerPollIT extends MessagingTest {
                   tries.incrementAndGet();
                   return failure;
                 }));
-    double before = lettersOf("loser");
+    double before = lettersOf("fault-loser");
     List<ConsumerRecord<String, String>> one = records(freshKey(), 0, 1);
 
     for (int time = 0; time < polls; time++) {
-      assertThat(lettersOf("loser")).isEqualTo(before);
+      assertThat(lettersOf("fault-loser")).isEqualTo(before);
       poll(listener, one);
     }
 
     assertThat(tries).hasValue(polls);
-    assertThat(lettersOf("loser")).isEqualTo(before + 1);
+    assertThat(lettersOf("fault-loser")).isEqualTo(before + 1);
   }
 
   static Stream<Arguments> hopeless() {
@@ -262,7 +260,7 @@ class ConsumerPollIT extends MessagingTest {
 
   @Test
   void refusedRecordBehindAFailingOneIsSetAsideOnlyOnce() {
-    double before = lettersOf("loser");
+    double before = lettersOf("fault-loser");
     PollListener listener = listener(new Failing(() -> new IllegalStateException("on purpose")));
     ConsumerRecord<String, String> failing = record(freshKey(), 0);
     ConsumerRecord<String, String> refused = record(freshKey(), 1);
@@ -272,7 +270,7 @@ class ConsumerPollIT extends MessagingTest {
       poll(listener, List.of(failing, refused));
     }
 
-    assertThat(lettersOf("loser")).isEqualTo(before + 2);
+    assertThat(lettersOf("fault-loser")).isEqualTo(before + 2);
   }
 
   @Test
@@ -289,24 +287,29 @@ class ConsumerPollIT extends MessagingTest {
   }
 
   @Test
-  void deadLetterTopicThatIsMissingIsMadeAndTheRecordIsKept() throws Exception {
-    String topic = DeadLetterTopics.name(Effects.TOPIC, Effects.GROUP);
-    try (AdminClient admin = AdminClient.create(topics.getConfigurationProperties())) {
-      admin.deleteTopics(List.of(topic)).all().get();
+  void recordWaitsWhileItsDeadLetterTopicIsMissing() throws Exception {
+    try (Admin admin = LocalService.kafka().admin()) {
+      admin.deleteTopics(List.of(DeadLetterTopics.name(Effects.TOPIC, Effects.GROUP))).all().get();
     }
     String key = freshKey();
     ConsumerRecord<String, String> refused = record(key, 7);
     refused.headers().remove(Headers.TENANT_ID);
     double before = deadLetters();
+    PollListener listener = listener(effects);
+    MockConsumer<String, String> client = client();
 
+    listener.handle(List.of(refused), client, (partition, delay) -> {});
+    assertThat(client.position(ONE)).isEqualTo(7);
+    assertThat(deadLetters()).isEqualTo(before);
+
+    LocalService.kafka().setUp();
     await()
         .atMost(PATIENCE)
         .until(
             () -> {
-              poll(List.of(refused));
+              poll(listener, List.of(refused));
               return deadLetters() > before;
             });
-
     assertThat(letters(key)).isNotEmpty();
   }
 
@@ -331,7 +334,7 @@ class ConsumerPollIT extends MessagingTest {
 
     @Override
     public String group() {
-      return "loser";
+      return "fault-loser";
     }
 
     @Override
@@ -356,7 +359,11 @@ class ConsumerPollIT extends MessagingTest {
   private List<ConsumerRecord<String, String>> letters(String key) {
     TopicPartition only =
         new TopicPartition(DeadLetterTopics.name(Effects.TOPIC, Effects.GROUP), 0);
-    try (Consumer<String, String> reader = readers.createConsumer("nobody", "")) {
+    try (Consumer<String, String> reader =
+        new KafkaConsumer<>(
+            LocalService.kafka().loginOf("admin"),
+            new StringDeserializer(),
+            new StringDeserializer())) {
       reader.assign(List.of(only));
       reader.seekToBeginning(List.of(only));
       long end = reader.endOffsets(List.of(only)).get(only);
@@ -375,7 +382,7 @@ class ConsumerPollIT extends MessagingTest {
   }
 
   private PollListener listener(EventConsumer consumer) {
-    return new PollListener(consumer, work, new DeadLetterTopics(kafka, topics, metrics));
+    return new PollListener(consumer, work, new DeadLetterTopics(kafka, metrics));
   }
 
   private void poll(List<ConsumerRecord<String, String>> records) {
@@ -383,10 +390,14 @@ class ConsumerPollIT extends MessagingTest {
   }
 
   private static void poll(PollListener listener, List<ConsumerRecord<String, String>> records) {
+    listener.handle(records, client(), (partition, delay) -> {});
+  }
+
+  private static MockConsumer<String, String> client() {
     MockConsumer<String, String> client = new MockConsumer<>("earliest");
     client.assign(List.of(ONE));
     client.updateBeginningOffsets(Map.of(ONE, 0L));
-    listener.handle(records, client, (partition, delay) -> {});
+    return client;
   }
 
   private static List<ConsumerRecord<String, String>> records(String key, int from, int to) {

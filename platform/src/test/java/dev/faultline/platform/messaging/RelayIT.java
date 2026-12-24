@@ -26,19 +26,21 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import javax.sql.DataSource;
-import org.apache.kafka.clients.admin.AdminClient;
+import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.admin.TransactionListing;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.clients.producer.RecordMetadata;
+import org.apache.kafka.common.errors.UnknownTopicOrPartitionException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.health.contributor.HealthIndicator;
 import org.springframework.boot.health.contributor.Status;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.kafka.core.DefaultKafkaProducerFactory;
-import org.springframework.kafka.core.KafkaAdmin;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.core.ProducerFactory;
 import org.springframework.kafka.support.ProducerListener;
@@ -46,7 +48,6 @@ import org.springframework.kafka.support.ProducerListener;
 class RelayIT extends MessagingTest {
 
   @Autowired private ProducerFactory<String, String> producers;
-  @Autowired private KafkaAdmin topics;
 
   @Autowired
   @Qualifier("messagingHealthIndicator")
@@ -111,10 +112,12 @@ class RelayIT extends MessagingTest {
     assertThat(effects.numbers(VELDMARK, key)).containsExactly(1, 2, 3);
   }
 
-  @Test
-  void topicThatIsMissingHoldsBackOnlyItsOwnMessages() {
+  @ParameterizedTest
+  @ValueSource(strings = {"fault.nobody-made-this.v1", "intake.raw-event.v1"})
+  void topicThatIsMissingOrForbiddenHoldsBackOnlyItsOwnMessages(String topic) {
+    deleteTheOneNobodyMade();
     String key = freshKey();
-    Event lost = new Event("fault.nobody-made-this.v1", key, "lost", 1, Instant.EPOCH, Map.of());
+    Event lost = new Event(topic, key, "lost", 1, Instant.EPOCH, Map.of());
     List<UUID> held = publish(VELDMARK, List.of(lost));
 
     publish(VELDMARK, numbered(key, 5));
@@ -122,6 +125,19 @@ class RelayIT extends MessagingTest {
     awaitEffects(key, 5);
     assertThat(waiting(held)).isOne();
     asOwner("update outbox_event set published_at = now() where id = ?", held.getFirst());
+  }
+
+  private static void deleteTheOneNobodyMade() {
+    try (Admin admin = LocalService.kafka().admin()) {
+      admin.deleteTopics(List.of("fault.nobody-made-this.v1")).all().get();
+      await()
+          .atMost(PATIENCE)
+          .until(() -> !admin.listTopics().names().get().contains("fault.nobody-made-this.v1"));
+    } catch (ExecutionException goneAlready) {
+      assertThat(goneAlready).hasCauseInstanceOf(UnknownTopicOrPartitionException.class);
+    } catch (InterruptedException stopped) {
+      throw new IllegalStateException(stopped);
+    }
   }
 
   @Test
@@ -175,7 +191,7 @@ class RelayIT extends MessagingTest {
   }
 
   private List<String> namesOfTheRelayInKafka() {
-    try (AdminClient admin = AdminClient.create(topics.getConfigurationProperties())) {
+    try (Admin admin = LocalService.kafka().admin()) {
       return admin.listTransactions().all().get().stream()
           .map(TransactionListing::transactionalId)
           .filter(name -> name.startsWith("fault-relay-"))
@@ -304,7 +320,7 @@ class RelayIT extends MessagingTest {
     Map<String, Object> settings = new HashMap<>(producers.getConfigurationProperties());
     DefaultKafkaProducerFactory<String, String> transactional =
         new DefaultKafkaProducerFactory<>(settings);
-    transactional.setTransactionIdPrefix("test-relay-" + UUID.randomUUID() + "-");
+    transactional.setTransactionIdPrefix("fault-test-relay-" + UUID.randomUUID() + "-");
     KafkaTemplate<String, String> kafka = new KafkaTemplate<>(trips.watching(transactional));
     kafka.setProducerListener(
         new ProducerListener<>() {

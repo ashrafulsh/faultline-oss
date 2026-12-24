@@ -22,6 +22,7 @@
   </licenses>
 
   <modules>
+    <module>tools/brokers</module>
     <module>platform</module>
     <module>platform-test</module>
     <module>services/gateway</module>
@@ -59,6 +60,11 @@
         <version>${spring-cloud.version}</version>
         <type>pom</type>
         <scope>import</scope>
+      </dependency>
+      <dependency>
+        <groupId>dev.faultline</groupId>
+        <artifactId>brokers</artifactId>
+        <version>${project.version}</version>
       </dependency>
       <dependency>
         <groupId>dev.faultline</groupId>

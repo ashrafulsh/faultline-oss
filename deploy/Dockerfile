@@ -1,8 +1,8 @@
 ARG JRE_IMAGE
 FROM ${JRE_IMAGE} AS layers
-ARG SERVICE
+ARG JAR
 WORKDIR /layers
-COPY services/${SERVICE}/target/${SERVICE}.jar service.jar
+COPY ${JAR} service.jar
 RUN java -Djarmode=tools -jar service.jar extract --layers --launcher --destination extracted
 
 FROM ${JRE_IMAGE}
