@@ -1,8 +1,13 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import { createMemoryRouter } from 'react-router'
-import { afterEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { RequestFailed } from './api/request'
 import { App, askAgain, routes } from './App'
+import { answer, signedIn } from './session/testing'
+
+beforeEach(() => {
+  vi.stubGlobal('fetch', signedIn(() => answer(200, { items: [], nextCursor: null })))
+})
 
 afterEach(cleanup)
 

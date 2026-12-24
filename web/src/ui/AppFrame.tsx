@@ -12,10 +12,11 @@ export interface Area {
 interface AppFrameProps {
   areas: Area[]
   account?: ReactNode
+  notice?: ReactNode
   children: ReactNode
 }
 
-function Mark() {
+export function Mark() {
   return (
     <svg className="fl-mark" viewBox="0 0 32 20" aria-hidden="true">
       <path d="M1 5h13l4 10h13" />
@@ -62,7 +63,7 @@ function LookSwitch() {
   )
 }
 
-export function AppFrame({ areas, account, children }: AppFrameProps) {
+export function AppFrame({ areas, account, notice, children }: AppFrameProps) {
   const [open, setOpen] = useState(false)
   const close = () => {
     setOpen(false)
@@ -104,6 +105,9 @@ export function AppFrame({ areas, account, children }: AppFrameProps) {
         {end}
       </Drawer>
       <main id="content" className="fl-content" tabIndex={-1}>
+        <div role="status" className="fl-announced">
+          {notice}
+        </div>
         {children}
       </main>
     </div>

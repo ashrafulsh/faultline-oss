@@ -11,6 +11,7 @@ import {
   FormPage,
   IdText,
   Input,
+  Notice,
   PageHeader,
   PartBoundary,
   StateView,
@@ -171,6 +172,9 @@ function States() {
       </Case>
       <Case title="Old data">
         <StateView kind="old" since={RAISED_AT} failure={FAILURE} onRetry={nothing} />
+      </Case>
+      <Case title="Something ends soon">
+        <Notice action={<Button>Stay signed in</Button>}>Session ends in 2 minutes, because this page was not used.</Notice>
       </Case>
       <Case title="A part that stopped">
         <PartBoundary>
