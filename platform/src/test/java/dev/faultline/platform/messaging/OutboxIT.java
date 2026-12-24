@@ -8,6 +8,7 @@ import dev.faultline.platform.tenancy.TenantContext;
 import dev.faultline.platform.tenancy.TenantDirectory;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Clock;
@@ -110,7 +111,7 @@ class OutboxIT extends MessagingTest {
             });
 
     assertThat(same).isTrue();
-    asOwner("update outbox_event set published_at = now() where msg_key = '" + key + "'");
+    asOwner("update outbox_event set published_at = now() where msg_key = ?", key);
   }
 
   @Test
@@ -123,10 +124,12 @@ class OutboxIT extends MessagingTest {
     Clock inTwoDays = Clock.offset(Clock.systemUTC(), Duration.ofDays(2));
 
     try (Connection holder = DriverManager.getConnection(url, "fault_owner", ownerPassword);
-        Statement lock = holder.createStatement()) {
+        PreparedStatement lock =
+            holder.prepareStatement("select 1 from outbox_event where msg_key = ? for update")) {
       holder.setAutoCommit(false);
-      lock.execute("select set_config('app.tenant_id', '" + VELDMARK + "', false)");
-      lock.execute("select 1 from outbox_event where msg_key = '" + locked + "' for update");
+      actFor(VELDMARK, holder);
+      lock.setString(1, locked);
+      lock.execute();
       new Housekeeping(database, transaction, tenants, inTwoDays).tidy();
       holder.rollback();
     }

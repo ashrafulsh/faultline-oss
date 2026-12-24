@@ -121,7 +121,7 @@ class RelayIT extends MessagingTest {
 
     awaitEffects(key, 5);
     assertThat(waiting(held)).isOne();
-    asOwner("update outbox_event set published_at = now() where id = '" + held.getFirst() + "'");
+    asOwner("update outbox_event set published_at = now() where id = ?", held.getFirst());
   }
 
   @Test
@@ -326,16 +326,13 @@ class RelayIT extends MessagingTest {
 
   private void makeTooLarge(UUID message) {
     asOwner(
-        "update outbox_event set payload = json_build_object('number', 2, 'failures', 0, 'more', repeat('x', 1500000)) where id = '"
-            + message
-            + "'");
+        "update outbox_event set payload = json_build_object('number', 2, 'failures', 0, 'more', repeat('x', 1500000)) where id = ?",
+        message);
   }
 
   private void makeSmall(UUID message) {
     asOwner(
-        "update outbox_event set payload = (payload::jsonb - 'more')::json where id = '"
-            + message
-            + "'");
+        "update outbox_event set payload = (payload::jsonb - 'more')::json where id = ?", message);
   }
 
   private static void pause(Duration time) {

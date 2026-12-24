@@ -7,8 +7,8 @@ import dev.faultline.platformtest.LocalService;
 import java.io.IOException;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.PreparedStatement;
 import java.sql.SQLException;
-import java.sql.Statement;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -74,13 +74,22 @@ abstract class MessagingTest {
                 .single());
   }
 
-  void asOwner(String statement) {
+  void asOwner(String statement, Object value) {
     try (Connection owner = DriverManager.getConnection(url, "fault_owner", ownerPassword);
-        Statement work = owner.createStatement()) {
-      work.execute("select set_config('app.tenant_id', '" + VELDMARK + "', false)");
-      assertThat(work.executeUpdate(statement)).isOne();
+        PreparedStatement work = owner.prepareStatement(statement)) {
+      actFor(VELDMARK, owner);
+      work.setObject(1, value);
+      assertThat(work.executeUpdate()).isOne();
     } catch (SQLException refused) {
       throw new IllegalStateException(refused);
+    }
+  }
+
+  static void actFor(UUID tenant, Connection connection) throws SQLException {
+    try (PreparedStatement setting =
+        connection.prepareStatement("select set_config('app.tenant_id', ?, false)")) {
+      setting.setString(1, tenant.toString());
+      setting.execute();
     }
   }
 
