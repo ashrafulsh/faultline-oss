@@ -1,0 +1,91 @@
+topics:
+  - name: intake.raw-event.v1
+    owner: intake
+    partitions: 12
+    days: 3
+    readers:
+      fault: [fault-normaliser]
+  - name: intake.source-status.v1
+    owner: intake
+    partitions: 3
+    readers:
+      fault: [fault-sources]
+  - name: intake.observed-device.v1
+    owner: intake
+    partitions: 3
+    days: 7
+    readers:
+      inventory: [inventory-reconciler]
+  - name: intake.metric-batch.v1
+    owner: intake
+    partitions: 12
+    days: 1
+    readers:
+      perf: [perf-ingest]
+  - name: inventory.tenant-changed.v1
+    owner: inventory
+    partitions: 1
+    readers:
+      intake: [intake-tenants]
+      inventory: [inventory-tenants]
+      fault: [fault-tenants]
+      perf: [perf-tenants]
+      opsdesk: [opsdesk-tenants]
+  - name: inventory.resource-changed.v1
+    owner: inventory
+    partitions: 6
+    readers:
+      intake: [intake-sources]
+      fault: [fault-topology]
+      perf: [perf-resources]
+      opsdesk: [opsdesk-inventory, opsdesk-indexer]
+  - name: inventory.relation-changed.v1
+    owner: inventory
+    partitions: 6
+    readers:
+      fault: [fault-topology]
+      opsdesk: [opsdesk-inventory]
+  - name: inventory.service-changed.v1
+    owner: inventory
+    partitions: 3
+    readers:
+      fault: [fault-topology]
+      opsdesk: [opsdesk-inventory, opsdesk-indexer]
+  - name: fault.alarm-changed.v1
+    owner: fault
+    partitions: 6
+    days: 7
+    readers:
+      fault: [fault-correlator, fault-live-*]
+      opsdesk: [opsdesk-impact, opsdesk-tickets, opsdesk-paging, opsdesk-indexer]
+  - name: fault.group-changed.v1
+    owner: fault
+    partitions: 6
+    days: 7
+    readers:
+      fault: [fault-live-*]
+      opsdesk: [opsdesk-tickets, opsdesk-paging, opsdesk-indexer]
+  - name: perf.threshold-event.v1
+    owner: perf
+    partitions: 6
+    days: 3
+    readers:
+      fault: [fault-normaliser]
+  - name: opsdesk.window-changed.v1
+    owner: opsdesk
+    partitions: 3
+    readers:
+      fault: [fault-windows]
+      perf: [perf-windows]
+  - name: opsdesk.service-state.v1
+    owner: opsdesk
+    partitions: 3
+    readers:
+      fault: [fault-live-*]
+  - name: opsdesk.ticket-changed.v1
+    owner: opsdesk
+    partitions: 3
+    days: 7
+    readers:
+      fault: [fault-tickets]
+      opsdesk: [opsdesk-indexer]

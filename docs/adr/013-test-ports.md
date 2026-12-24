@@ -8,12 +8,12 @@ The stack publishes fixed ports between 21100 and 21199 on `127.0.0.1`. Integrat
 
 ## Decision
 
-Containers of a test publish random ports, chosen by us between 22000 and 32000 where the port must be known before the container starts (Kafka announces its own address). They exist only during the test.
+Docker chooses a free port for a container of a test. Kafka has to announce its own address, so its container waits for that port before it starts Kafka. Only Keycloak needs its address before its container exists; we choose that one between 22000 and 32000. The ports exist only during the test.
 
 ## Rejected
 
 - **Fixed test ports**: two modules, or a test and the stack, would collide.
-- **Ports of the system's own range for outgoing connections**: another program can take the port between our choice and the start of the container.
+- **Ports of the system's own range for outgoing connections, where we choose**: another program can take the port between our choice and the start of the container.
 
 ## Consequences
 

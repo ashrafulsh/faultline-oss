@@ -1,2 +1,3 @@
 **
 !services/*/target/*.jar
+!tools/*/target/*.jar

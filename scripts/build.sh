@@ -30,10 +30,12 @@ build_jars() {
 }
 
 build_images() {
-  local service
-  for service in "${services[@]}"; do
-    docker build --quiet --build-arg "JRE_IMAGE=$(image JRE)" --build-arg "SERVICE=$service" \
-      --tag "faultline/$service:local" --file deploy/Dockerfile . >/dev/null
+  local name jar
+  for name in "${images[@]}"; do
+    jar=services/$name/target/$name.jar
+    [ "$name" != brokers ] || jar=tools/brokers/target/brokers-image.jar
+    docker build --quiet --build-arg "JRE_IMAGE=$(image JRE)" --build-arg "JAR=$jar" \
+      --tag "faultline/$name:local" --file deploy/Dockerfile . >/dev/null
   done
 }
 
