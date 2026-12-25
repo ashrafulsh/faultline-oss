@@ -6,7 +6,7 @@ import { PLACE, useAddress } from './address'
 import { Amount, showAmount } from './Amount'
 import { useHiddenColumns } from './columnChoice'
 import { asFailure, type Failure } from './failure'
-import { FilterBar, type Filter } from './FilterBar'
+import { FilterBar, narrows, type Filter } from './FilterBar'
 import { IdText } from './IdText'
 import { PartBoundary } from './PartBoundary'
 import { useSettings } from './settings'
@@ -188,7 +188,7 @@ function Rows<Row extends object>(props: DataTableProps<Row> & { rows: readonly 
       </>
     )
   }
-  if (rows.length === 0 && filters.some((filter) => read(filter.name))) {
+  if (rows.length === 0 && filters.some((filter) => narrows(filter) && read(filter.name))) {
     return (
       <StateView kind="empty" title="Nothing matches these filters">
         <p>Change or clear a filter to see more.</p>

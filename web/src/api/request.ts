@@ -30,7 +30,7 @@ export interface Version<T> {
   tag: string
 }
 
-export async function requestVersion<T>(url: string, options: RequestInit): Promise<Version<T>> {
+async function answered(url: string, options: RequestInit) {
   const traceId = randomHex(16)
   const timeLimit = AbortSignal.timeout(TIME_LIMIT)
   const signal = options.signal ? AbortSignal.any([options.signal, timeLimit]) : timeLimit
@@ -42,11 +42,27 @@ export async function requestVersion<T>(url: string, options: RequestInit): Prom
     throw new RequestFailed('The server cannot be reached. Try again in a moment.', traceId)
   })
   if (response.status < 500 && response.status !== SIGNED_OUT) live.answeredAt = Date.now()
-  const isJson = response.headers.get('content-type')?.includes('json') ?? false
-  const content: unknown = isJson ? await response.json() : undefined
   if (!response.ok) {
-    const problem = content as Problem | undefined
+    const problem = (await json(response)) as Problem | undefined
     throw new RequestFailed(problem?.detail ?? `The server answered ${String(response.status)}.`, traceId, response.status, problem?.errors)
   }
-  return { content: content as T, tag: response.headers.get('etag') ?? '' }
+  return response
+}
+
+async function json(response: Response): Promise<unknown> {
+  return response.headers.get('content-type')?.includes('json') ? response.json() : undefined
+}
+
+export async function requestVersion<T>(url: string, options: RequestInit): Promise<Version<T>> {
+  const response = await answered(url, options)
+  return { content: (await json(response)) as T, tag: response.headers.get('etag') ?? '' }
+}
+
+export async function download(url: string, name: string) {
+  const address = URL.createObjectURL(await (await answered(url, {})).blob())
+  const link = document.createElement('a')
+  link.href = address
+  link.download = name
+  link.click()
+  URL.revokeObjectURL(address)
 }

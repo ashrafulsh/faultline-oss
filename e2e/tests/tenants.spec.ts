@@ -45,6 +45,22 @@ test('a platform administrator adds an operator, suspends it and lets it work ag
   await change('Let operator work again', 'Working')
   await change('Suspend operator', 'Suspended')
   expect(await seriousFindings(page)).toEqual([])
+
+  await page.goto('/admin/audit')
+  await page.getByRole('row', { name: 'Operator status changed' }).first().click()
+  const entry = page.getByRole('dialog', { name: 'Operator status changed' })
+  await expect(entry.getByRole('row', { name: 'status ACTIVE SUSPENDED' })).toBeVisible()
+  await expect(entry.getByRole('row', { name: `slug aalto-${mark}` })).toBeVisible()
+  await expect(entry.getByText('root.platform')).toBeVisible()
+  expect(await seriousFindings(page)).toEqual([])
+  await page.keyboard.press('Escape')
+  await expect(entry).toBeHidden()
+  await page.getByRole('button', { name: 'Verify chain' }).click()
+  await expect(page.getByText(/^Chain is intact, [\d,]+ entries\.$/)).toBeVisible()
+  const file = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Save as CSV' }).click()
+  expect((await file).suggestedFilename()).toBe('audit-inventory.csv')
+  await fitsEverywhere(page)
 })
 
 test('a tenant administrator changes a setting and finds it again', async ({ page }) => {

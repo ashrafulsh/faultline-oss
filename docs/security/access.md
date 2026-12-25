@@ -26,7 +26,7 @@ Partitions have no policy of their own; they are safe because nobody but the own
 | Record from Kafka | the header `tenant_id`. It must stand in `tenant_ref` and at the start of the key; otherwise the record goes to the dead letter topic with the reason `bad-tenant` |
 | Page and API | the claim `tenant_id` of the token |
 
-The relay that sends messages works for all tenants, so it has a login of its own (`<service>_relay`). It may read `outbox_event` and write the time of sending there, and nothing else.
+The relay that sends messages works for all tenants, so it has a login of its own (`<service>_relay`). It may read `outbox_event` and write the time of sending there, and nothing else. The login that seals audit entries (`<service>_seal`) is of the same kind: [Audit](audit.md).
 
 `tenant_ref` is the list of tenants that each service keeps for itself.
 
@@ -42,10 +42,10 @@ The service `inventory` owns the list of operators. A platform administrator add
 - What an operator may set is a closed list, `contracts/tenant-settings.yaml`, with type, limits and default. Anything else is refused with 422.
 - To act for the operator it changes, `inventory` uses `TenantSwitch`. A test of the architecture refuses it in every other service.
 
-`00000000-0000-0000-0000-000000000000` stands for the platform itself. It belongs to what platform administrators do and is refused in every record of Kafka and RabbitMQ.
+`00000000-0000-0000-0000-000000000000` stands for the platform itself. It is the tenant of every request of a platform administrator, and of the audit entries of such a request, and is refused in every record of Kafka and RabbitMQ.
 
 ## A request that comes twice
-- A `POST` under `/api` needs an `Idempotency-Key` of 8 to 64 letters, digits, `-` or `_`. The change and its answer are stored in one transaction. The same request with the same key gets the same answer for 24 hours, with `Idempotency-Replayed: true`; another request with that key gets 422, and one that is still running 409.
+- A `POST` under `/api` that changes something needs an `Idempotency-Key` of 8 to 64 letters, digits, `-` or `_`. The change and its answer are stored in one transaction. The same request with the same key gets the same answer for 24 hours, with `Idempotency-Replayed: true`; another request with that key gets 422, and one that is still running 409.
 - Keys belong to one person of one operator, so nobody can fetch the answer of somebody else. The table keeps a hash of the request and the text of the answer: an endpoint must not answer with a secret.
 - `PUT`, `PATCH` and `DELETE` need `If-Match` with the `ETag` that was read last. Without it the answer is 428, and 412 when somebody else changed the thing meanwhile.
 
@@ -117,7 +117,7 @@ The gateway holds the tokens, the browser only a cookie: [ADR-008](../adr/008-se
 | `four-eyes` | not what this person asked for |
 | `platform` | on platform pages, without the data of a tenant |
 
-`platform` holds the check for the services. Every endpoint of a controller carries `@RequiresPermission(...)` or `@SignedInIsEnough`; a service with one that has neither does not start, and any other kind of endpoint is refused when it is called. `own` and `four-eyes` open an endpoint only when it says `narrowed = true`, and then its code has to look at the person. `@PlatformEndpoint` is for platform administrators alone.
+`platform` holds the check for the services. Every endpoint of a controller carries `@RequiresPermission(...)` or `@SignedInIsEnough`; a service with one that has neither does not start, and any other kind of endpoint is refused when it is called. `own` and `four-eyes` open an endpoint only when it says `narrowed = true`, and then its code has to look at the person. `@PlatformEndpoint` is for platform administrators alone; with `alsoTenants = true` the roles of an operator may call it too, each for its own rows.
 
 ## What a service checks
 1. Signature, issuer, audience `faultline-api` and time, with 30 seconds for clocks that differ. Otherwise 401.

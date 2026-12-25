@@ -15,4 +15,4 @@ function client(service: string) {
   }
 }
 
-export default defineConfig({ fault: client('fault'), inventory: client('inventory') })
+export default defineConfig({ audit: client('audit'), fault: client('fault'), inventory: client('inventory') })

@@ -24,6 +24,7 @@ const AREAS: { label: string; pages: Page[] }[] = [
     pages: [
       { to: '/admin/tenants', label: 'Operators', permission: 'tenant:manage', load: async () => (await import('./tenants/TenantsPage')).TenantsPage },
       { to: '/admin/settings', label: 'Settings', permission: 'tenant-setting:manage', load: async () => (await import('./tenants/SettingsPage')).SettingsPage },
+      { to: '/admin/audit', label: 'Audit', permission: 'audit:read', load: async () => (await import('./audit/AuditPage')).AuditPage },
       { to: '/admin/access', label: 'Access', permission: 'tenant-setting:manage', load: async () => (await import('./access/AccessPage')).AccessPage },
     ],
   },
