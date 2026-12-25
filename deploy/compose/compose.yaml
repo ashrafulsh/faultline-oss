@@ -55,7 +55,7 @@ services:
       KAFKA_ADDRESS: kafka:9092
       RABBITMQ_ADDRESS: rabbitmq:5672
       IDENTITY_KEYS: http://keycloak:8080/realms/faultline/protocol/openid-connect/certs
-    secrets: [kafka_intake, rabbitmq_intake]
+    secrets: [kafka_intake]
     mem_limit: 512m
     ports: ["127.0.0.1:21131:5514/udp"]
     networks: [devices, backend, telemetry]

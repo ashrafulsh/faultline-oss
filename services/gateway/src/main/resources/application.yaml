@@ -1,5 +1,9 @@
 server:
   port: 21100
+  tomcat:
+    max-connections: 1000
+    connection-timeout: 5s
+    keep-alive-timeout: 60s
   servlet:
     session:
       cookie:

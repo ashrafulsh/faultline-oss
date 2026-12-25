@@ -279,6 +279,26 @@ class KafkaAccountsIT {
   }
 
   @Test
+  void oneDeviceCannotFillTheDiskWithEvents() throws Exception {
+    KAFKA.setUp();
+    List<ConfigResource> topics =
+        Stream.of("intake.raw-event.v1", "intake.raw-event.v1.dlt.fault-normaliser")
+            .map(name -> new ConfigResource(ConfigResource.Type.TOPIC, name))
+            .toList();
+    try (Admin admin = KAFKA.admin()) {
+      assertThat(admin.describeConfigs(topics).all().get().values())
+          .hasSize(2)
+          .allSatisfy(
+              settings -> {
+                assertThat(settings.get(TopicConfig.RETENTION_BYTES_CONFIG).value())
+                    .isEqualTo("1073741824");
+                assertThat(settings.get(TopicConfig.SEGMENT_BYTES_CONFIG).value())
+                    .isEqualTo("134217728");
+              });
+    }
+  }
+
+  @Test
   void otherNumberOfPartitionsIsRefused() {
     KAFKA.setUp();
     TopicList changed =

@@ -10,6 +10,9 @@ import java.util.function.Supplier;
 import java.util.stream.Stream;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.session.web.http.CookieSerializer;
 
 record CookieWherePeopleSignIn(CookieSerializer cookies, Supplier<String> key)
@@ -17,6 +20,11 @@ record CookieWherePeopleSignIn(CookieSerializer cookies, Supplier<String> key)
 
   private static final String ALGORITHM = "HmacSHA256";
   private static final String PURPOSE = "cookie:";
+  private static final RequestMatcher NEEDS_A_SESSION =
+      new OrRequestMatcher(
+          PathPatternRequestMatcher.pathPattern("/api/**"),
+          PathPatternRequestMatcher.pathPattern("/login/**"),
+          PathPatternRequestMatcher.pathPattern("/logout"));
 
   @Override
   public void writeCookieValue(CookieValue value) {
@@ -28,8 +36,7 @@ record CookieWherePeopleSignIn(CookieSerializer cookies, Supplier<String> key)
 
   @Override
   public List<String> readCookieValues(HttpServletRequest request) {
-    String path = request.getRequestURI();
-    return path.startsWith("/api/") || path.startsWith("/login") || path.equals("/logout")
+    return NEEDS_A_SESSION.matches(request)
         ? cookies.readCookieValues(request).stream().flatMap(this::sealedByUs).toList()
         : List.of();
   }
