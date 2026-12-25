@@ -2,8 +2,9 @@ package dev.faultline.platform.messaging;
 
 import dev.faultline.platform.messaging.Sender.Refused;
 import dev.faultline.platform.messaging.Sender.Row;
+import dev.faultline.platform.telemetry.Lag;
 import io.micrometer.core.instrument.MeterRegistry;
-import io.micrometer.core.instrument.Tags;
+import io.micrometer.core.instrument.Tag;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -16,8 +17,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.core.type.TypeReference;
@@ -76,11 +75,10 @@ final class Relay implements Runnable {
   private final Connections connections;
   private final Sender sender;
   private final Clock clock;
-  private final Consumer<Duration> lag;
+  private final Lag lag;
   private final Waiting held = new Waiting();
 
-  Relay(
-      String broker, Connections connections, Sender sender, Clock clock, Consumer<Duration> lag) {
+  Relay(String broker, Connections connections, Sender sender, Clock clock, Lag lag) {
     this.broker = broker;
     this.connections = connections;
     this.sender = sender;
@@ -90,13 +88,10 @@ final class Relay implements Runnable {
 
   static Relay watched(
       String broker, Connections connections, Sender sender, MeterRegistry metrics, Clock clock) {
-    AtomicReference<Duration> lag = new AtomicReference<>(Duration.ZERO);
-    metrics.gauge(
-        "faultline.outbox.lag.seconds",
-        Tags.of("broker", broker),
-        lag,
-        age -> age.get().toMillis() / 1000.0);
-    return new Relay(broker, connections, sender, clock, lag::set);
+    Lag lag =
+        Lag.shown(
+            metrics, "faultline.outbox.lag.seconds", List.of(Tag.of("broker", broker)), clock);
+    return new Relay(broker, connections, sender, clock, lag);
   }
 
   @Override
@@ -107,6 +102,7 @@ final class Relay implements Runnable {
       } catch (InterruptedException stopped) {
         Thread.currentThread().interrupt();
       } catch (SQLException | RuntimeException | Error outage) {
+        lag.isUnknown();
         LOG.warn("the relay for {} begins again: {}", broker, outage.toString());
         pause(AFTER_A_FAILURE);
       }
@@ -115,13 +111,14 @@ final class Relay implements Runnable {
 
   private void lead(Connection connection) throws SQLException, InterruptedException {
     while (!takesTheLead(connection)) {
+      lag.is(Duration.ZERO);
       Thread.sleep(AFTER_A_FAILURE);
     }
     Instant measured = Instant.MIN;
     while (true) {
       if (measured.isBefore(clock.instant().minus(BETWEEN_MEASUREMENTS))) {
         measured = clock.instant();
-        lag.accept(lag(connection));
+        lag.is(lag(connection));
       }
       Thread.sleep(
           switch (relayOnce(connection)) {

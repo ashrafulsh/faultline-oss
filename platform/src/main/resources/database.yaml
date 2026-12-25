@@ -13,8 +13,9 @@ spring:
         connectTimeout: 2
         socketTimeout: 5
         reWriteBatchedInserts: true
+        logServerErrorDetail: false
   flyway:
-    url: ${spring.datasource.url}?connectTimeout=2&socketTimeout=60
+    url: ${spring.datasource.url}?connectTimeout=2&socketTimeout=60&logServerErrorDetail=false
     user: ${spring.application.name}_owner
     password: ${postgres_${spring.application.name}_owner}
     locations: [classpath:db/migration, classpath:db/platform]

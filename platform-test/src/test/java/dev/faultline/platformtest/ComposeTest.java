@@ -33,7 +33,7 @@ class ComposeTest {
   }
 
   @ParameterizedTest
-  @CsvSource({"core, 4352", "full, 4352"})
+  @CsvSource({"core, 4352", "full, 5376"})
   void limitsAddUpToWhatTheStartScriptAsksFor(String profile, int mebibytes) throws IOException {
     int total =
         services().values().stream()
@@ -68,6 +68,18 @@ class ComposeTest {
             (name, service) ->
                 assertThat(list(service, "networks").contains("devices"))
                     .isEqualTo("intake".equals(name)));
+  }
+
+  @Test
+  void f04_collectorReachesNoStoreAndNoStoreReachesTheCollector() throws IOException {
+    assertThat(list(services().get("otel-lgtm"), "networks")).containsExactly("telemetry");
+    assertThat(services())
+        .allSatisfy(
+            (name, service) ->
+                assertThat(list(service, "networks").contains("telemetry"))
+                    .isEqualTo(
+                        List.of("gateway", "intake", "inventory", "fault", "otel-lgtm")
+                            .contains(name)));
   }
 
   private static void assertConfined(Map<String, Object> service) {

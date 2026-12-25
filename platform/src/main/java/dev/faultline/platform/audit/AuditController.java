@@ -13,6 +13,8 @@ import dev.faultline.platform.identity.RequiresPermission;
 import dev.faultline.platform.web.OnlyReads;
 import dev.faultline.platform.web.Problems;
 import dev.faultline.platform.web.Problems.FieldError;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Metrics;
 import java.nio.charset.StandardCharsets;
 import java.time.DateTimeException;
 import java.time.Instant;
@@ -24,6 +26,8 @@ import java.util.concurrent.Semaphore;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -72,7 +76,10 @@ class AuditController {
   private static final int PLACES = 2;
 
   private final AuditEntries entries;
+  private static final Logger LOG = LoggerFactory.getLogger(AuditController.class);
+
   private final Semaphore places = new Semaphore(PLACES);
+  private final Counter broken = Metrics.counter("faultline.audit.broken");
 
   AuditController(AuditEntries entries) {
     this.entries = entries;
@@ -141,7 +148,14 @@ class AuditController {
     if (after < 0) {
       throw Problems.invalid("/after", "after must be 0 or the next of the answer before");
     }
-    return oneOfFew(() -> entries.verify(after));
+    Verdict verdict = oneOfFew(() -> entries.verify(after));
+    if (verdict.firstBadSeq() != null) {
+      broken.increment();
+      LOG.atError()
+          .addKeyValue("event", "audit.broken")
+          .log("the chain does not fit from entry {} on", verdict.firstBadSeq());
+    }
+    return verdict;
   }
 
   private <T> T oneOfFew(Supplier<T> work) {

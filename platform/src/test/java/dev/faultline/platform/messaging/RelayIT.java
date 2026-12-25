@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
+import dev.faultline.platform.telemetry.Lag;
 import dev.faultline.platformtest.LocalService;
 import dev.faultline.platformtest.RoundTrips;
 import java.sql.Connection;
@@ -23,8 +24,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Consumer;
 import javax.sql.DataSource;
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.admin.TransactionListing;
@@ -224,16 +223,35 @@ class RelayIT extends MessagingTest {
     relays.stop();
     Instant written = Instant.now();
     publish(VELDMARK, numbered(freshKey(), 3));
-    AtomicReference<Duration> lag = new AtomicReference<>();
     Clock later = Clock.offset(Clock.systemUTC(), Duration.ofMinutes(5));
-    Relay relay = relay(new RoundTrips(), later, lag::set);
+    Lag lag = new Lag(later);
+    Relay relay = relay(new RoundTrips(), later, lag);
 
     Thread running = Thread.ofPlatform().start(relay);
-    await().atMost(PATIENCE).until(() -> lag.get() != null);
+    await().atMost(PATIENCE).until(() -> lag.now().isPositive());
     running.interrupt();
 
-    assertThat(lag.get())
+    assertThat(lag.now())
         .isBetween(Duration.ofMinutes(5), Duration.between(written, Instant.now()).plusMinutes(6));
+  }
+
+  @Test
+  void lagGrowsWhileTheDatabaseRefusesTheRelay() {
+    Lag lag = new Lag(Clock.systemUTC());
+    Relay blind =
+        new Relay(
+            "KAFKA",
+            () -> {
+              throw new SQLException("no way in");
+            },
+            waiting -> {
+              throw new AssertionError("nothing can be read");
+            },
+            Clock.systemUTC(),
+            lag);
+    Thread running = Thread.ofPlatform().start(blind);
+    await().atMost(PATIENCE).until(() -> lag.now().toMillis() > 1_500);
+    running.interrupt();
   }
 
   @Test
@@ -313,10 +331,10 @@ class RelayIT extends MessagingTest {
   }
 
   private Relay relay(RoundTrips trips) {
-    return relay(trips, Clock.systemUTC(), lag -> {});
+    return relay(trips, Clock.systemUTC(), new Lag(Clock.systemUTC()));
   }
 
-  private Relay relay(RoundTrips trips, Clock clock, Consumer<Duration> lag) {
+  private Relay relay(RoundTrips trips, Clock clock, Lag lag) {
     Map<String, Object> settings = new HashMap<>(producers.getConfigurationProperties());
     DefaultKafkaProducerFactory<String, String> transactional =
         new DefaultKafkaProducerFactory<>(settings);

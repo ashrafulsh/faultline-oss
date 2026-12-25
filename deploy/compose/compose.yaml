@@ -16,7 +16,7 @@ x-service: &service
   user: "10001:10001"
   profiles: [core, full]
   tmpfs: ["/tmp:size=64m,mode=1777"]
-  networks: [backend]
+  networks: [backend, telemetry]
 
 x-service-health: &service-health
   interval: 5s
@@ -24,11 +24,17 @@ x-service-health: &service-health
   retries: 30
   start_period: 10s
 
+x-telemetry: &telemetry
+  TELEMETRY_ENABLED: "${TELEMETRY_ENABLED:-false}"
+  TELEMETRY_ADDRESS: http://otel-lgtm:4318
+  TRACE_SHARE: "1"
+
 services:
   gateway:
     <<: *service
     image: faultline/gateway:local
     environment:
+      <<: *telemetry
       INVENTORY_ADDRESS: inventory:21103
       FAULT_ADDRESS: fault:21104
       REDIS_ADDRESS: redis:6379
@@ -36,7 +42,7 @@ services:
     secrets: [redis_gateway, keycloak_gateway_client, gateway_session_key]
     mem_limit: 352m
     ports: ["127.0.0.1:21100:21100"]
-    networks: [edge, backend]
+    networks: [edge, backend, telemetry]
     healthcheck:
       <<: *service-health
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:21100/actuator/health/readiness"]
@@ -45,13 +51,14 @@ services:
     <<: *service
     image: faultline/intake:local
     environment:
+      <<: *telemetry
       KAFKA_ADDRESS: kafka:9092
       RABBITMQ_ADDRESS: rabbitmq:5672
       IDENTITY_KEYS: http://keycloak:8080/realms/faultline/protocol/openid-connect/certs
     secrets: [kafka_intake, rabbitmq_intake]
     mem_limit: 512m
     ports: ["127.0.0.1:21131:5514/udp"]
-    networks: [devices, backend]
+    networks: [devices, backend, telemetry]
     healthcheck:
       <<: *service-health
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:21107/actuator/health/readiness"]
@@ -60,6 +67,7 @@ services:
     <<: *service
     image: faultline/inventory:local
     environment:
+      <<: *telemetry
       KAFKA_ADDRESS: kafka:9092
       RABBITMQ_ADDRESS: rabbitmq:5672
       POSTGRES_ADDRESS: postgres:5432
@@ -74,6 +82,7 @@ services:
     <<: *service
     image: faultline/fault:local
     environment:
+      <<: *telemetry
       KAFKA_ADDRESS: kafka:9092
       RABBITMQ_ADDRESS: rabbitmq:5672
       POSTGRES_ADDRESS: postgres:5432
@@ -233,12 +242,42 @@ services:
       timeout: 10s
       retries: 3
 
+  otel-lgtm:
+    <<: *confined
+    image: ${OTEL_LGTM_IMAGE}
+    profiles: [full]
+    user: "1000:0"
+    mem_limit: 1024m
+    ports: ["127.0.0.1:21120:3000"]
+    networks: [telemetry]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: $$__file{/run/secrets/grafana_admin}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      PROMETHEUS_EXTRA_ARGS: --storage.tsdb.retention.size=64MB
+      TEMPO_EXTRA_ARGS: --backend-scheduler.provider.work.compaction.block-retention=24h --backend-worker.compaction.block-retention=24h
+    secrets: [grafana_admin]
+    tmpfs: ["/tmp:size=64m,mode=1777", "/data:size=256m,uid=1000,gid=0", "/var/tempo:size=128m,uid=1000,gid=0"]
+    volumes:
+      - ../observability/dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/grafana-dashboards.yaml:ro
+      - ../observability/dashboards:/otel-lgtm/faultline-dashboards:ro
+      - ../observability/alerts.yaml:/otel-lgtm/grafana/conf/provisioning/alerting/alerts.yaml:ro
+    healthcheck:
+      test: ["CMD-SHELL", "printf 'user = \"admin:%s\"' \"$$(cat /run/secrets/grafana_admin)\" | curl -sf -o /dev/null -K - http://127.0.0.1:3000/api/user"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+
 networks:
   edge:
   devices:
     internal: true
     ipam: { config: [{ subnet: 10.211.7.0/25 }] }
   backend:
+  telemetry:
 
 volumes:
   postgres-data:
@@ -272,4 +311,5 @@ secrets:
   redis_gateway: { file: ../../secrets/redis_gateway }
   redis_inventory: { file: ../../secrets/redis_inventory }
   redis_operator: { file: ../../secrets/redis_operator }
+  grafana_admin: { file: ../../secrets/grafana_admin }
   gateway_session_key: { file: ../../secrets/gateway_session_key }

@@ -1,0 +1,117 @@
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: faultline
+    folder: Faultline
+    interval: 1m
+    rules:
+      - uid: api-errors
+        title: Requests fail
+        condition: over
+        data:
+          - refId: value
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: value
+              instant: true
+              expr: >-
+                ((sum by (service_name) (increase(http_server_requests_seconds_count{status=~"5.."}[1h])) / sum by (service_name) (increase(http_server_requests_seconds_count[1h])) > 0.0144 and sum by (service_name) (increase(http_server_requests_seconds_count{status=~"5.."}[1h])) > 5) or (sum by (service_name) (increase(http_server_requests_seconds_count{status=~"5.."}[6h])) / sum by (service_name) (increase(http_server_requests_seconds_count[6h])) > 0.006 and sum by (service_name) (increase(http_server_requests_seconds_count{status=~"5.."}[6h])) > 5))
+          - refId: over
+            datasourceUid: __expr__
+            model: { refId: over, type: threshold, expression: value, conditions: [{ evaluator: { type: gt, params: [0] } }] }
+        noDataState: OK
+        execErrState: Error
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: '{{ $labels.service_name }} fails too often for its goal of 99.9 percent.'
+          runbook: docs/runbooks/api-errors.md
+      - uid: outbox-waits
+        title: Messages are not sent
+        condition: over
+        data:
+          - refId: value
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: value
+              instant: true
+              expr: >-
+                max by (service_name, broker) (faultline_outbox_lag_seconds)
+          - refId: over
+            datasourceUid: __expr__
+            model: { refId: over, type: threshold, expression: value, conditions: [{ evaluator: { type: gt, params: [60] } }] }
+        noDataState: OK
+        execErrState: Error
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: '{{ $labels.service_name }} cannot send to {{ $labels.broker }}.'
+          runbook: docs/runbooks/outbox-waits.md
+      - uid: consumer-behind
+        title: A reader falls behind
+        condition: over
+        data:
+          - refId: value
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: value
+              instant: true
+              expr: >-
+                sum by (service_name, topic) (kafka_consumer_fetch_manager_records_lag{topic=~".*[.].*"})
+          - refId: over
+            datasourceUid: __expr__
+            model: { refId: over, type: threshold, expression: value, conditions: [{ evaluator: { type: gt, params: [1000] } }] }
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: '{{ $labels.service_name }} is behind in {{ $labels.topic }}.'
+          runbook: docs/runbooks/consumer-behind.md
+      - uid: dead-letters
+        title: Messages were put aside
+        condition: over
+        data:
+          - refId: value
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: value
+              instant: true
+              expr: >-
+                sum by (service_name) (increase(faultline_dlt_total[1h]))
+          - refId: over
+            datasourceUid: __expr__
+            model: { refId: over, type: threshold, expression: value, conditions: [{ evaluator: { type: gt, params: [0] } }] }
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels: { severity: warning }
+        annotations:
+          summary: '{{ $labels.service_name }} could not handle a message.'
+          runbook: docs/runbooks/dead-letters.md
+      - uid: audit-chain
+        title: The audit chain is not whole
+        condition: over
+        data:
+          - refId: value
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: value
+              instant: true
+              expr: >-
+                sum by (service_name) (increase(faultline_audit_broken_total[1h])) > 0 or max by (service_name) (faultline_audit_unsealed_seconds) > 60
+          - refId: over
+            datasourceUid: __expr__
+            model: { refId: over, type: threshold, expression: value, conditions: [{ evaluator: { type: gt, params: [0] } }] }
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels: { severity: critical }
+        annotations:
+          summary: 'Entries of {{ $labels.service_name }} do not fit or wait for their seal.'
+          runbook: docs/runbooks/audit-chain.md

@@ -1,5 +1,6 @@
 package dev.faultline.platform.messaging;
 
+import dev.faultline.platform.telemetry.Traces;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
@@ -19,14 +20,26 @@ class JobsAutoConfiguration {
 
   @Bean
   Relay rabbitRelay(
-      Relay.Connections database, RabbitTemplate rabbit, MeterRegistry metrics, Clock clock) {
+      Relay.Connections database,
+      RabbitTemplate rabbit,
+      MeterRegistry metrics,
+      Clock clock,
+      Traces traces) {
     rabbit.setUsePublisherConnection(true);
-    return Relay.watched("RABBIT", database, new RabbitSender(rabbit), metrics, clock);
+    return Relay.watched(
+        "RABBIT",
+        database,
+        new TracedSender("rabbitmq", new RabbitSender(rabbit), traces),
+        metrics,
+        clock);
   }
 
   @Bean
   JobConsumers jobConsumers(
-      ObjectProvider<JobConsumer> consumers, MessageWork work, ConnectionFactory rabbit) {
-    return new JobConsumers(consumers.orderedStream().toList(), work, rabbit);
+      ObjectProvider<JobConsumer> consumers,
+      MessageWork work,
+      ConnectionFactory rabbit,
+      MeterRegistry metrics) {
+    return new JobConsumers(consumers.orderedStream().toList(), work, rabbit, metrics);
   }
 }

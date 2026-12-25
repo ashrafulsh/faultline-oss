@@ -9,6 +9,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import dev.faultline.intake.application.LossReport;
+import dev.faultline.platform.telemetry.Traces;
 import java.time.Clock;
 import java.util.List;
 import org.apache.kafka.common.errors.SaslAuthenticationException;
@@ -33,7 +34,8 @@ class KafkaEventPublisherTest {
   @BeforeEach
   void publisher() {
     publisher =
-        new KafkaEventPublisher(kafka, JsonMapper.shared(), new LossReport(mock(Clock.class)));
+        new KafkaEventPublisher(
+            kafka, JsonMapper.shared(), new LossReport(mock(Clock.class)), Traces.NONE);
   }
 
   @Test

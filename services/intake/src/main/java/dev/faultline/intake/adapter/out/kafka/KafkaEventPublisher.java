@@ -4,7 +4,9 @@ import dev.faultline.intake.application.EventPublisher;
 import dev.faultline.intake.application.LossReport;
 import dev.faultline.intake.domain.RawEvent;
 import dev.faultline.platform.messaging.Headers;
+import dev.faultline.platform.telemetry.Traces;
 import jakarta.annotation.PostConstruct;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -34,12 +36,15 @@ class KafkaEventPublisher implements EventPublisher {
   private final KafkaTemplate<String, String> kafka;
   private final JsonMapper json;
   private final LossReport losses;
+  private final Traces traces;
   private volatile String lastReason = "";
 
-  KafkaEventPublisher(KafkaTemplate<String, String> kafka, JsonMapper json, LossReport losses) {
+  KafkaEventPublisher(
+      KafkaTemplate<String, String> kafka, JsonMapper json, LossReport losses, Traces traces) {
     this.kafka = kafka;
     this.json = json;
     this.losses = losses;
+    this.traces = traces;
   }
 
   @PostConstruct
@@ -85,6 +90,10 @@ class KafkaEventPublisher implements EventPublisher {
         event.tenantId(),
         "raw-event",
         Map.of(Headers.SCHEMA_VERSION, "1", Headers.OCCURRED_AT, event.receivedAt().toString()));
+    String trace = traces.ofRawEvent(TOPIC);
+    if (trace != null) {
+      record.headers().add(Traces.HEADER, trace.getBytes(StandardCharsets.US_ASCII));
+    }
     return record;
   }
 

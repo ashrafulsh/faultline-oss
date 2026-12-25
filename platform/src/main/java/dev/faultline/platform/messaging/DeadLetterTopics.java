@@ -1,5 +1,6 @@
 package dev.faultline.platform.messaging;
 
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -38,6 +39,10 @@ final class DeadLetterTopics {
     this.metrics = metrics;
   }
 
+  static Counter counter(MeterRegistry metrics, String topic, String group) {
+    return metrics.counter("faultline.dlt", "topic", topic, "group", group);
+  }
+
   static String name(String topic, String group) {
     return topic + ".dlt." + group;
   }
@@ -53,9 +58,7 @@ final class DeadLetterTopics {
     waitForTheAnswers();
     Set<ConsumerRecord<String, String>> kept =
         sent.stream().filter(Sent::arrived).map(Sent::record).collect(Collectors.toSet());
-    kept.forEach(
-        record ->
-            metrics.counter("faultline.dlt", "topic", record.topic(), "group", group).increment());
+    kept.forEach(record -> counter(metrics, record.topic(), group).increment());
     if (kept.size() < letters.size()) {
       LOG.warn("{} of {} dead letters cannot be stored now", letters.size() - kept.size(), group);
     }

@@ -1,8 +1,11 @@
 package dev.faultline.platform.audit;
 
 import com.zaxxer.hikari.HikariDataSource;
+import dev.faultline.platform.telemetry.Lag;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -25,6 +28,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class AuditAutoConfiguration {
 
   private static final Duration BETWEEN_SEALS = Duration.ofSeconds(1);
+  private static final Duration BETWEEN_MEASUREMENTS = Duration.ofSeconds(15);
   private static final Duration BETWEEN_HEADS = Duration.ofHours(1);
 
   @Bean
@@ -54,6 +58,7 @@ class AuditAutoConfiguration {
     login.setValidationTimeout(1_000);
     login.addDataSourceProperty("connectTimeout", "2");
     login.addDataSourceProperty("socketTimeout", "5");
+    login.addDataSourceProperty("logServerErrorDetail", "false");
     return login;
   }
 
@@ -73,8 +78,13 @@ class AuditAutoConfiguration {
 
   @Bean
   ApplicationListener<ApplicationReadyEvent> sealsEverySecond(
-      Sealer sealer, @Qualifier("sealingScheduler") ThreadPoolTaskScheduler scheduler) {
+      Sealer sealer,
+      @Qualifier("sealingScheduler") ThreadPoolTaskScheduler scheduler,
+      MeterRegistry metrics,
+      Clock clock) {
+    Lag oldest = Lag.shown(metrics, "faultline.audit.unsealed.seconds", List.of(), clock);
     return started -> {
+      scheduler.scheduleWithFixedDelay(() -> sealer.measure(oldest, clock), BETWEEN_MEASUREMENTS);
       scheduler.scheduleWithFixedDelay(sealer::sealAll, BETWEEN_SEALS);
       scheduler.scheduleWithFixedDelay(sealer::logHeads, BETWEEN_HEADS);
     };

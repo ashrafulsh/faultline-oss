@@ -3,9 +3,8 @@ package dev.faultline.platform.audit;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.MDC;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -16,8 +15,6 @@ record Caller(
     @Nullable String id, @Nullable String name, @Nullable String address, @Nullable String trace) {
 
   private static final String CLIENT = "X-Faultline-Client";
-  private static final Pattern TRACE =
-      Pattern.compile("[0-9a-f]{2}-(?!0{32})([0-9a-f]{32})-[0-9a-f]{16}-[0-9a-f]{2}.*");
 
   static Caller current() {
     Jwt person =
@@ -32,7 +29,7 @@ record Caller(
         person == null ? null : person.getSubject(),
         person == null ? null : person.getClaimAsString("preferred_username"),
         request == null ? null : address(request),
-        request == null ? null : trace(request.getHeader("traceparent")));
+        MDC.get("traceId"));
   }
 
   private static @Nullable String address(HttpServletRequest request) {
@@ -44,10 +41,5 @@ record Caller(
     } catch (IllegalArgumentException | UnknownHostException noAddress) {
       return null;
     }
-  }
-
-  private static @Nullable String trace(@Nullable String header) {
-    Matcher trace = TRACE.matcher(header == null ? "" : header);
-    return trace.matches() ? trace.group(1) : null;
   }
 }
