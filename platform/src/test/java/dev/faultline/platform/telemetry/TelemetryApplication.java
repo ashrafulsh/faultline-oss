@@ -65,11 +65,6 @@ class TelemetryApplication {
     }
 
     @PostMapping("/logins")
-    void logIn(@RequestBody Map<String, Object> login) {
-      LOG.atInfo()
-          .addKeyValue("event", "login.tried")
-          .addKeyValue("community", login.get("community"))
-          .log("tried {}\nand {}", login, "{\"msg\":\"forged\"}");
-    }
+    void logIn(@RequestBody Map<String, Object> login) {}
   }
 }

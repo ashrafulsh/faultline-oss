@@ -19,6 +19,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
@@ -54,6 +56,7 @@ class TelemetryTest {
     }
   }
 
+  private static final Logger LOG = LoggerFactory.getLogger(TelemetryTest.class);
   private static final String KEPT_TRACE_END = "0000000000000000";
 
   @Autowired private RestTestClient client;
@@ -87,6 +90,14 @@ class TelemetryTest {
 
   @Test
   void f04T04_noSecretReachesALineOrASpan(CapturedOutput output) {
+    Map<String, Object> login =
+        Map.of("password", marker, "community", marker, "sessionToken", List.of(marker));
+    try (var _ = MDC.putCloseable("traceId", trace)) {
+      LOG.atInfo()
+          .addKeyValue("event", "login.tried")
+          .addKeyValue("community", marker)
+          .log("tried {}\nand {}", login, "{\"msg\":\"forged\"}");
+    }
     client
         .post()
         .uri("/logins")
@@ -94,7 +105,7 @@ class TelemetryTest {
         .header("Authorization", "Bearer " + marker)
         .header("baggage", "token=" + marker)
         .header("tracestate", "x=" + marker)
-        .body(Map.of("password", marker, "community", marker, "sessionToken", List.of(marker)))
+        .body(login)
         .exchange()
         .expectStatus()
         .isOk();
