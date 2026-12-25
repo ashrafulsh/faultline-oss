@@ -2,7 +2,7 @@
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-declare -A profile_mib=([core]=4352 [full]=4352)
+declare -A profile_mib=([core]=4352 [full]=5376)
 first_port=21100
 last_port=21199
 spare_mib=512
@@ -125,6 +125,10 @@ exec 9>"$root/.local/start.lock"
 flock --nonblock 9 || refuse "cannot start: another start is running"
 "$root/scripts/secrets.sh"
 "$root/scripts/pull.sh" JRE POSTGRES KAFKA RABBITMQ KEYCLOAK REDIS
+if [ "$profile" = full ]; then
+  "$root/scripts/pull.sh" OTEL_LGTM
+  export TELEMETRY_ENABLED=true
+fi
 if $build; then "$root/scripts/build.sh"; fi
 docker run --rm --network none --read-only --tmpfs /tmp:size=16m --cap-drop ALL --memory 128m \
   --user "$(id -u):$(id -g)" --volume "$secrets_dir:/run/secrets:ro" \

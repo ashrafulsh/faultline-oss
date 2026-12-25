@@ -14,7 +14,7 @@ A field marked `@Sensitive`, and every field whose name contains password, passp
 
 What a person asks to send again from the dead letters is written before it is sent, so the entry also stands when Kafka did not take it.
 
-The trace id is what the caller sent, a hint for the search and no proof.
+The trace id comes from the caller, a hint for the search and no proof.
 
 ## The chain
 Every second a sealer in each service gives the new entries of each operator the next number (`seq`) and two hashes. `hash` is the SHA-256 of the hash before (64 zeros at the start) followed by the whole row as JSON with sorted keys. `audit_seal` keeps the last number and hash.

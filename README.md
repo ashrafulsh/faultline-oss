@@ -34,7 +34,7 @@ It is on the page within a few seconds.
 | inventory | none | knows the operators and their settings |
 | fault | none | keeps what arrived |
 
-Two more follow. Why they are separate: [ADR-002](docs/adr/002-services.md). Who may see what: [access](docs/security/access.md). What travels between them: [events](docs/events.md). What each container uses: [memory](docs/memory.md). What was measured before the design: [spikes](docs/spikes.md).
+Two more follow. Why they are separate: [ADR-002](docs/adr/002-services.md). Who may see what: [access](docs/security/access.md). What travels between them: [events](docs/events.md). What each container uses: [memory](docs/memory.md). Traces, logs, dashboards and alerts: [observability](docs/observability.md). What was measured before the design: [spikes](docs/spikes.md).
 
 ## Look inside
 
