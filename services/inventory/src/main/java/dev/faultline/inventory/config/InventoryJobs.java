@@ -1,5 +1,6 @@
 package dev.faultline.inventory.config;
 
+import dev.faultline.inventory.application.Imports;
 import dev.faultline.inventory.application.Resources;
 import dev.faultline.inventory.application.Tombstones;
 import dev.faultline.inventory.domain.Kind;
@@ -28,11 +29,13 @@ class InventoryJobs {
 
   private static final Logger LOG = LoggerFactory.getLogger(InventoryJobs.class);
   private static final int CHUNK = 500;
+  private static final int OLD_IMPORTS = 20;
   private static final Duration BETWEEN_COUNTS = Duration.ofMinutes(1);
   private static final Duration BETWEEN_TOMBSTONES = Duration.ofHours(1);
 
   private final Tombstones tombstones;
   private final Resources resources;
+  private final Imports imports;
   private final TenantDirectory tenants;
   private final TaskScheduler scheduler;
   private final Clock clock;
@@ -41,12 +44,14 @@ class InventoryJobs {
   InventoryJobs(
       Tombstones tombstones,
       Resources resources,
+      Imports imports,
       TenantDirectory tenants,
       @Qualifier("messagingScheduler") TaskScheduler scheduler,
       MeterRegistry metrics,
       Clock clock) {
     this.tombstones = tombstones;
     this.resources = resources;
+    this.imports = imports;
     this.tenants = tenants;
     this.scheduler = scheduler;
     this.clock = clock;
@@ -63,6 +68,7 @@ class InventoryJobs {
   void begin() {
     scheduler.scheduleWithFixedDelay(this::count, BETWEEN_COUNTS);
     scheduler.scheduleWithFixedDelay(this::bury, BETWEEN_TOMBSTONES);
+    scheduler.scheduleWithFixedDelay(this::forgetImports, BETWEEN_TOMBSTONES);
   }
 
   void bury() {
@@ -74,6 +80,10 @@ class InventoryJobs {
     do {
       written = tombstones.write(clock.instant(), CHUNK);
     } while (written == CHUNK);
+  }
+
+  void forgetImports() {
+    tenants.all().forEach(tenant -> safely(tenant, () -> imports.forget(OLD_IMPORTS)));
   }
 
   void count() {

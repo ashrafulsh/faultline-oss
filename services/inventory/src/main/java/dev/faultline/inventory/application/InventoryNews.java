@@ -16,6 +16,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
@@ -49,6 +51,9 @@ class InventoryNews {
       int version,
       boolean deleted) {}
 
+  record ImportJob(UUID tenantId, UUID importId) {}
+
+  private static final String IMPORT_JOB = "rmq:inventory.import-job";
   private static final String RESOURCES = "inventory.resource-changed.v1";
   private static final String RELATIONS = "inventory.relation-changed.v1";
   private static final String RESOURCE = "resource-changed";
@@ -62,11 +67,7 @@ class InventoryNews {
   }
 
   void resources(UUID tenant, List<Known> changed, Instant now) {
-    outbox.add(
-        changed.stream()
-            .sorted(OUTER_FIRST)
-            .map(known -> event(tenant, known.resource().id(), state(tenant, known), now))
-            .toList());
+    outbox.add(events(tenant, changed, now).toList());
   }
 
   void forgotten(UUID tenant, List<UUID> resources, Instant now) {
@@ -74,25 +75,63 @@ class InventoryNews {
   }
 
   void relations(UUID tenant, List<Relation> changed, boolean deleted, Instant now) {
-    outbox.add(
-        changed.stream()
-            .map(
-                relation ->
-                    new Event(
-                        RELATIONS,
-                        tenant + ":" + relation.id(),
-                        "relation-changed",
-                        1,
-                        now,
-                        new RelationChanged(
-                            relation.id(),
-                            relation.type(),
-                            relation.fromId(),
-                            relation.toId(),
-                            relation.attrs(),
-                            deleted ? relation.version() + 1 : relation.version(),
-                            deleted)))
-            .toList());
+    outbox.add(events(tenant, changed, deleted, now).toList());
+  }
+
+  void imported(
+      UUID tenant,
+      List<Known> changed,
+      List<Relation> gone,
+      List<Relation> made,
+      @Nullable UUID unfinished,
+      Instant now) {
+    List<Event> events =
+        Stream.of(
+                events(tenant, changed, now),
+                events(tenant, gone, true, now),
+                events(tenant, made, false, now),
+                Stream.ofNullable(unfinished).map(file -> goesOn(tenant, file, now)))
+            .flatMap(Function.identity())
+            .toList();
+    if (!events.isEmpty()) {
+      outbox.add(events);
+    }
+  }
+
+  void importGoesOn(UUID tenant, UUID file, Instant now) {
+    outbox.add(List.of(goesOn(tenant, file, now)));
+  }
+
+  private static Event goesOn(UUID tenant, UUID file, Instant now) {
+    return new Event(
+        IMPORT_JOB, tenant + ":" + file, "import-batch", 1, now, new ImportJob(tenant, file));
+  }
+
+  private static Stream<Event> events(UUID tenant, List<Known> changed, Instant now) {
+    return changed.stream()
+        .sorted(OUTER_FIRST)
+        .map(known -> event(tenant, known.resource().id(), state(tenant, known), now));
+  }
+
+  private static Stream<Event> events(
+      UUID tenant, List<Relation> changed, boolean deleted, Instant now) {
+    return changed.stream()
+        .map(
+            relation ->
+                new Event(
+                    RELATIONS,
+                    tenant + ":" + relation.id(),
+                    "relation-changed",
+                    1,
+                    now,
+                    new RelationChanged(
+                        relation.id(),
+                        relation.type(),
+                        relation.fromId(),
+                        relation.toId(),
+                        relation.attrs(),
+                        deleted ? relation.version() + 1 : relation.version(),
+                        deleted)));
   }
 
   private static Event event(

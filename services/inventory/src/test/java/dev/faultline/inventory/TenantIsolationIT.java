@@ -2,15 +2,20 @@ package dev.faultline.inventory;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.faultline.inventory.application.ImportStore.Mode;
+import dev.faultline.inventory.application.Imports;
 import dev.faultline.inventory.application.Relations;
 import dev.faultline.inventory.application.Resources;
+import dev.faultline.inventory.domain.ImportFile;
 import dev.faultline.inventory.domain.Kind;
 import dev.faultline.inventory.domain.Lifecycle;
 import dev.faultline.inventory.domain.Plan;
 import dev.faultline.inventory.domain.RelationType;
 import dev.faultline.inventory.domain.Resource;
+import dev.faultline.platform.audit.Caller;
 import dev.faultline.platform.tenancy.TenantContext;
 import dev.faultline.platformtest.TenantIsolation;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,6 +39,7 @@ class TenantIsolationIT extends TenantIsolation {
 
   @Autowired private Resources resources;
   @Autowired private Relations relations;
+  @Autowired private Imports imports;
   @Autowired private JdbcClient database;
   @Autowired private TransactionOperations transactions;
 
@@ -45,6 +51,10 @@ class TenantIsolationIT extends TenantIsolation {
           Resource region = region();
           UUID fibre = cable();
           relations.create(RelationType.DEPENDS_ON, fibre, region.id());
+          Caller.onBehalfOf(
+              "somebody",
+              null,
+              () -> imports.begin("network.csv", "0".repeat(64), Mode.DRY_RUN, file()));
           transactions.executeWithoutResult(
               begun -> {
                 writeSharedRows(tenant);
@@ -73,6 +83,11 @@ class TenantIsolationIT extends TenantIsolation {
           assertThatThrownBy(() -> relations.create(RelationType.DEPENDS_ON, ours, theirs))
               .hasMessageContaining("unknown-resource");
         });
+  }
+
+  private static ImportFile file() {
+    String row = String.join(",", ImportFile.COLUMNS) + "\nRegion=A,REGION,A,,,,,,,,,";
+    return ImportFile.of(row.getBytes(StandardCharsets.UTF_8));
   }
 
   private Resource region() {

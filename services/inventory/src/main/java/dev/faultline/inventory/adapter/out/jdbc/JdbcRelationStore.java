@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -127,6 +128,45 @@ class JdbcRelationStore implements RelationStore {
         .param("id", id)
         .param("now", Timestamp.from(now))
         .update();
+  }
+
+  @Override
+  public void exchange(UUID tenant, List<Relation> gone, List<Relation> made, Instant now) {
+    Caller caller = Caller.current();
+    database
+        .sql(
+            """
+            with gone as (delete from resource_relation where id = any(:gone) returning id),
+            closed as (
+              update relation_history h set valid_to = :now
+                from gone where h.relation_id = gone.id and h.valid_to is null),
+            made as (
+              insert into resource_relation
+                (id, tenant_id, type, from_id, to_id, version, created_at)
+              select n.id, :tenant, n.type, n.from_id, n.to_id, 1, :now
+                from unnest(:ids::uuid[], :types::text[], :from::uuid[], :to::uuid[])
+                     as n (id, type, from_id, to_id)
+              returning *)
+            insert into relation_history
+              (relation_id, tenant_id, version, valid_from, type, from_id, to_id, attrs,
+               actor_id, actor_name)
+            select id, tenant_id, version, created_at, type, from_id, to_id, attrs, :actor, :name
+              from made
+            """)
+        .param("tenant", tenant)
+        .param("now", Timestamp.from(now))
+        .param("gone", all(gone, Relation::id))
+        .param("ids", all(made, Relation::id))
+        .param("types", made.stream().map(one -> one.type().name()).toArray(String[]::new))
+        .param("from", all(made, Relation::fromId))
+        .param("to", all(made, Relation::toId))
+        .param("actor", caller.id())
+        .param("name", caller.name())
+        .update();
+  }
+
+  private static UUID[] all(List<Relation> relations, Function<Relation, UUID> part) {
+    return relations.stream().map(part).toArray(UUID[]::new);
   }
 
   @Override

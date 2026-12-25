@@ -22,5 +22,7 @@ public interface RelationStore {
 
   void remove(UUID id, Instant now);
 
+  void exchange(UUID tenant, List<Relation> gone, List<Relation> made, Instant now);
+
   List<Relation> removeFrom(UUID resource, Instant now);
 }

@@ -34,7 +34,7 @@ public record Endpoint(String address, int port) {
     }
   }
 
-  boolean hasAddress() {
+  public boolean hasAddress() {
     return canonical(address).isPresent();
   }
 

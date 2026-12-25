@@ -17,3 +17,6 @@ queues:
   - name: opsdesk.reindex-job
     producers: [opsdesk]
     consumer: opsdesk
+  - name: inventory.import-job
+    producers: [inventory]
+    consumer: inventory
