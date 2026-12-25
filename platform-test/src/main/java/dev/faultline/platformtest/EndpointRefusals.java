@@ -59,7 +59,8 @@ public abstract class EndpointRefusals {
   @Value("${spring.datasource.url:}")
   private String database;
 
-  private record Operation(String method, String path, @Nullable String permission) {
+  private record Operation(
+      String method, String path, @Nullable String permission, MediaType takes) {
 
     boolean isInternal() {
       return path.startsWith("/internal/");
@@ -155,7 +156,7 @@ public abstract class EndpointRefusals {
         .uri(operation.path().replaceAll("\\{[^}]+}", UUID.randomUUID().toString()))
         .headers(
             headers -> {
-              headers.setContentType(MediaType.APPLICATION_JSON);
+              headers.setContentType(operation.takes());
               if (token != null) {
                 headers.setBearerAuth(token);
               }
@@ -186,7 +187,15 @@ public abstract class EndpointRefusals {
                             new Operation(
                                 entry.getKey(),
                                 path.getKey().replace("{service}", service),
-                                (String) ((Map<?, ?>) entry.getValue()).get("x-permission"))));
+                                (String) ((Map<?, ?>) entry.getValue()).get("x-permission"),
+                                takes((Map<?, ?>) entry.getValue()))));
+  }
+
+  private static MediaType takes(Map<?, ?> operation) {
+    return operation.get("requestBody") instanceof Map<?, ?> body
+            && body.get("content") instanceof Map<?, ?> content
+        ? MediaType.parseMediaType((String) content.keySet().iterator().next())
+        : MediaType.APPLICATION_JSON;
   }
 
   private static <T> T part(String file, String name) {

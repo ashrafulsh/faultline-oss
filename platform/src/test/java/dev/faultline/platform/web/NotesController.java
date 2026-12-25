@@ -79,6 +79,13 @@ class NotesController {
     return add(note);
   }
 
+  @LargestBody(mebibytes = 2)
+  @SignedInIsEnough
+  @PostMapping("/api/probe/v1/files")
+  ResponseEntity<Integer> file(@RequestBody Note note) {
+    return ResponseEntity.ok(note.text().length());
+  }
+
   @SignedInIsEnough
   @PutMapping("/api/probe/v1/notes/{id}")
   ResponseEntity<Void> replace(
