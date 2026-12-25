@@ -1,6 +1,8 @@
 dev.faultline.platform.config.ClockAutoConfiguration
 dev.faultline.platform.identity.IdentityAutoConfiguration
+dev.faultline.platform.messaging.JobsAutoConfiguration
 dev.faultline.platform.messaging.MessagingAutoConfiguration
 dev.faultline.platform.messaging.ProducerAutoConfiguration
+dev.faultline.platform.messaging.ReplayAutoConfiguration
 dev.faultline.platform.tenancy.TenancyAutoConfiguration
 dev.faultline.platform.web.PlatformWebAutoConfiguration

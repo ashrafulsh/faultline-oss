@@ -36,6 +36,17 @@ spring:
       max-poll-records: 500
       properties:
         session.timeout.ms: 10000
+  rabbitmq:
+    addresses: ${RABBITMQ_ADDRESS:127.0.0.1:21112}
+    virtual-host: faultline
+    username: ${spring.application.name}
+    password: ${rabbitmq_${spring.application.name}}
+    connection-timeout: 2s
+    requested-heartbeat: 10s
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
 logging:
   structured:
     format:
@@ -44,6 +55,9 @@ logging:
     org.apache.kafka.clients.ClientUtils: error
     org.springframework.kafka.support.LoggingProducerListener: "off"
 management:
+  health:
+    rabbit:
+      enabled: false
   endpoints:
     web:
       exposure:

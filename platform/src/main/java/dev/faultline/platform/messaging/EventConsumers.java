@@ -16,7 +16,7 @@ import org.springframework.kafka.listener.KafkaMessageListenerContainer;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.util.backoff.FixedBackOff;
 
-final class EventConsumers implements SmartLifecycle {
+final class EventConsumers implements SmartLifecycle, Watched {
 
   private static final long BETWEEN_POLLS_MS = 250;
   private static final long AFTER_A_FAULT_MS = 1_000;
@@ -90,7 +90,8 @@ final class EventConsumers implements SmartLifecycle {
     containers.forEach(KafkaMessageListenerContainer::stop);
   }
 
-  boolean areWell() {
+  @Override
+  public boolean areWell() {
     return containers.stream().allMatch(KafkaMessageListenerContainer::isRunning);
   }
 

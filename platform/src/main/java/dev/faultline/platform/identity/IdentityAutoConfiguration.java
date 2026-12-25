@@ -1,7 +1,6 @@
 package dev.faultline.platform.identity;
 
-import static org.springframework.security.config.Customizer.withDefaults;
-
+import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.jwk.source.JWKSourceBuilder;
 import com.nimbusds.jose.jwk.source.RateLimitReachedException;
 import com.nimbusds.jose.proc.SecurityContext;
@@ -16,6 +15,7 @@ import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -62,6 +62,7 @@ class IdentityAutoConfiguration {
 
   private static final Logger LOG = LoggerFactory.getLogger(IdentityAutoConfiguration.class);
   private static final String AUDIENCE = "faultline-api";
+  private static final String INTERNAL_AUDIENCE = "faultline-internal";
   private static final Duration CLOCK_DIFFERENCE = Duration.ofSeconds(30);
   private static final Duration KEYS_ARE_FRESH = Duration.ofMinutes(10);
   private static final Duration KEYS_OUTLIVE_AN_OUTAGE = Duration.ofHours(1);
@@ -72,17 +73,25 @@ class IdentityAutoConfiguration {
   private final AtomicBoolean keysAreAway = new AtomicBoolean();
 
   @Bean
-  JwtDecoder jwtDecoder(IdentitySettings settings) {
+  JWKSource<SecurityContext> signingKeys(IdentitySettings settings) {
     int timeout = Math.toIntExact(KEY_REQUEST.toMillis());
-    var keys =
-        JWKSourceBuilder.<SecurityContext>create(
-                settings.keys(), new DefaultResourceRetriever(timeout, timeout, KEY_BYTES))
-            .cache(KEYS_ARE_FRESH.toMillis(), Duration.ofSeconds(15).toMillis())
-            .healthReporting(
-                report -> keysAreAway.set(report.getHealthStatus() == HealthStatus.NOT_HEALTHY))
-            .rateLimited(BETWEEN_KEY_REQUESTS.toMillis())
-            .outageTolerant(KEYS_OUTLIVE_AN_OUTAGE.toMillis())
-            .build();
+    return JWKSourceBuilder.<SecurityContext>create(
+            settings.keys(), new DefaultResourceRetriever(timeout, timeout, KEY_BYTES))
+        .cache(KEYS_ARE_FRESH.toMillis(), Duration.ofSeconds(15).toMillis())
+        .healthReporting(
+            report -> keysAreAway.set(report.getHealthStatus() == HealthStatus.NOT_HEALTHY))
+        .rateLimited(BETWEEN_KEY_REQUESTS.toMillis())
+        .outageTolerant(KEYS_OUTLIVE_AN_OUTAGE.toMillis())
+        .build();
+  }
+
+  @Bean
+  JwtDecoder jwtDecoder(JWKSource<SecurityContext> keys, IdentitySettings settings) {
+    return decoder(keys, settings, AUDIENCE);
+  }
+
+  private static JwtDecoder decoder(
+      JWKSource<SecurityContext> keys, IdentitySettings settings, String audience) {
     NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSource(keys).build();
     decoder.setJwtValidator(
         new DelegatingOAuth2TokenValidator<>(
@@ -91,7 +100,7 @@ class IdentityAutoConfiguration {
                 new JwtClaimValidator<>(JwtClaimNames.EXP, Objects::nonNull),
                 new JwtClaimValidator<>("typ", "Bearer"::equals),
                 new JwtIssuerValidator(settings.issuer()),
-                new JwtAudienceValidator(AUDIENCE))));
+                new JwtAudienceValidator(audience))));
     return decoder;
   }
 
@@ -118,10 +127,48 @@ class IdentityAutoConfiguration {
 
   @Bean
   @Order(2)
+  SecurityFilterChain internal(
+      HttpSecurity http,
+      JWKSource<SecurityContext> keys,
+      IdentitySettings settings,
+      @Qualifier("handlerExceptionResolver") HandlerExceptionResolver problems) {
+    return withToken(
+            http.securityMatcher("/internal/**"),
+            decoder(keys, settings, INTERNAL_AUDIENCE),
+            problems)
+        .build();
+  }
+
+  @Bean
+  @Order(3)
   SecurityFilterChain protectedByToken(
       HttpSecurity http,
-      TenantDirectory tenants,
+      JwtDecoder tokens,
+      ObjectProvider<TenantDirectory> tenants,
       @Qualifier("handlerExceptionResolver") HandlerExceptionResolver problems) {
+    TenantDirectory known = tenants.getIfAvailable();
+    if (known == null) {
+      return http.authorizeHttpRequests(
+              paths ->
+                  paths
+                      .dispatcherTypeMatchers(DispatcherType.ERROR)
+                      .permitAll()
+                      .anyRequest()
+                      .denyAll())
+          .sessionManagement(
+              session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+          .csrf(foreign -> foreign.csrfTokenRepository(new CookieCsrfTokenRepository()))
+          .logout(AbstractHttpConfigurer::disable)
+          .requestCache(AbstractHttpConfigurer::disable)
+          .build();
+    }
+    return withToken(http, tokens, problems)
+        .addFilterAfter(new TenantFilter(known, problems), AuthorizationFilter.class)
+        .build();
+  }
+
+  private HttpSecurity withToken(
+      HttpSecurity http, JwtDecoder decoder, HandlerExceptionResolver problems) {
     AuthenticationEntryPoint signInFirst =
         (request, response, refused) -> {
           response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
@@ -153,7 +200,7 @@ class IdentityAutoConfiguration {
         .oauth2ResourceServer(
             tokens ->
                 tokens
-                    .jwt(withDefaults())
+                    .jwt(jwt -> jwt.decoder(decoder))
                     .authenticationEntryPoint(signInFirst)
                     .withObjectPostProcessor(
                         new ObjectPostProcessor<BearerTokenAuthenticationFilter>() {
@@ -167,7 +214,6 @@ class IdentityAutoConfiguration {
                             return filter;
                           }
                         }))
-        .addFilterAfter(new TenantFilter(tenants, problems), AuthorizationFilter.class)
         .sessionManagement(
             session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .csrf(foreign -> foreign.csrfTokenRepository(new CookieCsrfTokenRepository()))
@@ -176,8 +222,7 @@ class IdentityAutoConfiguration {
                 refusals.accessDeniedHandler(
                     (request, response, refused) -> signInFirst.commence(request, response, null)))
         .logout(AbstractHttpConfigurer::disable)
-        .requestCache(AbstractHttpConfigurer::disable)
-        .build();
+        .requestCache(AbstractHttpConfigurer::disable);
   }
 
   @Bean

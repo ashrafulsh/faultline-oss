@@ -33,7 +33,7 @@ class ComposeTest {
   }
 
   @ParameterizedTest
-  @CsvSource({"core, 3584", "full, 3584"})
+  @CsvSource({"core, 3904", "full, 3904"})
   void limitsAddUpToWhatTheStartScriptAsksFor(String profile, int mebibytes) throws IOException {
     int total =
         services().values().stream()

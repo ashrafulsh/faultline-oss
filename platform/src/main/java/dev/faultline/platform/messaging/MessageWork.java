@@ -7,6 +7,7 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -35,30 +36,31 @@ final class MessageWork {
     return tenants.known(named);
   }
 
-  void process(EventConsumer consumer, UUID tenant, List<Message> messages) {
+  void process(
+      String consumer, UUID tenant, List<Message> messages, Consumer<List<Message>> handler) {
     try {
-      inOneTransaction(consumer, tenant, messages);
+      inOneTransaction(consumer, tenant, messages, handler);
     } catch (Error broken) {
       throw new IllegalStateException(broken);
     }
   }
 
-  private void inOneTransaction(EventConsumer consumer, UUID tenant, List<Message> messages) {
+  private void inOneTransaction(
+      String consumer, UUID tenant, List<Message> messages, Consumer<List<Message>> handler) {
     TenantContext.run(
         tenant,
         () ->
             transaction.executeWithoutResult(
                 status -> {
                   Set<UUID> unseen =
-                      inbox.unseen(
-                          consumer.group(), tenant, messages.stream().map(Message::id).toList());
+                      inbox.unseen(consumer, tenant, messages.stream().map(Message::id).toList());
                   List<Message> fresh =
                       messages.stream().filter(message -> unseen.remove(message.id())).toList();
                   metrics
-                      .counter("faultline.inbox.duplicate", "group", consumer.group())
+                      .counter("faultline.inbox.duplicate", "group", consumer)
                       .increment(messages.size() - fresh.size());
                   if (!fresh.isEmpty()) {
-                    consumer.handle(fresh);
+                    handler.accept(fresh);
                   }
                 }));
   }

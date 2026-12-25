@@ -9,18 +9,20 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 public final class Outbox {
 
+  static final String QUEUE = "rmq:";
   private static final int LARGEST_PAYLOAD = 1_000_000;
   private static final String INSERT =
       """
       insert into outbox_event
         (id, broker, tenant_id, topic, msg_key, type, payload, payload_bytes, headers, created_at)
-      values (?, 'KAFKA', ?, ?, ?, ?, ?::json, ?, ?::jsonb, ?)
+      values (?, ?, ?, ?, ?, ?, ?::json, ?, ?::jsonb, ?)
       """;
 
   private final JdbcTemplate database;
@@ -48,6 +50,7 @@ public final class Outbox {
       rows.add(
           new Object[] {
             id,
+            event.topic().startsWith(QUEUE) ? "RABBIT" : "KAFKA",
             tenant,
             event.topic(),
             keyOf(tenant, event),
@@ -74,6 +77,12 @@ public final class Outbox {
   }
 
   private static int sizeOf(Event event, String payload) {
+    if (event.topic().startsWith(QUEUE)
+        && !TenantContext.current()
+            .map(UUID::toString)
+            .equals(Optional.of(Message.JSON.readTree(payload).path("tenantId").asString("")))) {
+      throw new IllegalArgumentException("the job " + event.type() + " does not name the tenant");
+    }
     int bytes = payload.getBytes(StandardCharsets.UTF_8).length;
     if (bytes > LARGEST_PAYLOAD) {
       throw new IllegalArgumentException(

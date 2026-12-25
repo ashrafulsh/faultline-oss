@@ -1,0 +1,19 @@
+queues:
+  - name: intake.discovery-job
+    producers: [inventory]
+    consumer: intake
+  - name: intake.resync-job
+    producers: [fault]
+    consumer: intake
+  - name: opsdesk.notify-email
+    producers: [opsdesk]
+    consumer: opsdesk
+  - name: opsdesk.notify-webhook
+    producers: [opsdesk]
+    consumer: opsdesk
+  - name: hub.delivery
+    producers: [fault, inventory, opsdesk]
+    consumer: opsdesk
+  - name: opsdesk.reindex-job
+    producers: [opsdesk]
+    consumer: opsdesk

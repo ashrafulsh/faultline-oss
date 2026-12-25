@@ -1,6 +1,6 @@
 package dev.faultline.platform.messaging;
 
-import dev.faultline.platform.messaging.KafkaSender.Refused;
+import dev.faultline.platform.messaging.Sender.Refused;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;

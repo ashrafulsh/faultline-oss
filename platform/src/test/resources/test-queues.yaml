@@ -1,0 +1,7 @@
+queues:
+  - name: fault.probe-job
+    producers: [fault]
+    consumer: fault
+  - name: fault.probe-idle
+    producers: [fault]
+    consumer: fault

@@ -151,7 +151,11 @@ final class PollListener {
       return;
     }
     try {
-      work.process(consumer, tenant, open.stream().map(Received::message).toList());
+      work.process(
+          consumer.group(),
+          tenant,
+          open.stream().map(Received::message).toList(),
+          consumer::handle);
     } catch (RuntimeException failure) {
       if (work.isOutage(failure)) {
         LOG.warn("{} waits for the database", consumer.group());
@@ -171,7 +175,8 @@ final class PollListener {
     Stop stop = earlier.get(one.partition());
     int tries = stop != null && stop.offset() == one.record().offset() ? stop.tries() : 0;
     try {
-      work.process(consumer, one.message().tenantId(), List.of(one.message()));
+      work.process(
+          consumer.group(), one.message().tenantId(), List.of(one.message()), consumer::handle);
     } catch (RuntimeException failure) {
       if (work.isOutage(failure)) {
         LOG.warn("{} waits for the database", consumer.group());

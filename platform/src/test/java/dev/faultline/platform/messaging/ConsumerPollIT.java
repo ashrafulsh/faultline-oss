@@ -99,7 +99,7 @@ class ConsumerPollIT extends MessagingTest {
     for (int round = 0; round < 20; round++) {
       String key = freshKey();
       List<Message> message = records(key, 0, 1).stream().map(Headers::read).toList();
-      Runnable handling = () -> work.process(effects, VELDMARK, message);
+      Runnable handling = () -> work.process(Effects.GROUP, VELDMARK, message, effects::handle);
 
       CompletableFuture.allOf(
               CompletableFuture.runAsync(handling), CompletableFuture.runAsync(handling))

@@ -49,21 +49,24 @@ def send(method, url, data, headers):
         sys.exit(f"Keycloak does not answer at {SERVER}: {away}")
 
 
+def token(client, secret):
+    form = {
+        "grant_type": "client_credentials",
+        "client_id": client,
+        "client_secret": (SECRETS / secret).read_text(encoding="utf-8"),
+    }
+    return send(
+        "POST",
+        f"{SERVER}/realms/faultline/protocol/openid-connect/token",
+        urllib.parse.urlencode(form).encode(),
+        {"Content-Type": "application/x-www-form-urlencoded"},
+    )["access_token"]
+
+
 class Admin:
     def __init__(self):
-        form = {
-            "grant_type": "client_credentials",
-            "client_id": "faultline-scripts",
-            "client_secret": (SECRETS / "keycloak_scripts_client").read_text(encoding="utf-8"),
-        }
-        answer = send(
-            "POST",
-            f"{SERVER}/realms/faultline/protocol/openid-connect/token",
-            urllib.parse.urlencode(form).encode(),
-            {"Content-Type": "application/x-www-form-urlencoded"},
-        )
         self.headers = {
-            "Authorization": f"Bearer {answer['access_token']}",
+            "Authorization": f"Bearer {token('faultline-scripts', 'keycloak_scripts_client')}",
             "Content-Type": "application/json",
         }
 
@@ -179,6 +182,7 @@ def show():
 
 COMMANDS = {"create": create, "show": show}
 
-if len(sys.argv) != 2 or sys.argv[1] not in COMMANDS:
-    sys.exit("usage: scripts/people.py create|show")
-COMMANDS[sys.argv[1]]()
+if __name__ == "__main__":
+    if len(sys.argv) != 2 or sys.argv[1] not in COMMANDS:
+        sys.exit("usage: scripts/people.py create|show")
+    COMMANDS[sys.argv[1]]()

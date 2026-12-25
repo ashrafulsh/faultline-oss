@@ -101,6 +101,10 @@ public final class TestIdentity {
     return token(Map.of("roles", List.of(roles)));
   }
 
+  public String inside(String... roles) {
+    return token(Map.of("aud", "faultline-internal", "roles", List.of(roles)));
+  }
+
   public String token(Map<String, Object> changes) {
     return sign(Map.of("alg", "RS256", "typ", "JWT", "kid", currentKey()), claims(changes));
   }

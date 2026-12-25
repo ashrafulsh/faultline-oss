@@ -30,8 +30,15 @@ final class KafkaRules {
     ResourcePattern transactions =
         new ResourcePattern(
             ResourceType.TRANSACTIONAL_ID, topic.owner() + "-", PatternType.PREFIXED);
+    ResourcePattern deadLetters =
+        new ResourcePattern(ResourceType.TOPIC, topic.name() + ".dlt.", PatternType.PREFIXED);
     return Stream.of(
         allow(topic.owner(), AclOperation.WRITE, literal(ResourceType.TOPIC, topic.name())),
+        allow(
+            topic.owner(),
+            AclOperation.DESCRIBE_CONFIGS,
+            literal(ResourceType.TOPIC, topic.name())),
+        allow(topic.owner(), AclOperation.READ, deadLetters),
         allow(topic.owner(), AclOperation.WRITE, transactions));
   }
 

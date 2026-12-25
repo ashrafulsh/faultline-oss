@@ -21,6 +21,7 @@ public final class LocalKeycloak {
   public static final int GATEWAY_PORT = freePort();
 
   private static final String SCRIPTS_SECRET = UUID.randomUUID().toString();
+  private static final String REPLAY_SECRET = UUID.randomUUID().toString();
   private static final int PORT = freePort();
   private static final GenericContainer<?> CONTAINER = container();
   private static final Path SECRETS = startWithPeople();
@@ -62,6 +63,7 @@ public final class LocalKeycloak {
     try {
       Path folder = Files.createTempDirectory("faultline-people");
       Files.writeString(folder.resolve("keycloak_scripts_client"), SCRIPTS_SECRET);
+      Files.writeString(folder.resolve("keycloak_replay_client"), REPLAY_SECRET);
       makePeople(folder);
       return folder;
     } catch (IOException refused) {
@@ -109,6 +111,7 @@ public final class LocalKeycloak {
             .withEnv("KC_HOSTNAME_BACKCHANNEL_DYNAMIC", "true")
             .withEnv("GATEWAY_CLIENT_SECRET", GATEWAY_SECRET)
             .withEnv("SCRIPTS_CLIENT_SECRET", SCRIPTS_SECRET)
+            .withEnv("REPLAY_CLIENT_SECRET", REPLAY_SECRET)
             .withEnv("GATEWAY_ADDRESS", gatewayAddress())
             .withCommand("start-dev", "--import-realm")
             .waitingFor(

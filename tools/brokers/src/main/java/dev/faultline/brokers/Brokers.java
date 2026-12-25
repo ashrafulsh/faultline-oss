@@ -20,19 +20,29 @@ public final class Brokers {
   public static void main(String[] arguments)
       throws IOException, ExecutionException, InterruptedException {
     if (arguments.length != 2) {
-      throw new IllegalArgumentException("usage: brokers <address of Kafka> <folder of secrets>");
+      throw new IllegalArgumentException(
+          "usage: brokers <address of Kafka> <folder of secrets>, or brokers rabbitmq <folder>");
+    }
+    Path secrets = Path.of(arguments[1]);
+    if ("rabbitmq".equals(arguments[0])) {
+      System.out.println(
+          RabbitDefinitions.of(QueueList.ofTheProduct(), passwords(secrets, "rabbitmq_")));
+      return;
     }
     try (Admin kafka =
         Admin.create(Map.of(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, arguments[0]))) {
       System.out.println(
-          new KafkaSetup(kafka).apply(TopicList.ofTheProduct(), passwords(Path.of(arguments[1]))));
+          new KafkaSetup(kafka).apply(TopicList.ofTheProduct(), passwords(secrets, KAFKA)));
     }
   }
 
-  static Map<String, String> passwords(Path secrets) throws IOException {
+  static Map<String, String> passwords(Path secrets, String prefix) throws IOException {
     List<Path> files;
     try (Stream<Path> all = Files.list(secrets)) {
-      files = all.filter(file -> file.getFileName().toString().startsWith(KAFKA)).toList();
+      files =
+          all.filter(file -> file.getFileName().toString().startsWith(prefix))
+              .filter(file -> !file.endsWith("rabbitmq_definitions"))
+              .toList();
     }
     if (files.isEmpty()) {
       throw new IllegalArgumentException("no password of a service in " + secrets);
@@ -43,7 +53,7 @@ public final class Brokers {
       if (password.length() < 32) {
         throw new IllegalArgumentException(file.getFileName() + " is shorter than 32 characters");
       }
-      passwords.put(file.getFileName().toString().substring(KAFKA.length()), password);
+      passwords.put(file.getFileName().toString().substring(prefix.length()), password);
     }
     return passwords;
   }

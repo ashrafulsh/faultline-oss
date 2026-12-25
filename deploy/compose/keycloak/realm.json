@@ -190,6 +190,55 @@
       "optionalClientScopes": []
     },
     {
+      "clientId": "faultline-replay",
+      "name": "Faultline replay of dead letters",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${REPLAY_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "fullScopeAllowed": false,
+      "redirectUris": [],
+      "webOrigins": [],
+      "defaultClientScopes": [
+        "basic",
+        "service_account"
+      ],
+      "optionalClientScopes": [],
+      "protocolMappers": [
+        {
+          "name": "audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "faultline-internal",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "false"
+          }
+        },
+        {
+          "name": "roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "config": {
+            "claim.name": "roles",
+            "multivalued": "true",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
       "clientId": "admin-cli",
       "name": "Not used",
       "enabled": false,
@@ -210,6 +259,14 @@
           "view-realm"
         ]
       }
+    },
+    {
+      "username": "service-account-faultline-replay",
+      "enabled": true,
+      "serviceAccountClientId": "faultline-replay",
+      "realmRoles": [
+        "platform_admin"
+      ]
     }
   ],
   "authenticationFlows": [
@@ -312,6 +369,12 @@
         "noc_operator",
         "service_manager",
         "auditor"
+      ]
+    },
+    {
+      "client": "faultline-replay",
+      "roles": [
+        "platform_admin"
       ]
     }
   ],

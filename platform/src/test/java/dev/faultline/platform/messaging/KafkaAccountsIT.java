@@ -31,6 +31,7 @@ import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.acl.AccessControlEntry;
 import org.apache.kafka.common.acl.AclBinding;
 import org.apache.kafka.common.acl.AclOperation;
@@ -106,6 +107,15 @@ class KafkaAccountsIT {
         .doesNotThrowAnyException();
     assertThatCode(() -> read("fault", "fault.alarm-changed.v1", "fault-live-7f3a"))
         .doesNotThrowAnyException();
+  }
+
+  @Test
+  void onlyTheOwnerOfATopicReadsItsDeadLetters() {
+    String letters = "intake.raw-event.v1.dlt.fault-normaliser";
+
+    assertThatCode(() -> sizeOf("intake", letters)).doesNotThrowAnyException();
+    assertThatThrownBy(() -> sizeOf("fault", letters))
+        .isInstanceOf(TopicAuthorizationException.class);
   }
 
   @Test
@@ -298,6 +308,17 @@ class KafkaAccountsIT {
         consumer.poll(Duration.ofMillis(200));
       }
       assertThat(consumer.assignment()).isNotEmpty();
+    }
+  }
+
+  private static void sizeOf(String service, String topic) {
+    TopicPartition only = new TopicPartition(topic, 0);
+    try (KafkaConsumer<String, String> consumer =
+        new KafkaConsumer<>(
+            KAFKA.loginOf(service), new StringDeserializer(), new StringDeserializer())) {
+      consumer.assign(List.of(only));
+      consumer.seekToBeginning(List.of(only));
+      consumer.poll(Duration.ofSeconds(5));
     }
   }
 

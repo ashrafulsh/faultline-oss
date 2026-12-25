@@ -45,6 +45,7 @@
         <directory>${maven.multiModuleProjectDirectory}/contracts</directory>
         <includes>
           <include>topics.yaml</include>
+          <include>queues.yaml</include>
         </includes>
       </resource>
     </resources>

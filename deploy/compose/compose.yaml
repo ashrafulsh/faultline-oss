@@ -45,7 +45,9 @@ services:
     image: faultline/intake:local
     environment:
       KAFKA_ADDRESS: kafka:9092
-    secrets: [kafka_intake]
+      RABBITMQ_ADDRESS: rabbitmq:5672
+      IDENTITY_KEYS: http://keycloak:8080/realms/faultline/protocol/openid-connect/certs
+    secrets: [kafka_intake, rabbitmq_intake]
     mem_limit: 512m
     ports: ["127.0.0.1:21131:5514/udp"]
     networks: [devices, backend]
@@ -58,9 +60,10 @@ services:
     image: faultline/fault:local
     environment:
       KAFKA_ADDRESS: kafka:9092
+      RABBITMQ_ADDRESS: rabbitmq:5672
       POSTGRES_ADDRESS: postgres:5432
       IDENTITY_KEYS: http://keycloak:8080/realms/faultline/protocol/openid-connect/certs
-    secrets: [postgres_fault_owner, postgres_fault_app, postgres_fault_relay, kafka_fault]
+    secrets: [postgres_fault_owner, postgres_fault_app, postgres_fault_relay, kafka_fault, rabbitmq_fault]
     mem_limit: 576m
     healthcheck:
       <<: *service-health
@@ -131,6 +134,30 @@ services:
       interval: 5s
       timeout: 3s
 
+  rabbitmq:
+    <<: *confined
+    image: ${RABBITMQ_IMAGE}
+    profiles: [core, full]
+    user: "100:101"
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_NODENAME: rabbit@localhost
+      ERL_EPMD_ADDRESS: 127.0.0.1
+      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: -kernel inet_dist_use_interface {127,0,0,1}
+    mem_limit: 320m
+    ports: ["127.0.0.1:21112:5672", "127.0.0.1:21113:15672"]
+    networks: [backend]
+    secrets: [rabbitmq_definitions]
+    tmpfs: ["/tmp:size=16m,mode=1777", "/var/log/rabbitmq:size=16m,uid=100,gid=101"]
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+      - ./rabbitmq/faultline.conf:/etc/rabbitmq/conf.d/20-faultline.conf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 5672"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
   redis:
     <<: *confined
     image: ${REDIS_IMAGE}
@@ -160,7 +187,7 @@ services:
     networks: [backend]
     entrypoint: ["/bin/bash", "-c"]
     command:
-      - KC_DB_PASSWORD="$$(cat /run/secrets/postgres_keycloak_owner)" KC_BOOTSTRAP_ADMIN_PASSWORD="$$(cat /run/secrets/keycloak_admin)" GATEWAY_CLIENT_SECRET="$$(cat /run/secrets/keycloak_gateway_client)" SCRIPTS_CLIENT_SECRET="$$(cat /run/secrets/keycloak_scripts_client)" exec /opt/keycloak/bin/kc.sh start-dev --import-realm
+      - KC_DB_PASSWORD="$$(cat /run/secrets/postgres_keycloak_owner)" KC_BOOTSTRAP_ADMIN_PASSWORD="$$(cat /run/secrets/keycloak_admin)" GATEWAY_CLIENT_SECRET="$$(cat /run/secrets/keycloak_gateway_client)" SCRIPTS_CLIENT_SECRET="$$(cat /run/secrets/keycloak_scripts_client)" REPLAY_CLIENT_SECRET="$$(cat /run/secrets/keycloak_replay_client)" exec /opt/keycloak/bin/kc.sh start-dev --import-realm
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_DB: postgres
@@ -172,7 +199,7 @@ services:
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
       GATEWAY_ADDRESS: http://localhost:21100
       JAVA_OPTS_KC_HEAP: -XX:MaxRAMPercentage=55
-    secrets: [keycloak_admin, keycloak_gateway_client, keycloak_scripts_client, postgres_keycloak_owner]
+    secrets: [keycloak_admin, keycloak_gateway_client, keycloak_scripts_client, keycloak_replay_client, postgres_keycloak_owner]
     tmpfs: ["/tmp:size=64m,mode=1777", "/opt/keycloak/data:size=64m,uid=1000,gid=0"]
     volumes:
       - ./keycloak/HealthProbe.java:/probe/HealthProbe.java:ro
@@ -201,6 +228,7 @@ networks:
 volumes:
   postgres-data:
   kafka-data:
+  rabbitmq-data:
   keycloak-build:
     name: faultline-oss_keycloak-build-d6fa62cdbf02
 
@@ -213,8 +241,12 @@ secrets:
   keycloak_admin: { file: ../../secrets/keycloak_admin }
   keycloak_gateway_client: { file: ../../secrets/keycloak_gateway_client }
   keycloak_scripts_client: { file: ../../secrets/keycloak_scripts_client }
+  keycloak_replay_client: { file: ../../secrets/keycloak_replay_client }
   kafka_intake: { file: ../../secrets/kafka_intake }
   kafka_fault: { file: ../../secrets/kafka_fault }
+  rabbitmq_intake: { file: ../../secrets/rabbitmq_intake }
+  rabbitmq_fault: { file: ../../secrets/rabbitmq_fault }
+  rabbitmq_definitions: { file: ../../secrets/rabbitmq_definitions }
   redis_gateway: { file: ../../secrets/redis_gateway }
   redis_operator: { file: ../../secrets/redis_operator }
   gateway_session_key: { file: ../../secrets/gateway_session_key }
