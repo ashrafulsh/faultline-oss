@@ -20,6 +20,13 @@ interface Page {
 const AREAS: { label: string; pages: Page[] }[] = [
   { label: 'Alarms', pages: [{ to: '/events', label: 'Events', permission: 'alarm:read', load: async () => (await import('./slice/EventsPage')).EventsPage }] },
   {
+    label: 'Network',
+    pages: [
+      { to: '/inventory/resources', label: 'Resources', permission: 'inventory:read', load: async () => (await import('./resources/ResourcesPage')).ResourcesPage },
+      { to: '/inventory/import', label: 'Import', permission: 'inventory:write', load: async () => (await import('./resources/ImportPage')).ImportPage },
+    ],
+  },
+  {
     label: 'Administration',
     pages: [
       { to: '/admin/tenants', label: 'Operators', permission: 'tenant:manage', load: async () => (await import('./tenants/TenantsPage')).TenantsPage },

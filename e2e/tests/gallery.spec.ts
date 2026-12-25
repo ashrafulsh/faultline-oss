@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { seriousFindings } from './axe.ts'
 
-const PARTS = ['alarms', 'difficult-rows', 'table-states', 'wide-table', 'states', 'form', 'values', 'actions']
+const PARTS = ['alarms', 'difficult-rows', 'table-states', 'wide-table', 'places', 'files', 'states', 'form', 'values', 'actions']
 const WIDTHS = [1440, 1280, 768, 390]
 const PICTURED = [1440, 390]
 
@@ -100,6 +100,16 @@ for (const width of PICTURED) {
     await expect(page).toHaveScreenshot(`confirmation-${String(width)}.png`)
   })
 }
+
+test('a place opens with the keyboard and says that it is chosen', async ({ page }) => {
+  await open(page, 'places')
+  await page.getByRole('button', { name: 'What is in Halberg' }).press('Enter')
+  const inside = page.getByRole('button', { name: 'สถานีกลาง', exact: true })
+  await inside.press('Enter')
+  await expect(inside).toHaveAttribute('aria-current', 'true')
+  expect(await seriousFindings(page)).toEqual([])
+  await expect(page).toHaveScreenshot('places-open.png')
+})
 
 test('the menu opens on a phone and Escape gives the focus back', async ({ page }) => {
   await open(page, 'values', 390)

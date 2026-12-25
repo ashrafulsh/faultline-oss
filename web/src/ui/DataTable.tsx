@@ -40,6 +40,7 @@ export interface ListAnswer<Row> {
 interface RowDetail<Row> {
   title: (row: Row) => string
   body: (row: Row) => ReactNode
+  apart?: Pick<ListAnswer<Row>, 'error' | 'isPending'> & { row: Row | undefined }
 }
 
 interface DataTableProps<Row> {
@@ -279,7 +280,8 @@ function Detail<Row>({ detail, rows, rowId, prefix }: { detail: RowDetail<Row>; 
   const { read, change } = useAddress(prefix)
   const [seen, setSeen] = useState<Row>()
   const wanted = read('open')
-  const found = rows.find((row) => rowId(row) === wanted)
+  const apart = detail.apart?.row
+  const found = [...rows, ...(apart ? [apart] : [])].find((row) => rowId(row) === wanted)
   if (found && found !== seen) setSeen(found)
   const shown = seen && (wanted === null || rowId(seen) === wanted) ? seen : undefined
   return (
@@ -296,6 +298,8 @@ function Detail<Row>({ detail, rows, rowId, prefix }: { detail: RowDetail<Row>; 
         <PartBoundary key={rowId(shown)}>
           <Body detail={detail} row={shown} />
         </PartBoundary>
+      ) : detail.apart?.isPending ? (
+        <StateView kind="loading" label="Loading the entry" />
       ) : (
         <StateView kind="empty" title="This entry is not on this page">
           <p>Close this and search for it in the list.</p>

@@ -2,6 +2,7 @@ import type { Problem } from '../../target/generated/fault'
 import { live } from '../session/live'
 
 const TIME_LIMIT = 15_000
+const TIME_FOR_A_FILE = 60_000
 export const SIGNED_OUT = 401
 
 export class RequestFailed extends Error {
@@ -32,7 +33,7 @@ export interface Version<T> {
 
 async function answered(url: string, options: RequestInit) {
   const traceId = randomHex(16)
-  const timeLimit = AbortSignal.timeout(TIME_LIMIT)
+  const timeLimit = AbortSignal.timeout(options.body instanceof Blob ? TIME_FOR_A_FILE : TIME_LIMIT)
   const signal = options.signal ? AbortSignal.any([options.signal, timeLimit]) : timeLimit
   const headers = new Headers(options.headers)
   headers.set('traceparent', `00-${traceId}-${randomHex(8)}-01`)

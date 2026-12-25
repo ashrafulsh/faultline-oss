@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useParams } from 'react-router'
 import {
   Amount,
@@ -10,6 +10,7 @@ import {
   DataTable,
   Difference,
   Facts,
+  FilePick,
   Flex,
   FormField,
   FormPage,
@@ -18,9 +19,13 @@ import {
   Notice,
   PageHeader,
   PartBoundary,
+  SplitPage,
   StateView,
   StatusTag,
+  Tabs,
   Toggle,
+  Tree,
+  TreeItem,
   UiProvider,
   useAddress,
   When,
@@ -335,13 +340,80 @@ function Actions() {
   )
 }
 
+const PLACES = ['Halberg', 'محطة الشمال', 'สถานีกลาง', `Interface${'GigabitEthernet'.repeat(6)}`]
+
+function Places() {
+  const [chosen, setChosen] = useState('Halberg')
+  const item = (name: string, below?: () => ReactNode) => (
+    <TreeItem
+      key={name}
+      name={name}
+      about="Site"
+      chosen={chosen === name}
+      onChoose={() => {
+        setChosen(name)
+      }}
+      {...(below ? { below } : {})}
+    />
+  )
+  const [first = '', ...others] = PLACES
+  return (
+    <>
+      <PageHeader title="Places" />
+      <SplitPage
+        label="Places"
+        side={
+          <Tree>
+            {item(first, () => (
+              <Tree>{others.map((name) => item(name))}</Tree>
+            ))}
+            {item('Ostrel exchange', () => (
+              <StateView kind="error" title="This place cannot be loaded" failure={FAILURE} onRetry={nothing} />
+            ))}
+            {item('Whole network')}
+          </Tree>
+        }
+      >
+        <Alarms name="places" given={{ data: MANY_ALARMS.slice(0, 12) }} />
+      </SplitPage>
+    </>
+  )
+}
+
+function Files() {
+  return (
+    <>
+      <PageHeader title="Files and tabs" />
+      <Case title="No file yet">
+        <FilePick label="Choose file" accept=".csv" file={undefined} nothing="No file chosen" onPick={nothing} />
+      </Case>
+      <Case title="A file with a long name">
+        <FilePick label="Choose another file" accept=".csv" file={new File(['x'], `${'halberg-'.repeat(20)}.csv`)} nothing="No file chosen" onPick={nothing} />
+      </Case>
+      <Case title="While it is read">
+        <FilePick label="Choose a file later" accept=".csv" file={new File(['x'], 'halberg.csv')} nothing="No file chosen" disabled onPick={nothing} />
+      </Case>
+      <Case title="Tabs">
+        <Tabs
+          items={[
+            { key: 'planned', label: 'Planned', children: <p>What people planned.</p> },
+            { key: 'observed', label: 'Observed', children: <p>What the network says.</p> },
+          ]}
+        />
+      </Case>
+    </>
+  )
+}
+
 const PAGES: Record<string, { area: string; label: string; Page: () => ReactNode }> = {
   alarms: { area: 'Lists', label: 'Alarms', Page: AlarmList },
   'difficult-rows': { area: 'Lists', label: 'Difficult rows', Page: DifficultRows },
   'table-states': { area: 'Lists', label: 'Table states', Page: TableStates },
   'wide-table': { area: 'Lists', label: 'Wide table', Page: WideTable },
+  places: { area: 'Lists', label: 'Places', Page: Places },
   states: { area: 'Pages', label: 'Page states', Page: States },
   form: { area: 'Pages', label: 'Form', Page: Forms },
+  files: { area: 'Pages', label: 'Files and tabs', Page: Files },
   actions: { area: 'Pages', label: 'Actions', Page: Actions },
   values: { area: 'Values', label: 'Values', Page: Values },
 }

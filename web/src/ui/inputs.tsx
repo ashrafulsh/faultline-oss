@@ -19,9 +19,9 @@ export function AmountInput({ unit, ...rest }: AmountInputProps) {
 }
 
 interface ChoiceProps extends Omit<ComponentProps<typeof Select<string>>, 'options' | 'showSearch'> {
-  options: readonly string[]
+  options: readonly (string | { value: string; label: string })[]
 }
 
 export function Choice({ options, ...rest }: ChoiceProps) {
-  return <Select<string> showSearch options={options.map((value) => ({ value, label: value }))} {...rest} />
+  return <Select<string> showSearch={{ optionFilterProp: 'label' }} options={options.map((option) => (typeof option === 'string' ? { value: option, label: option } : option))} {...rest} />
 }
