@@ -17,6 +17,43 @@ A line exactly as a device sent it.
 | `rawText` | string, at most 8,192 characters | yes |  |
 | `truncated` | boolean | yes | The line was longer than rawText may be |
 
+## `inventory.relation-changed.v1`
+
+Two parts of the network were joined or taken apart: the whole state, the newest version counts.
+
+| Field | Kind | Always there | |
+|---|---|---|---|
+| `relationId` | uuid | yes |  |
+| `type` | one of `CONNECTS`, `DEPENDS_ON`, `CARRIED_BY`, `POWERED_BY` | yes |  |
+| `fromId` | uuid | yes | Who needs the other one, or a cable |
+| `toId` | uuid | yes |  |
+| `attrs` | object | yes |  |
+| `version` | integer | yes |  |
+| `deleted` | boolean | yes | They are joined no longer |
+
+## `inventory.resource-changed.v1`
+
+A part of the network was planned, changed or removed: its whole state, the newest version counts. Seven days after the removal an empty value follows.
+
+| Field | Kind | Always there | |
+|---|---|---|---|
+| `resourceId` | uuid | yes |  |
+| `tenantId` | uuid | yes |  |
+| `kind` | one of `REGION`, `SITE`, `RACK`, `POWER_UNIT`, `MANAGED_ELEMENT`, `CARD`, `PORT`, `INTERFACE`, `CELL`, `FIBRE`, `OPTICAL_PATH`, `TUNNEL` | yes |  |
+| `role` | one of `CORE_ROUTER`, `AGG_ROUTER`, `ACCESS_ROUTER`, `GNODEB`, `OLT`, `ONT_SHELF` or empty | yes | Only a managed element has one |
+| `name` | string, at most 120 characters | yes |  |
+| `dn` | string | yes | The whole name with all parents, such as `Region=NR/Site=NR-S014` |
+| `parentId` | uuid or empty | yes |  |
+| `elementId` | uuid or empty | yes | The managed element it is a part of, or it itself |
+| `siteId` | uuid or empty | yes | The site it stands in, or it itself |
+| `lifecycle` | one of `planned`, `installed`, `pendingRemoval`, `removed` | yes |  |
+| `vendor` | string, at most 80 characters or empty | yes |  |
+| `model` | string, at most 80 characters or empty | yes |  |
+| `serial` | string, at most 40 characters or empty | yes |  |
+| `management` | object or empty | yes | Where its SNMP agent answers |
+| `externalRefs` | array | yes | Names that other systems use for it |
+| `version` | integer | yes | Rises with every change |
+
 ## `inventory.tenant-changed.v1`
 
 An operator was made or changed: its whole state, the newest version counts.

@@ -3,6 +3,7 @@ package dev.faultline.platform.web;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import jakarta.servlet.RequestDispatcher;
+import java.sql.SQLException;
 import org.apache.tomcat.util.http.InvalidParameterException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -12,6 +13,7 @@ import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.UncategorizedSQLException;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -33,6 +35,7 @@ class ProblemAnswersTest {
     "GET, /number?value=0, 400, validation",
     "POST, /number?value=1, 405, method-not-allowed",
     "GET, /away, 503, database-unavailable",
+    "GET, /locked?state=55P03, 503, busy",
     "GET, /busy, 409, changing-now",
     "GET, /unreadable, 400, validation",
     "GET, /error, 404, not-found"
@@ -46,6 +49,13 @@ class ProblemAnswersTest {
         .hasPathSatisfying(
             "$.type",
             value -> assertThat(value).isEqualTo("https://faultline.dev/problems/" + code));
+  }
+
+  @Test
+  void otherFaultOfTheDatabaseIsNotCalledBusy() {
+    assertThat(client.get().uri("/locked?state=XX000"))
+        .failure()
+        .hasCauseInstanceOf(UncategorizedSQLException.class);
   }
 
   @Test
@@ -80,6 +90,11 @@ class ProblemAnswersTest {
     @GetMapping("/away")
     int away() {
       throw new DataAccessResourceFailureException("no connection");
+    }
+
+    @GetMapping("/locked")
+    int locked(@RequestParam String state) {
+      throw new UncategorizedSQLException("change", null, new SQLException("refused", state));
     }
 
     @GetMapping("/unreadable")

@@ -26,6 +26,13 @@ class Good {
         .list();
   }
 
+  List<UUID> goodWhatWasWritten() {
+    return database
+        .sql("update alarm set seen = true where not seen returning id")
+        .query(UUID.class)
+        .list();
+  }
+
   long goodSingleValue() {
     return database.sql("select count(*) from alarm").query(Long.class).single();
   }

@@ -10,6 +10,8 @@ security:
 tags:
   - name: Tenants
   - name: TenantSettings
+  - name: Resources
+  - name: Relations
 paths:
   /api/inventory/v1/tenants:
     get:
@@ -347,13 +349,476 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
+  /api/inventory/v1/resources:
+    get:
+      operationId: listResources
+      tags: [Resources]
+      summary: Parts of the network by name; removed ones only when asked for
+      x-permission: inventory:read
+      parameters:
+        - { name: kind, in: query, schema: { type: string, enum: [REGION, SITE, RACK, POWER_UNIT, MANAGED_ELEMENT, CARD, PORT, INTERFACE, CELL, FIBRE, OPTICAL_PATH, TUNNEL] } }
+        - { name: role, in: query, schema: { type: string, enum: [CORE_ROUTER, AGG_ROUTER, ACCESS_ROUTER, GNODEB, OLT, ONT_SHELF] } }
+        - { name: lifecycle, in: query, schema: { type: string, enum: [planned, installed, pendingRemoval, removed] } }
+        - { name: site, in: query, description: The id of a site; the site itself is part of the answer, schema: { type: string, pattern: "^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$" } }
+        - { name: name, in: query, description: "How the name begins, capital letters count", schema: { type: string, minLength: 1, maxLength: 120, pattern: "^[^/=\\x00-\\x1F\\x7F]+$" } }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ResourcePage" }
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "422": { $ref: "#/components/responses/NothingToFind" }
+        "503": { $ref: "#/components/responses/Away" }
+    post:
+      operationId: createResource
+      tags: [Resources]
+      summary: Plan a part of the network
+      x-permission: inventory:write
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewResource" }
+      responses:
+        "201":
+          description: The new resource
+          headers:
+            ETag: { description: The version of this state, schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/NotJson" }
+        "422": { $ref: "#/components/responses/NotPossible" }
+        "503": { $ref: "#/components/responses/Away" }
+  /api/inventory/v1/resources/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      operationId: getResource
+      tags: [Resources]
+      summary: One resource as it is, or as it was at a time
+      x-permission: inventory:read
+      parameters:
+        - $ref: "#/components/parameters/AsOf"
+      responses:
+        "200":
+          description: The resource; the ETag is missing for a state of the past
+          headers:
+            ETag: { description: The version of this state, schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/NothingToFind" }
+        "503": { $ref: "#/components/responses/Away" }
+    patch:
+      operationId: changeResource
+      tags: [Resources]
+      summary: Change what is planned; a new name goes into the whole names of everything below
+      x-permission: inventory:write
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ResourceChange" }
+      responses:
+        "200":
+          description: The new state
+          headers:
+            ETag: { description: The version of this state, schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/ChangedMeanwhile" }
+        "415": { $ref: "#/components/responses/NotJson" }
+        "422": { $ref: "#/components/responses/NotPossible" }
+        "428": { $ref: "#/components/responses/IfMatchMissing" }
+        "503": { $ref: "#/components/responses/Away" }
+    delete:
+      operationId: removeResource
+      tags: [Resources]
+      summary: Set a planned resource, or one that waits for its removal, to removed; its history stays
+      x-permission: inventory:write
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      responses:
+        "204":
+          description: It is removed
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/ChangedMeanwhile" }
+        "428": { $ref: "#/components/responses/IfMatchMissing" }
+        "503": { $ref: "#/components/responses/Away" }
+  /api/inventory/v1/resources/{id}/history:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      operationId: listResourceHistory
+      tags: [Resources]
+      summary: Every state of a resource, newest first
+      x-permission: inventory:read
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ResourceStatePage" }
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/NothingToFind" }
+        "503": { $ref: "#/components/responses/Away" }
+  /api/inventory/v1/resources/{id}/children:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      operationId: listChildren
+      tags: [Resources]
+      summary: What stands directly in a resource, by name
+      x-permission: inventory:read
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ResourcePage" }
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/NothingToFind" }
+        "503": { $ref: "#/components/responses/Away" }
+  /api/inventory/v1/resources/{id}/relations:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      operationId: listRelations
+      tags: [Relations]
+      summary: What a resource is joined to, now or at a time
+      x-permission: inventory:read
+      parameters:
+        - $ref: "#/components/parameters/AsOf"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RelationPage" }
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/NothingToFind" }
+        "503": { $ref: "#/components/responses/Away" }
+  /api/inventory/v1/relations:
+    post:
+      operationId: createRelation
+      tags: [Relations]
+      summary: Join two resources
+      x-permission: inventory:write
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewRelation" }
+      responses:
+        "201":
+          description: The new relation; the ends of a cable may come back in the other order
+          headers:
+            ETag: { description: The version of this state, schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Relation" }
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/NotJson" }
+        "422": { $ref: "#/components/responses/NotPossible" }
+        "503": { $ref: "#/components/responses/Away" }
+  /api/inventory/v1/relations/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    delete:
+      operationId: removeRelation
+      tags: [Relations]
+      summary: Take two resources apart; the history stays
+      x-permission: inventory:write
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      responses:
+        "204":
+          description: They are joined no longer
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "412": { $ref: "#/components/responses/ChangedMeanwhile" }
+        "428": { $ref: "#/components/responses/IfMatchMissing" }
+        "503": { $ref: "#/components/responses/Away" }
 components:
   securitySchemes:
     accessToken:
       type: http
       scheme: bearer
       bearerFormat: JWT
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    Limit: { name: limit, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 200, default: 50 } }
+    Cursor: { name: cursor, in: query, description: The nextCursor of the page before, schema: { type: string } }
+    AsOf: { name: asOf, in: query, description: "The moment that is wanted, such as 2027-01-05T10:00:00Z", schema: { type: string, maxLength: 40 } }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: The same key brings the first answer again and changes nothing twice
+      schema: { type: string, pattern: "^[A-Za-z0-9_-]{8,64}$" }
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: The ETag of the state that is changed
+      schema: { type: string, pattern: '^"[0-9]{1,9}"$' }
+  responses:
+    Refused:
+      description: A field or parameter is not right
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    SignInFirst:
+      description: The access token is missing or not good
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    NotPermitted:
+      description: The role has no permission, or the tenant is unknown or suspended
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    NotFound:
+      description: The own operator has nothing with this id
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Conflict:
+      description: "It does not fit to what is there: a name, serial or address is taken, it is in use, or the step is not possible"
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    ChangedMeanwhile:
+      description: Somebody changed it meanwhile
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    TooLarge:
+      description: The body is larger than 1 MiB
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    NotJson:
+      description: The body is not JSON
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    NotPossible:
+      description: The parent or the other end is unknown or of the wrong kind, or the key belongs to another request
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    NothingToFind:
+      description: The time or the cursor cannot be read
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    IfMatchMissing:
+      description: If-Match is missing
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Away:
+      description: The database or the sign-in service cannot be reached
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
   schemas:
+    ResourceKind:
+      type: string
+      enum: [REGION, SITE, RACK, POWER_UNIT, MANAGED_ELEMENT, CARD, PORT, INTERFACE, CELL, FIBRE, OPTICAL_PATH, TUNNEL]
+    ElementRole:
+      type: string
+      enum: [CORE_ROUTER, AGG_ROUTER, ACCESS_ROUTER, GNODEB, OLT, ONT_SHELF]
+    Lifecycle:
+      type: string
+      enum: [planned, installed, pendingRemoval, removed]
+    Management:
+      type: object
+      description: Where the SNMP agent of an element answers
+      required: [address, port]
+      properties:
+        address: { type: string, description: "IPv4 or IPv6, no name" }
+        port: { type: integer, format: int32 }
+    Resource:
+      type: object
+      required: [id, kind, role, name, dn, parentId, siteId, elementId, lifecycle, vendor, model, serial, management, planned, observed, observedAt, version, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { $ref: "#/components/schemas/ResourceKind" }
+        role: { oneOf: [{ $ref: "#/components/schemas/ElementRole" }, { type: "null" }] }
+        name: { type: string }
+        dn: { type: string, description: "The whole name with all parents, such as Region=NR/Site=NR-S014" }
+        parentId: { type: [string, "null"], format: uuid }
+        siteId: { type: [string, "null"], format: uuid, description: The site it stands in }
+        elementId: { type: [string, "null"], format: uuid, description: The managed element it is a part of }
+        lifecycle: { $ref: "#/components/schemas/Lifecycle" }
+        vendor: { type: [string, "null"] }
+        model: { type: [string, "null"] }
+        serial: { type: [string, "null"] }
+        management: { oneOf: [{ $ref: "#/components/schemas/Management" }, { type: "null" }] }
+        planned: { type: object, additionalProperties: true, description: Further values that people planned }
+        observed: { type: [object, "null"], additionalProperties: true, description: What the network itself said }
+        observedAt: { type: [string, "null"], format: date-time }
+        version: { type: integer, format: int32 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    ResourcePage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Resource" }
+        nextCursor: { type: [string, "null"] }
+    NewResource:
+      type: object
+      required: [kind, name]
+      properties:
+        kind: { $ref: "#/components/schemas/ResourceKind" }
+        role: { $ref: "#/components/schemas/ElementRole" }
+        name: { type: string, minLength: 1, maxLength: 120, pattern: "^[^/=\\x00-\\x1F\\x7F]+$" }
+        parentId: { type: string, format: uuid }
+        lifecycle: { type: string, enum: [planned, installed, pendingRemoval], default: planned }
+        vendor: { type: string, maxLength: 80 }
+        model: { type: string, maxLength: 80 }
+        serial: { type: string, pattern: "^[A-Za-z0-9-]{4,40}$" }
+        management: { $ref: "#/components/schemas/PlannedManagement" }
+        planned: { $ref: "#/components/schemas/PlannedValues" }
+    PlannedManagement:
+      type: object
+      required: [address]
+      properties:
+        address: { type: string, anyOf: [{ format: ipv4 }, { format: ipv6 }], description: No name }
+        port: { type: integer, format: int32, minimum: 1, maximum: 65535, default: 161 }
+    PlannedValues:
+      type: object
+      maxProperties: 20
+      propertyNames: { pattern: "^[A-Za-z][A-Za-z0-9]{0,39}$" }
+      additionalProperties: { type: [string, integer, boolean] }
+    ResourceChange:
+      type: object
+      description: A field that is missing stays as it is, null empties it
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120, pattern: "^[^/=\\x00-\\x1F\\x7F]+$" }
+        parentId: { type: string, format: uuid }
+        lifecycle: { type: string, enum: [planned, installed, pendingRemoval] }
+        vendor: { type: [string, "null"], maxLength: 80 }
+        model: { type: [string, "null"], maxLength: 80 }
+        serial: { type: [string, "null"], pattern: "^[A-Za-z0-9-]{4,40}$" }
+        management: { oneOf: [{ $ref: "#/components/schemas/PlannedManagement" }, { type: "null" }] }
+        planned: { $ref: "#/components/schemas/PlannedValues" }
+    ResourceState:
+      type: object
+      required: [resource, validFrom, validTo, actorName]
+      properties:
+        resource: { $ref: "#/components/schemas/Resource" }
+        validFrom: { type: string, format: date-time }
+        validTo: { type: [string, "null"], format: date-time }
+        actorName: { type: [string, "null"], description: The sign-in name of the person; null for the system }
+    ResourceStatePage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/ResourceState" }
+        nextCursor: { type: [string, "null"] }
+    RelationType:
+      type: string
+      enum: [CONNECTS, DEPENDS_ON, CARRIED_BY, POWERED_BY]
+    NewRelation:
+      type: object
+      required: [type, fromId, toId]
+      properties:
+        type: { $ref: "#/components/schemas/RelationType" }
+        fromId: { type: string, format: uuid, description: "Who needs the other one, or a cable" }
+        toId: { type: string, format: uuid }
+    Relation:
+      type: object
+      required: [id, type, fromId, toId, version]
+      properties:
+        id: { type: string, format: uuid }
+        type: { $ref: "#/components/schemas/RelationType" }
+        fromId: { type: string, format: uuid }
+        toId: { type: string, format: uuid }
+        version: { type: integer, format: int32 }
+    ResourceName:
+      type: object
+      required: [id, kind, name, dn]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { $ref: "#/components/schemas/ResourceKind" }
+        name: { type: string }
+        dn: { type: string }
+    RelationView:
+      type: object
+      required: [relation, other]
+      properties:
+        relation: { $ref: "#/components/schemas/Relation" }
+        other: { $ref: "#/components/schemas/ResourceName" }
+    RelationPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/RelationView" }
+        nextCursor: { type: [string, "null"] }
     TenantPage:
       type: object
       required: [items, nextCursor]
@@ -433,6 +898,10 @@ components:
         instance: { type: string }
         code: { type: string }
         traceId: { type: string }
+        users:
+          type: array
+          description: With the code in-use, the first 20 resources that need this one
+          items: { $ref: "#/components/schemas/ResourceName" }
         errors:
           type: array
           items: { $ref: "#/components/schemas/FieldError" }

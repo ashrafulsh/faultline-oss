@@ -11,12 +11,12 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
-record Caller(
+public record Caller(
     @Nullable String id, @Nullable String name, @Nullable String address, @Nullable String trace) {
 
   private static final String CLIENT = "X-Faultline-Client";
 
-  static Caller current() {
+  public static Caller current() {
     Jwt person =
         SecurityContextHolder.getContext().getAuthentication() instanceof JwtAuthenticationToken own
             ? own.getToken()

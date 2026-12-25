@@ -62,6 +62,13 @@
       <plugin>
         <groupId>org.openapitools</groupId>
         <artifactId>openapi-generator-maven-plugin</artifactId>
+        <configuration>
+          <schemaMappings>
+            <schemaMapping>NewResource=tools.jackson.databind.JsonNode</schemaMapping>
+            <schemaMapping>PlannedManagement=tools.jackson.databind.JsonNode</schemaMapping>
+            <schemaMapping>ResourceChange=tools.jackson.databind.JsonNode</schemaMapping>
+          </schemaMappings>
+        </configuration>
       </plugin>
       <plugin>
         <groupId>org.springframework.boot</groupId>

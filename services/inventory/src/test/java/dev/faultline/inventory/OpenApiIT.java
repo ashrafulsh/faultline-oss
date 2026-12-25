@@ -8,6 +8,6 @@ class OpenApiIT extends OpenApiContract {
 
   @Override
   protected String[] roles() {
-    return new String[] {"tenant_admin"};
+    return new String[] {"tenant_admin", "network_engineer"};
   }
 }
