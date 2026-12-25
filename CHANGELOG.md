@@ -24,3 +24,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - Shared parts for every page with a dark and a light set of colours, a gallery of all parts and checks of contrast, weight and pictures.
 - Five spikes with measured results for the metric store, encrypted traps, INFORM, correlation and the live stream.
 - Continuous integration with unit, integration, contract, browser, container and security jobs.
+- The network of an operator is kept with regions, sites, elements, cards, ports, cells and cables. Each has a name that contains all its parents, and nothing can stand in a part of itself.
+- Every past state of a resource and of a relation can be read for any moment. A name is free again after a removal, and the old history stays.
+- Each change of the inventory is a message on Kafka that keeps only the newest state; a resource removed seven days ago leaves an empty message.

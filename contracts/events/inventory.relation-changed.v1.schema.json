@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Two parts of the network were joined or taken apart: the whole state, the newest version counts",
+  "type": "object",
+  "required": ["relationId", "type", "fromId", "toId", "attrs", "version", "deleted"],
+  "properties": {
+    "relationId": { "type": "string", "format": "uuid" },
+    "type": { "enum": ["CONNECTS", "DEPENDS_ON", "CARRIED_BY", "POWERED_BY"] },
+    "fromId": { "type": "string", "format": "uuid", "description": "Who needs the other one, or a cable" },
+    "toId": { "type": "string", "format": "uuid" },
+    "attrs": { "type": "object" },
+    "version": { "type": "integer", "minimum": 1 },
+    "deleted": { "type": "boolean", "description": "They are joined no longer" }
+  }
+}

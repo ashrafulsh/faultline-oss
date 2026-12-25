@@ -49,7 +49,7 @@ rules:
         - /platform/src/main/java/dev/faultline/platform/tenancy/TenantTables.java
         - /platform-test/
     metadata:
-      excluded-because: The list of operators is what the jobs loop over. The check of the tables reads the catalogue once at the start. The test library reads small tables whole.
+      excluded-because: The list of operators is what the jobs loop over. The check of the tables reads the catalogue once at the start. The test library reads small tables whole. A write that returns rows brings back only what it wrote.
     patterns:
       - pattern-either:
           - pattern: "$C.sql($SQL). ... .list()"
@@ -57,4 +57,4 @@ rules:
           - pattern: "$C.sql($SQL). ... .stream()"
           - pattern: "$C.queryForList($SQL, ...)"
           - pattern: "(JdbcTemplate $C).query($SQL, ...)"
-      - pattern-not-regex: (?is)\blimit\s+[?:0-9]|= *any *\(|\bin *\((?!\s*select\b)|\bunnest *\(|fetch first
+      - pattern-not-regex: (?is)\blimit\s+[?:0-9]|= *any *\(|\bin *\((?!\s*select\b)|\bunnest *\(|\breturning\b|fetch first

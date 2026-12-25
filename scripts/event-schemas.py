@@ -56,9 +56,13 @@ def check(base):
 
 def kind(field):
     if "enum" in field:
-        return "one of " + ", ".join(f"`{value}`" for value in field["enum"])
+        words = ", ".join(f"`{value}`" for value in field["enum"] if value is not None)
+        return "one of " + words + (" or empty" if None in field["enum"] else "")
     size = f", at most {field['maxLength']:,} characters" if "maxLength" in field else ""
-    return field.get("format", field.get("type", "any")) + size
+    kinds = field.get("type", "any")
+    kinds = [kinds] if isinstance(kinds, str) else kinds
+    word = field.get("format", " or ".join(name for name in kinds if name != "null"))
+    return word + size + (" or empty" if "null" in kinds else "")
 
 
 def catalogue():

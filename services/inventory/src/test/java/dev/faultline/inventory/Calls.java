@@ -17,6 +17,8 @@ record Calls(RestTestClient client, String token) {
 
   static final String TENANTS = "/api/inventory/v1/tenants";
   static final String SETTINGS = "/api/inventory/v1/tenant-settings";
+  static final String RESOURCES = "/api/inventory/v1/resources";
+  static final String RELATIONS = "/api/inventory/v1/relations";
   static final JsonMapper JSON = JsonMapper.shared();
 
   record Answer(int status, @Nullable String tag, JsonNode body) {
@@ -48,7 +50,27 @@ record Calls(RestTestClient client, String token) {
     return change(HttpMethod.PUT, SETTINGS, tag, Map.of("settings", settings));
   }
 
-  private Answer change(HttpMethod method, String path, @Nullable String tag, Object body) {
+  Answer post(String path, Object body) {
+    return call(
+        HttpMethod.POST, path, body, Map.of("Idempotency-Key", UUID.randomUUID().toString()));
+  }
+
+  Answer patch(String path, String tag, Object body) {
+    return change(HttpMethod.PATCH, path, tag, body);
+  }
+
+  Answer delete(String path, String tag) {
+    return change(HttpMethod.DELETE, path, tag, null);
+  }
+
+  JsonNode made(Map<String, Object> resource) {
+    Answer answer = post(RESOURCES, resource);
+    assertThat(answer.status()).as(answer.body().toString()).isEqualTo(201);
+    return answer.body();
+  }
+
+  private Answer change(
+      HttpMethod method, String path, @Nullable String tag, @Nullable Object body) {
     return call(method, path, body, tag == null ? Map.of() : Map.of("If-Match", tag));
   }
 
@@ -68,10 +90,10 @@ record Calls(RestTestClient client, String token) {
             .exchange()
             .expectBody(String.class)
             .returnResult();
-    assertThat(answer.getResponseBody()).isNotNull();
+    String text = answer.getResponseBody();
     return new Answer(
         answer.getStatus().value(),
         answer.getResponseHeaders().getETag(),
-        JSON.readTree(answer.getResponseBody()));
+        text == null ? JSON.nullNode() : JSON.readTree(text));
   }
 }

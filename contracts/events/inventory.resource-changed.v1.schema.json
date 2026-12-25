@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A part of the network was planned, changed or removed: its whole state, the newest version counts. Seven days after the removal an empty value follows",
+  "type": "object",
+  "required": ["resourceId", "tenantId", "kind", "role", "name", "dn", "parentId", "elementId", "siteId", "lifecycle", "vendor", "model", "serial", "management", "externalRefs", "version"],
+  "properties": {
+    "resourceId": { "type": "string", "format": "uuid" },
+    "tenantId": { "type": "string", "format": "uuid" },
+    "kind": { "enum": ["REGION", "SITE", "RACK", "POWER_UNIT", "MANAGED_ELEMENT", "CARD", "PORT", "INTERFACE", "CELL", "FIBRE", "OPTICAL_PATH", "TUNNEL"] },
+    "role": { "enum": ["CORE_ROUTER", "AGG_ROUTER", "ACCESS_ROUTER", "GNODEB", "OLT", "ONT_SHELF", null], "description": "Only a managed element has one" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "dn": { "type": "string", "description": "The whole name with all parents, such as `Region=NR/Site=NR-S014`" },
+    "parentId": { "type": ["string", "null"], "format": "uuid" },
+    "elementId": { "type": ["string", "null"], "format": "uuid", "description": "The managed element it is a part of, or it itself" },
+    "siteId": { "type": ["string", "null"], "format": "uuid", "description": "The site it stands in, or it itself" },
+    "lifecycle": { "enum": ["planned", "installed", "pendingRemoval", "removed"] },
+    "vendor": { "type": ["string", "null"], "maxLength": 80 },
+    "model": { "type": ["string", "null"], "maxLength": 80 },
+    "serial": { "type": ["string", "null"], "maxLength": 40 },
+    "management": {
+      "type": ["object", "null"],
+      "description": "Where its SNMP agent answers",
+      "required": ["address", "port"],
+      "properties": {
+        "address": { "type": "string" },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535 }
+      }
+    },
+    "externalRefs": {
+      "type": "array",
+      "description": "Names that other systems use for it",
+      "items": {
+        "type": "object",
+        "required": ["scheme", "value"],
+        "properties": {
+          "scheme": { "enum": ["IF_INDEX", "IF_NAME", "CELL_LOCAL_ID", "VES_NAME", "ENGINE_ID", "HOSTNAME"] },
+          "value": { "type": "string" }
+        }
+      }
+    },
+    "version": { "type": "integer", "minimum": 1, "description": "Rises with every change" }
+  }
+}
