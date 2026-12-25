@@ -1,10 +1,12 @@
 package dev.faultline.platform.messaging;
 
+import dev.faultline.platform.telemetry.Traces;
 import dev.faultline.platform.tenancy.TenantDirectory;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.DriverManager;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import org.springframework.beans.factory.ObjectProvider;
@@ -38,8 +40,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 class MessagingAutoConfiguration {
 
   @Bean
-  Outbox outbox(JdbcTemplate database, Clock clock) {
-    return new Outbox(database, clock);
+  Outbox outbox(JdbcTemplate database, Clock clock, Traces traces) {
+    return new Outbox(database, clock, traces);
   }
 
   @Bean
@@ -52,8 +54,9 @@ class MessagingAutoConfiguration {
       Inbox inbox,
       TransactionTemplate transaction,
       TenantDirectory tenants,
-      MeterRegistry metrics) {
-    return new MessageWork(inbox, transaction, tenants, metrics);
+      MeterRegistry metrics,
+      Traces traces) {
+    return new MessageWork(inbox, transaction, tenants, metrics, traces);
   }
 
   @Bean
@@ -68,6 +71,7 @@ class MessagingAutoConfiguration {
             "password", password,
             "connectTimeout", "2",
             "socketTimeout", "5",
+            "logServerErrorDetail", "false",
             "ApplicationName", "outbox-relay"));
     return () -> DriverManager.getConnection(url, login);
   }
@@ -78,13 +82,18 @@ class MessagingAutoConfiguration {
       Relay.Connections database,
       ProducerFactory<String, String> producers,
       MeterRegistry metrics,
-      Clock clock) {
+      Clock clock,
+      Traces traces) {
     DefaultKafkaProducerFactory<String, String> transactional =
         new DefaultKafkaProducerFactory<>(producers.getConfigurationProperties());
     transactional.setTransactionIdPrefix(service + "-relay-");
     transactional.setTransactionIdSuffixStrategy(new DefaultTransactionIdSuffixStrategy(1));
     return Relay.watched(
-        "KAFKA", database, new KafkaSender(new KafkaTemplate<>(transactional)), metrics, clock);
+        "KAFKA",
+        database,
+        new TracedSender("kafka", new KafkaSender(new KafkaTemplate<>(transactional)), traces),
+        metrics,
+        clock);
   }
 
   @Bean
@@ -116,13 +125,10 @@ class MessagingAutoConfiguration {
       MeterRegistry metrics,
       @Qualifier("messagingScheduler") ThreadPoolTaskScheduler scheduler,
       Clock clock) {
+    List<EventConsumer> all = consumers.orderedStream().toList();
+    all.forEach(consumer -> DeadLetterTopics.counter(metrics, consumer.topic(), consumer.group()));
     return new EventConsumers(
-        consumers.orderedStream().toList(),
-        work,
-        new DeadLetterTopics(kafka, metrics),
-        readers,
-        scheduler,
-        clock);
+        all, work, new DeadLetterTopics(kafka, metrics), readers, scheduler, clock);
   }
 
   @Bean

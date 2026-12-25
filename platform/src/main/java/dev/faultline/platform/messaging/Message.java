@@ -2,6 +2,7 @@ package dev.faultline.platform.messaging;
 
 import java.time.Instant;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -12,7 +13,19 @@ public record Message(
     int schemaVersion,
     Instant occurredAt,
     String key,
-    String payload) {
+    String payload,
+    @Nullable String trace) {
+
+  public Message(
+      UUID id,
+      UUID tenantId,
+      String type,
+      int schemaVersion,
+      Instant occurredAt,
+      String key,
+      String payload) {
+    this(id, tenantId, type, schemaVersion, occurredAt, key, payload, null);
+  }
 
   static final JsonMapper JSON = JsonMapper.builder().build();
 

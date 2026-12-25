@@ -1,5 +1,6 @@
 package dev.faultline.platform.messaging;
 
+import dev.faultline.platform.telemetry.Traces;
 import dev.faultline.platform.tenancy.TenantContext;
 import dev.faultline.platform.tenancy.TenantDirectory;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -16,20 +17,25 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 final class MessageWork {
 
+  record Source(String system, String topic, String consumer) {}
+
   private final Inbox inbox;
   private final TransactionTemplate transaction;
   private final TenantDirectory tenants;
   private final MeterRegistry metrics;
+  private final Traces traces;
 
   MessageWork(
       Inbox inbox,
       TransactionTemplate transaction,
       TenantDirectory tenants,
-      MeterRegistry metrics) {
+      MeterRegistry metrics,
+      Traces traces) {
     this.inbox = inbox;
     this.transaction = transaction;
     this.tenants = tenants;
     this.metrics = metrics;
+    this.traces = traces;
   }
 
   Set<UUID> known(Set<UUID> named) {
@@ -37,9 +43,14 @@ final class MessageWork {
   }
 
   void process(
-      String consumer, UUID tenant, List<Message> messages, Consumer<List<Message>> handler) {
+      Source source, UUID tenant, List<Message> messages, Consumer<List<Message>> handler) {
     try {
-      inOneTransaction(consumer, tenant, messages, handler);
+      traces.handling(
+          source.system(),
+          source.topic(),
+          source.consumer(),
+          messages.stream().map(Message::trace).toList(),
+          () -> inOneTransaction(source.consumer(), tenant, messages, handler));
     } catch (Error broken) {
       throw new IllegalStateException(broken);
     }
@@ -68,6 +79,10 @@ final class MessageWork {
   boolean isOutage(RuntimeException failure) {
     return failure instanceof CannotCreateTransactionException
         || lostItsConnection(failure) && !databaseAnswers();
+  }
+
+  static @Nullable Throwable withoutText(Throwable failure) {
+    return failure instanceof MessageRefused ? null : failure;
   }
 
   static boolean neverHeals(Throwable failure) {

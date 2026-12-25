@@ -42,6 +42,9 @@ import org.springframework.kafka.core.KafkaTemplate;
 @Import(RoundTrips.class)
 class ConsumerPollIT extends MessagingTest {
 
+  private static final MessageWork.Source SOURCE =
+      new MessageWork.Source("kafka", Effects.TOPIC, Effects.GROUP);
+
   private static final TopicPartition ONE = new TopicPartition(Effects.TOPIC, 0);
 
   @Autowired private RoundTrips trips;
@@ -99,7 +102,7 @@ class ConsumerPollIT extends MessagingTest {
     for (int round = 0; round < 20; round++) {
       String key = freshKey();
       List<Message> message = records(key, 0, 1).stream().map(Headers::read).toList();
-      Runnable handling = () -> work.process(Effects.GROUP, VELDMARK, message, effects::handle);
+      Runnable handling = () -> work.process(SOURCE, VELDMARK, message, effects::handle);
 
       CompletableFuture.allOf(
               CompletableFuture.runAsync(handling), CompletableFuture.runAsync(handling))

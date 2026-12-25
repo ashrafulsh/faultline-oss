@@ -47,12 +47,14 @@ final class PollListener {
   private final EventConsumer consumer;
   private final MessageWork work;
   private final DeadLetterTopics dead;
+  private final MessageWork.Source source;
   private final Map<TopicPartition, Stop> stops = new ConcurrentHashMap<>();
 
   PollListener(EventConsumer consumer, MessageWork work, DeadLetterTopics dead) {
     this.consumer = consumer;
     this.work = work;
     this.dead = dead;
+    this.source = new MessageWork.Source("kafka", consumer.topic(), consumer.group());
   }
 
   void forget(Iterable<TopicPartition> partitions) {
@@ -161,11 +163,7 @@ final class PollListener {
       return;
     }
     try {
-      work.process(
-          consumer.group(),
-          tenant,
-          open.stream().map(Received::message).toList(),
-          consumer::handle);
+      work.process(source, tenant, open.stream().map(Received::message).toList(), consumer::handle);
     } catch (RuntimeException failure) {
       if (work.isOutage(failure)) {
         LOG.warn("{} waits for the database", consumer.group());
@@ -185,8 +183,7 @@ final class PollListener {
     Stop stop = earlier.get(one.partition());
     int tries = stop != null && stop.offset() == one.record().offset() ? stop.tries() : 0;
     try {
-      work.process(
-          consumer.group(), one.message().tenantId(), List.of(one.message()), consumer::handle);
+      work.process(source, one.message().tenantId(), List.of(one.message()), consumer::handle);
     } catch (RuntimeException failure) {
       if (work.isOutage(failure)) {
         LOG.warn("{} waits for the database", consumer.group());
@@ -199,7 +196,12 @@ final class PollListener {
 
   private void failed(Received one, int tries, RuntimeException failure) {
     if (tries == 1) {
-      LOG.warn("{} cannot handle {}", consumer.group(), placeOf(one), failure);
+      LOG.warn(
+          "{} cannot handle {}: {}",
+          consumer.group(),
+          placeOf(one),
+          DeadLetterTopics.reasonOf(failure),
+          MessageWork.withoutText(failure));
     }
     if (tries <= RETRIES.size() && !MessageWork.neverHeals(failure)) {
       stop(one, tries, RETRIES.get(tries - 1));

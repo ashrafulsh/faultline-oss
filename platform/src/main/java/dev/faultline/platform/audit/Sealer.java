@@ -1,5 +1,8 @@
 package dev.faultline.platform.audit;
 
+import dev.faultline.platform.telemetry.Lag;
+import java.time.Clock;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -118,6 +121,25 @@ final class Sealer {
         .params(tenant, BATCH)
         .query(Waiting.class)
         .list();
+  }
+
+  void measure(Lag lag, Clock clock) {
+    try {
+      lag.is(oldestWithoutASeal(clock));
+    } catch (RuntimeException outage) {
+      lag.isUnknown();
+      LOG.warn("nobody knows whether audit entries wait for their seal: {}", outage.toString());
+    }
+  }
+
+  Duration oldestWithoutASeal(Clock clock) {
+    return database
+        .sql("select min(at) from audit_event where seq is null")
+        .query((row, number) -> row.getTimestamp(1))
+        .optional()
+        .map(oldest -> Duration.between(oldest.toInstant(), clock.instant()))
+        .filter(Duration::isPositive)
+        .orElse(Duration.ZERO);
   }
 
   void logHeads() {

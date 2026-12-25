@@ -1,5 +1,6 @@
 package dev.faultline.platform.messaging;
 
+import dev.faultline.platform.telemetry.Traces;
 import java.nio.charset.StandardCharsets;
 import java.time.DateTimeException;
 import java.time.Instant;
@@ -68,7 +69,8 @@ public final class Headers {
           Integer.parseInt(needed(headers, SCHEMA_VERSION)),
           Instant.parse(needed(headers, OCCURRED_AT)),
           key,
-          value);
+          value,
+          headers.value(Traces.HEADER));
     } catch (IllegalArgumentException | DateTimeException wrong) {
       throw new MessageRefused("bad-header", wrong);
     }

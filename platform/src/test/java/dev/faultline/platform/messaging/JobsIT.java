@@ -15,6 +15,8 @@ import com.rabbitmq.client.ConnectionFactory;
 import com.rabbitmq.client.GetResponse;
 import dev.faultline.platformtest.LocalRabbit;
 import dev.faultline.platformtest.LocalService;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
@@ -46,6 +48,7 @@ class JobsIT extends MessagingTest {
   @Autowired private JobEffects jobs;
   @Autowired private RabbitTemplate rabbit;
   @Autowired private MessageWork work;
+  @Autowired private MeterRegistry metrics;
   @Autowired private JobConsumers readers;
 
   @BeforeAll
@@ -78,11 +81,14 @@ class JobsIT extends MessagingTest {
   @Test
   void f03T06_jobThatAlwaysFailsIsDeliveredNineTimesAndIsThenADeadLetter() throws IOException {
     admin.queuePurge(DEAD);
+    Counter aside = DeadLetterTopics.counter(metrics, JobEffects.QUEUE, JobEffects.QUEUE);
+    double before = aside.count();
     UUID job = enqueue(freshKey(), 1, Integer.MAX_VALUE);
 
     await().atMost(PATIENCE).until(() -> dead() == 1);
 
     assertThat(jobs.tries(job)).isEqualTo(DELIVERIES);
+    await().atMost(PATIENCE).until(() -> aside.count() == before + 1);
   }
 
   @Test
@@ -118,7 +124,7 @@ class JobsIT extends MessagingTest {
     job.getMessageProperties().setDeliveryTag(7);
     LocalService.POSTGRES.pause();
 
-    new JobListener(jobs, work).onMessage(job, channel);
+    new JobListener(jobs, work, metrics).onMessage(job, channel);
 
     verify(channel).basicNack(7, false, true);
     verifyNoMoreInteractions(channel);

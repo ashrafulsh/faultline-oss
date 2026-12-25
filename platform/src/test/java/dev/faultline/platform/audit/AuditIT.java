@@ -16,6 +16,8 @@ import dev.faultline.platform.tenancy.TenantContext;
 import dev.faultline.platformtest.LocalService;
 import dev.faultline.platformtest.RoundTrips;
 import dev.faultline.platformtest.TestIdentity;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Metrics;
 import java.io.IOException;
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -306,6 +308,25 @@ class AuditIT {
   }
 
   @Test
+  void brokenChainIsCountedAndLogged() {
+    Counter broken = Metrics.counter("faultline.audit.broken");
+    double before = broken.count();
+    AuditEntries entries = mock();
+    when(entries.verify(0)).thenReturn(new Verdict(true, 3, null, 0, null));
+    AuditController controller = new AuditController(entries);
+    controller.verify(null);
+    assertThat(broken.count()).isEqualTo(before);
+
+    when(entries.verify(0)).thenReturn(new Verdict(false, 2, null, 4, null));
+    controller.verify(null);
+    assertThat(broken.count()).as("entries that wait for their seal").isEqualTo(before);
+
+    when(entries.verify(0)).thenReturn(new Verdict(false, 2, 3L, 0, null));
+    controller.verify(null);
+    assertThat(broken.count()).isEqualTo(before + 1);
+  }
+
+  @Test
   void numberBeyondTheEndIsNoBrokenChain() {
     refused(
         verifyOverHttp(PEOPLE.staff(VELDMARK, "auditor"), "{\"after\": 9223372036854775807}"),
@@ -387,6 +408,10 @@ class AuditIT {
               TenantContext.<Verdict, RuntimeException>call(tenant, () -> earlier.verify(0)).ok())
           .as("an entry of the future")
           .isFalse();
+      Sealer sealer = anotherSealer(sealLogin());
+      assertThat(sealer.oldestWithoutASeal(Clock.offset(clock, Duration.ofMinutes(2))))
+          .isBetween(Duration.ofMinutes(2), Duration.ofMinutes(3));
+      assertThat(sealer.oldestWithoutASeal(Clock.offset(clock, Duration.ofDays(-1)))).isZero();
       blocker.rollback();
     }
     awaitSealed(tenant, 1);

@@ -36,6 +36,7 @@
     <java.version>25</java.version>
     <maven.required.version>3.10.3</maven.required.version>
     <spring-cloud.version>2026.0.1</spring-cloud.version>
+    <datasource-micrometer.version>2.3.1</datasource-micrometer.version>
     <lz4.version>1.16.0</lz4.version>
     <snappy.version>1.1.10.12</snappy.version>
     <snmp4j.version>3.13.2</snmp4j.version>
@@ -61,6 +62,11 @@
         <version>${spring-cloud.version}</version>
         <type>pom</type>
         <scope>import</scope>
+      </dependency>
+      <dependency>
+        <groupId>net.ttddyy.observation</groupId>
+        <artifactId>datasource-micrometer-spring-boot</artifactId>
+        <version>${datasource-micrometer.version}</version>
       </dependency>
       <dependency>
         <groupId>dev.faultline</groupId>

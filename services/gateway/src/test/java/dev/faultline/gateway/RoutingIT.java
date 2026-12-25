@@ -84,6 +84,21 @@ class RoutingIT {
   }
 
   @Test
+  void f04T05_serviceBehindGoesOnWithTheTraceOfTheBrowser() {
+    client
+        .get()
+        .uri("/api/fault/which-trace")
+        .header("traceparent", "00-0af7651916cd43dd8448eb211c80319c-00f067aa0ba902b7-01")
+        .exchange()
+        .expectBody(String.class)
+        .value(
+            header ->
+                assertThat(header)
+                    .startsWith("00-0af7651916cd43dd8448eb211c80319c-")
+                    .doesNotContain("00f067aa0ba902b7"));
+  }
+
+  @Test
   void inventoryPathReachesInventoryUnchanged() {
     client
         .patch()
@@ -241,6 +256,9 @@ class RoutingIT {
           "/api/fault/who-asks",
           exchange ->
               answer(exchange, exchange.getRequestHeaders().get("X-Faultline-Client").toString()));
+      server.createContext(
+          "/api/fault/which-trace",
+          exchange -> answer(exchange, exchange.getRequestHeaders().getFirst("traceparent")));
       server.createContext("/api/fault/hangs-up", HttpExchange::close);
       server.createContext("/api/fault/never-answers", exchange -> {});
       server.start();

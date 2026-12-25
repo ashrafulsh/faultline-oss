@@ -1,5 +1,6 @@
 package dev.faultline.platform.messaging;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;
 import org.springframework.amqp.core.AcknowledgeMode;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
@@ -10,7 +11,11 @@ final class JobConsumers implements SmartLifecycle, Watched {
 
   private final List<SimpleMessageListenerContainer> containers;
 
-  JobConsumers(List<JobConsumer> consumers, MessageWork work, ConnectionFactory rabbit) {
+  JobConsumers(
+      List<JobConsumer> consumers,
+      MessageWork work,
+      ConnectionFactory rabbit,
+      MeterRegistry metrics) {
     containers =
         consumers.stream()
             .map(
@@ -22,7 +27,7 @@ final class JobConsumers implements SmartLifecycle, Watched {
                   container.setPrefetchCount(1);
                   container.setMissingQueuesFatal(false);
                   container.setPossibleAuthenticationFailureFatal(false);
-                  container.setMessageListener(new JobListener(consumer, work));
+                  container.setMessageListener(new JobListener(consumer, work, metrics));
                   container.afterPropertiesSet();
                   return container;
                 })

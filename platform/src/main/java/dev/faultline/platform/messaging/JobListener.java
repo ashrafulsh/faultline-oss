@@ -1,6 +1,8 @@
 package dev.faultline.platform.messaging;
 
 import com.rabbitmq.client.Channel;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -16,13 +18,17 @@ final class JobListener implements ChannelAwareMessageListener {
 
   private static final Logger LOG = LoggerFactory.getLogger(JobListener.class);
   private static final Duration DATABASE_AWAY = Duration.ofSeconds(5);
+  private static final String REPEAT = "x-delivery-count";
+  private static final long REPEATS = 8;
 
   private final JobConsumer consumer;
   private final MessageWork work;
+  private final Counter dead;
 
-  JobListener(JobConsumer consumer, MessageWork work) {
+  JobListener(JobConsumer consumer, MessageWork work, MeterRegistry metrics) {
     this.consumer = consumer;
     this.work = work;
+    this.dead = DeadLetterTopics.counter(metrics, consumer.queue(), consumer.queue());
   }
 
   @Override
@@ -32,18 +38,18 @@ final class JobListener implements ChannelAwareMessageListener {
     try {
       Message job = read(delivered);
       work.process(
-          consumer.queue(),
+          new MessageWork.Source("rabbitmq", consumer.queue(), consumer.queue()),
           job.tenantId(),
           List.of(job),
           fresh -> consumer.handle(fresh.getFirst()));
     } catch (RuntimeException failure) {
-      giveBack(channel, tag, failure);
+      giveBack(channel, tag, failure, isLast(delivered));
       return;
     }
     channel.basicAck(tag, false);
   }
 
-  private void giveBack(Channel channel, long tag, RuntimeException failure)
+  private void giveBack(Channel channel, long tag, RuntimeException failure, boolean last)
       throws IOException, InterruptedException {
     if (work.isOutage(failure)) {
       LOG.warn("{} waits for the database: {}", consumer.queue(), failure.toString());
@@ -51,9 +57,22 @@ final class JobListener implements ChannelAwareMessageListener {
       channel.basicNack(tag, false, true);
       return;
     }
-    boolean again = !MessageWork.neverHeals(failure);
-    LOG.warn("a job of {} failed, tried again: {}", consumer.queue(), again, failure);
+    boolean again = !last && !MessageWork.neverHeals(failure);
+    LOG.warn(
+        "a job of {} failed, tried again: {}, {}",
+        consumer.queue(),
+        again,
+        DeadLetterTopics.reasonOf(failure),
+        MessageWork.withoutText(failure));
     channel.basicReject(tag, again);
+    if (!again) {
+      dead.increment();
+    }
+  }
+
+  private static boolean isLast(org.springframework.amqp.core.Message delivered) {
+    return delivered.getMessageProperties().getHeaders().get(REPEAT) instanceof Number repeat
+        && repeat.longValue() >= REPEATS;
   }
 
   private Message read(org.springframework.amqp.core.Message delivered) {
