@@ -25,7 +25,7 @@ public final class LocalKafka extends GenericContainer<LocalKafka> {
   private static final int PORT = 21111;
   private static final String ADMIN = "admin";
   private static final Map<String, String> PASSWORDS =
-      List.of("intake", "fault", ADMIN).stream()
+      List.of("intake", "inventory", "fault", ADMIN).stream()
           .collect(Collectors.toMap(name -> name, name -> UUID.randomUUID().toString()));
 
   LocalKafka() {
@@ -124,6 +124,8 @@ public final class LocalKafka extends GenericContainer<LocalKafka> {
         address(),
         "kafka_intake",
         PASSWORDS.get("intake"),
+        "kafka_inventory",
+        PASSWORDS.get("inventory"),
         "kafka_fault",
         PASSWORDS.get("fault"));
   }

@@ -22,6 +22,15 @@ function randomHex(bytes: number) {
 }
 
 export async function request<T>(url: string, options: RequestInit): Promise<T> {
+  return (await requestVersion<T>(url, options)).content
+}
+
+export interface Version<T> {
+  content: T
+  tag: string
+}
+
+export async function requestVersion<T>(url: string, options: RequestInit): Promise<Version<T>> {
   const traceId = randomHex(16)
   const timeLimit = AbortSignal.timeout(TIME_LIMIT)
   const signal = options.signal ? AbortSignal.any([options.signal, timeLimit]) : timeLimit
@@ -39,5 +48,5 @@ export async function request<T>(url: string, options: RequestInit): Promise<T> 
     const problem = content as Problem | undefined
     throw new RequestFailed(problem?.detail ?? `The server answered ${String(response.status)}.`, traceId, response.status, problem?.errors)
   }
-  return content as T
+  return { content: content as T, tag: response.headers.get('etag') ?? '' }
 }

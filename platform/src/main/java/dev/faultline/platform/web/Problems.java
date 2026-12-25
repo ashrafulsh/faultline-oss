@@ -41,9 +41,19 @@ public final class Problems {
     return new ErrorResponseException(status, of(status, code, detail), null);
   }
 
+  public static ErrorResponseException refusal(
+      HttpStatus status, String code, String detail, List<FieldError> errors) {
+    ProblemDetail problem = of(status, code, detail);
+    problem.setProperty("errors", errors);
+    return new ErrorResponseException(status, problem, null);
+  }
+
   public static ErrorResponseException invalid(String pointer, String detail) {
-    ProblemDetail problem = of(HttpStatus.BAD_REQUEST, "validation", detail);
-    problem.setProperty("errors", List.of(new FieldError(pointer, detail)));
-    return new ErrorResponseException(HttpStatus.BAD_REQUEST, problem, null);
+    return refusal(
+        HttpStatus.BAD_REQUEST, "validation", detail, List.of(new FieldError(pointer, detail)));
+  }
+
+  public static ErrorResponseException invalid(List<FieldError> errors) {
+    return refusal(HttpStatus.BAD_REQUEST, "validation", "Some fields are not right.", errors);
   }
 }

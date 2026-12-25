@@ -1,11 +1,14 @@
 package dev.faultline.platform.messaging;
 
+import dev.faultline.platform.tenancy.Tenant;
 import dev.faultline.platform.tenancy.TenantContext;
 import dev.faultline.platform.tenancy.TenantDirectory;
+import dev.faultline.platform.web.IdempotentCalls;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
@@ -31,6 +34,12 @@ final class Housekeeping {
          order by processed_at limit ?)
       """;
 
+  private static final String ANSWERED =
+      """
+      delete from idempotency_key where (actor, key) in (
+        select actor, key from idempotency_key where created_at < ? order by created_at limit ?)
+      """;
+
   private final JdbcClient database;
   private final TransactionTemplate transaction;
   private final TenantDirectory tenants;
@@ -46,14 +55,13 @@ final class Housekeeping {
 
   void tidy() {
     Instant now = clock.instant();
-    tenants
-        .all()
+    Stream.concat(tenants.all().stream(), Stream.of(Tenant.PLATFORM))
         .forEach(
             tenant -> {
               try {
                 TenantContext.run(tenant, () -> tidy(now));
               } catch (DataAccessException | TransactionException notNow) {
-                LOG.warn("old messages of {} stay for another hour: {}", tenant, notNow.toString());
+                LOG.warn("old rows of {} stay for another hour: {}", tenant, notNow.toString());
               }
             });
   }
@@ -61,6 +69,7 @@ final class Housekeeping {
   private void tidy(Instant now) {
     inChunks(SENT, now.minus(OUTBOX_KEPT));
     inChunks(SEEN, now.minus(INBOX_KEPT));
+    inChunks(ANSWERED, now.minus(IdempotentCalls.KEPT));
   }
 
   private void inChunks(String statement, Instant before) {

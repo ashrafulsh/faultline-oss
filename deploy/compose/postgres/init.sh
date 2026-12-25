@@ -38,7 +38,7 @@ run postgres <<'SQL'
 revoke connect, temporary on database postgres, template1 from public;
 SQL
 
-services=(fault)
+services=(inventory fault)
 for service in "${services[@]}"; do
   role "${service}_owner"
   role "${service}_app"

@@ -19,7 +19,14 @@ interface Page {
 
 const AREAS: { label: string; pages: Page[] }[] = [
   { label: 'Alarms', pages: [{ to: '/events', label: 'Events', permission: 'alarm:read', load: async () => (await import('./slice/EventsPage')).EventsPage }] },
-  { label: 'Administration', pages: [{ to: '/admin/access', label: 'Access', permission: 'tenant-setting:manage', load: async () => (await import('./access/AccessPage')).AccessPage }] },
+  {
+    label: 'Administration',
+    pages: [
+      { to: '/admin/tenants', label: 'Operators', permission: 'tenant:manage', load: async () => (await import('./tenants/TenantsPage')).TenantsPage },
+      { to: '/admin/settings', label: 'Settings', permission: 'tenant-setting:manage', load: async () => (await import('./tenants/SettingsPage')).SettingsPage },
+      { to: '/admin/access', label: 'Access', permission: 'tenant-setting:manage', load: async () => (await import('./access/AccessPage')).AccessPage },
+    ],
+  },
 ]
 const PAGES = AREAS.flatMap(({ pages }) => pages)
 

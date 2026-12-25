@@ -80,8 +80,16 @@ test('a platform administrator gets no page of an operator', async () => {
   session = () => answer(200, ROOT)
   open('/')
 
-  expect(await screen.findByText('There is no page for your role yet')).toBeTruthy()
+  expect(await screen.findByRole('heading', { level: 1, name: 'Operators' })).toBeTruthy()
   expect(screen.getByText('Platform')).toBeTruthy()
+  expect(within(screen.getByRole('navigation')).getAllByRole('link').map((link) => link.textContent)).toEqual(['Operators'])
+})
+
+test('a person whose role has no page yet is told so', async () => {
+  session = () => answer(200, { ...ROOT, permissions: ['quarantine:manage'] })
+  open('/')
+
+  expect(await screen.findByText('There is no page for your role yet')).toBeTruthy()
   expect(server).toHaveBeenCalledTimes(1)
 })
 

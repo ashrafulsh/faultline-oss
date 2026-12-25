@@ -1,6 +1,7 @@
 package dev.faultline.platform.messaging;
 
 import dev.faultline.platform.messaging.DeadLetterTopics.Letter;
+import dev.faultline.platform.tenancy.Tenant;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -129,7 +130,7 @@ final class PollListener {
             .map(one -> one.message().tenantId())
             .collect(Collectors.toSet());
     try {
-      Set<UUID> known = named.isEmpty() ? named : work.known(named);
+      Set<UUID> known = named.isEmpty() ? named : known(named);
       return received.stream()
           .map(
               one ->
@@ -142,6 +143,15 @@ final class PollListener {
       LOG.warn("{} waits for the database", consumer.group());
       return null;
     }
+  }
+
+  private Set<UUID> known(Set<UUID> named) {
+    if (consumer instanceof TenantListener) {
+      return named.stream()
+          .filter(tenant -> !tenant.equals(Tenant.PLATFORM))
+          .collect(Collectors.toSet());
+    }
+    return work.known(named);
   }
 
   private void handleTogether(

@@ -18,6 +18,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - Jobs that one service leaves for another travel through RabbitMQ. A job that fails comes again after a growing delay and is set aside after the ninth delivery. While RabbitMQ is away, messages for Kafka go on.
 - `scripts/replay.py` sends messages that were set aside to their topic again, for a stretch of time and, if wanted, one operator. It leaves out messages older than 7 days, so nothing is done twice.
 - A check refuses a change of an event that would break its readers, and `docs/events.md` lists all events.
+- Platform administrators add, suspend and open operators on a page, and every service knows within seconds. Tenant administrators change the settings of their operator on another page.
+- A request that is sent twice with the same key is done once, and a change made on an old state is refused instead of replacing the newer one.
 - Pages and menu entries follow the permissions of the person, and a page shows who may do what.
 - Shared parts for every page with a dark and a light set of colours, a gallery of all parts and checks of contrast, weight and pictures.
 - Five spikes with measured results for the metric store, encrypted traps, INFORM, correlation and the live stream.

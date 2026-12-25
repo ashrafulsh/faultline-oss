@@ -58,7 +58,15 @@ public enum LocalService {
 
   private static Map<String, String> databasePasswords() {
     Map<String, String> passwords = new LinkedHashMap<>();
-    for (String role : List.of("fault_owner", "fault_app", "fault_relay", "keycloak_owner")) {
+    for (String role :
+        List.of(
+            "inventory_owner",
+            "inventory_app",
+            "inventory_relay",
+            "fault_owner",
+            "fault_app",
+            "fault_relay",
+            "keycloak_owner")) {
       passwords.put("postgres_" + role, UUID.randomUUID().toString());
     }
     return passwords;
@@ -99,6 +107,8 @@ public enum LocalService {
                 "/start.sh")
             .withCopyToContainer(
                 Transferable.of(RedisPassword.GATEWAY), "/run/secrets/redis_gateway")
+            .withCopyToContainer(
+                Transferable.of(UUID.randomUUID().toString()), "/run/secrets/redis_inventory")
             .withCopyToContainer(
                 Transferable.of(UUID.randomUUID().toString()), "/run/secrets/redis_operator")
             .withCommand("sh", "/start.sh");

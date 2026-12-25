@@ -3,6 +3,7 @@ package dev.faultline.platform.tenancy;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 public final class TenantContext {
@@ -18,6 +19,10 @@ public final class TenantContext {
 
   public static void run(UUID tenant, Runnable work) {
     scope(tenant).run(work);
+  }
+
+  static <T> T inTransaction(UUID tenant, Supplier<T> work) {
+    return ScopedValue.where(TENANT, tenant).call(work::get);
   }
 
   private static ScopedValue.Carrier scope(UUID tenant) {

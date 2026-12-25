@@ -27,10 +27,31 @@ public abstract class TenantIsolation {
       "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)";
   private static final String NOT_ALLOWED = "42501";
 
+  private static final String SENT =
+      """
+      insert into outbox_event
+        (id, broker, tenant_id, topic, msg_key, type, payload, payload_bytes, headers, created_at, published_at)
+      values (?, 'KAFKA', ?, 'a', 'b', 'c', '{}', 2, '{}', now(), now())
+      """;
+  private static final String SEEN =
+      "insert into inbox_message (consumer, message_id, tenant_id, processed_at) values ('a', ?, ?, now())";
+
+  private static final String ANSWERED =
+      """
+      insert into idempotency_key (tenant_id, actor, key, request_hash, status, headers, body, created_at)
+      values (?, 'a', 'b', '', 201, '{}', '', now()) on conflict do nothing
+      """;
+
   @Autowired private JdbcClient database;
   @Autowired private TransactionOperations transactions;
 
   protected abstract void writeOneRowIntoEachTable(UUID tenant);
+
+  protected final void writeSharedRows(UUID tenant) {
+    database.sql(SENT).params(UUID.randomUUID(), tenant).update();
+    database.sql(SEEN).params(UUID.randomUUID(), tenant).update();
+    database.sql(ANSWERED).param(tenant).update();
+  }
 
   @Test
   void rulesSeeTheTablesOfThisService() {

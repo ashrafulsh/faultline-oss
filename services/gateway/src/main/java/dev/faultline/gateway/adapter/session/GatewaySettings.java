@@ -8,6 +8,7 @@ record GatewaySettings(
     URI address,
     URI issuer,
     URI keycloak,
+    String inventory,
     String clientSecret,
     String sessionKey,
     int loginsPerMinute) {

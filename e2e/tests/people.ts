@@ -8,6 +8,8 @@ interface Login {
 }
 
 export const MIRA = 'test-results/mira.json'
+export const LONG_ENOUGH_FOR_TWO_CODES = 90_000
+const STEP = 30_000
 export const NOBODY = { cookies: [], origins: [] }
 
 function loginOf(person: string) {
@@ -19,7 +21,7 @@ function loginOf(person: string) {
 
 function oneTimeCode(seed: string) {
   const counter = Buffer.alloc(8)
-  counter.writeBigInt64BE(BigInt(Math.floor(Date.now() / 30_000)))
+  counter.writeBigInt64BE(BigInt(Math.floor(Date.now() / STEP)))
   const digest = createHmac('sha1', seed).update(counter).digest()
   const number = digest.readInt32BE((digest.at(-1) ?? 0) & 15) & 0x7fffffff
   return String(number % 1_000_000).padStart(6, '0')
@@ -32,6 +34,14 @@ export async function givePassword(page: Page, person: string) {
 }
 
 export async function giveCode(page: Page, person: string) {
-  await page.getByLabel('One-time code').fill(oneTimeCode(loginOf(person).seed ?? ''))
+  const seed = loginOf(person).seed ?? ''
+  const field = page.getByLabel('One-time code')
+  await field.fill(oneTimeCode(seed))
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  const refused = page.getByText('Invalid authenticator code.')
+  await refused.or(page.getByRole('button', { name: 'Sign out' })).waitFor()
+  if (!(await refused.isVisible())) return
+  await page.waitForTimeout(STEP - (Date.now() % STEP))
+  await field.fill(oneTimeCode(seed))
   await page.getByRole('button', { name: 'Sign in' }).click()
 }

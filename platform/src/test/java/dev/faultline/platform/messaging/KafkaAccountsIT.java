@@ -201,7 +201,7 @@ class KafkaAccountsIT {
       KAFKA.setUp();
 
       assertThat(admin.describeUserScramCredentials().users().get())
-          .containsExactlyInAnyOrder("admin", "fault", "intake");
+          .containsExactlyInAnyOrder("admin", "fault", "intake", "inventory");
     }
   }
 

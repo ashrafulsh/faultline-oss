@@ -16,7 +16,7 @@ function Shortened({ id }: { id: string }) {
   )
 }
 
-export function IdText({ id }: { id: string }) {
+export function IdText({ id, whole = false }: { id: string; whole?: boolean }) {
   const [answer, setAnswer] = useState<'copied' | 'refused'>()
   useEffect(() => {
     if (answer !== 'copied') return
@@ -40,7 +40,7 @@ export function IdText({ id }: { id: string }) {
   return (
     <span className="fl-id">
       <span className="fl-figures" title={id}>
-        {answer === 'refused' || id.length <= READABLE ? id : <Shortened id={id} />}
+        {whole || answer === 'refused' || id.length <= READABLE ? id : <Shortened id={id} />}
       </span>
       <Button
         type="text"

@@ -1,0 +1,444 @@
+openapi: 3.1.0
+info:
+  title: Faultline inventory service
+  version: 1.0.0
+  license: { name: Apache-2.0, url: "https://www.apache.org/licenses/LICENSE-2.0.txt" }
+servers:
+  - url: http://localhost:21100
+security:
+  - accessToken: []
+tags:
+  - name: Tenants
+  - name: TenantSettings
+paths:
+  /api/inventory/v1/tenants:
+    get:
+      operationId: listTenants
+      tags: [Tenants]
+      summary: Every operator of this installation, by short name
+      x-permission: tenant:manage
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, format: int32, minimum: 1, maximum: 200, default: 50 }
+        - name: cursor
+          in: query
+          description: The nextCursor of the page before
+          schema: { type: string }
+      responses:
+        "200":
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TenantPage" }
+        "400":
+          description: A parameter is outside its limits
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "401":
+          description: The access token is missing or not good
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "403":
+          description: The role has no permission, or the tenant is unknown or suspended
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "503":
+          description: The database or the sign-in service cannot be reached
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+    post:
+      operationId: createTenant
+      tags: [Tenants]
+      summary: Make an operator
+      x-permission: tenant:manage
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: The same key with the same body gives the stored answer
+          schema: { type: string, pattern: "^[A-Za-z0-9_-]{8,64}$" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewTenant" }
+      responses:
+        "201":
+          description: The operator exists and all services will know it in a moment
+          headers:
+            ETag: { description: The version of this state, schema: { type: string } }
+            Idempotency-Replayed: { description: true when this is the stored answer of an earlier call, schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Tenant" }
+        "400":
+          description: A field is wrong or the Idempotency-Key is missing
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "401":
+          description: The access token is missing or not good
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "403":
+          description: The role has no permission, or the tenant is unknown or suspended
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "409":
+          description: The short name is taken, or the same request is still running
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "413":
+          description: The request is larger than 1 MiB
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "415":
+          description: The body is not JSON
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "422":
+          description: The Idempotency-Key belongs to another request
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "503":
+          description: The database or the sign-in service cannot be reached
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+  /api/inventory/v1/tenants/{id}:
+    patch:
+      operationId: changeTenantStatus
+      tags: [Tenants]
+      summary: Suspend an operator or let it work again; the same status sends its state to all services again
+      x-permission: tenant:manage
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: If-Match
+          in: header
+          required: true
+          description: The ETag of the state that is changed
+          schema: { type: string, pattern: '^"[0-9]{1,9}"$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TenantStatusChange" }
+      responses:
+        "200":
+          description: The new state
+          headers:
+            ETag: { description: The version of this state, schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Tenant" }
+        "400":
+          description: The status is unknown
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "401":
+          description: The access token is missing or not good
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "403":
+          description: The role has no permission, or the tenant is unknown or suspended
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "404":
+          description: No operator has this id
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "412":
+          description: Somebody changed it meanwhile
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "415":
+          description: The body is not JSON
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "428":
+          description: If-Match is missing
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "503":
+          description: The database or the sign-in service cannot be reached
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+  /api/inventory/v1/tenant:
+    get:
+      operationId: getOwnTenant
+      tags: [Tenants]
+      summary: The operator that the caller belongs to
+      x-permission: signed-in
+      responses:
+        "200":
+          description: The own operator
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Tenant" }
+        "401":
+          description: The access token is missing or not good
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "403":
+          description: The role has no permission, or the tenant is unknown or suspended
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "404":
+          description: This service does not know the operator yet
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "503":
+          description: The database or the sign-in service cannot be reached
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+  /api/inventory/v1/zones:
+    get:
+      operationId: listZones
+      tags: [Tenants]
+      summary: The time zones an operator may have
+      x-permission: tenant:manage
+      responses:
+        "200":
+          description: All names in order
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Zones" }
+        "401":
+          description: The access token is missing or not good
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "403":
+          description: The role has no permission, or the tenant is unknown or suspended
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "503":
+          description: The database or the sign-in service cannot be reached
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+  /api/inventory/v1/tenant-settings:
+    get:
+      operationId: getTenantSettings
+      tags: [TenantSettings]
+      summary: The settings of the own operator
+      x-permission: tenant-setting:manage
+      responses:
+        "200":
+          description: Every setting with its limits and its value
+          headers:
+            ETag: { description: The version of this state, schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TenantSettings" }
+        "401":
+          description: The access token is missing or not good
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "403":
+          description: The role has no permission, or the tenant is unknown or suspended
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "404":
+          description: This service does not know the operator yet
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "503":
+          description: The database or the sign-in service cannot be reached
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+    put:
+      operationId: replaceTenantSettings
+      tags: [TenantSettings]
+      summary: Replace the settings of the own operator; a setting that is left out gets its default
+      x-permission: tenant-setting:manage
+      parameters:
+        - name: If-Match
+          in: header
+          required: true
+          description: The ETag of the state that is changed
+          schema: { type: string, pattern: '^"[0-9]{1,9}"$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TenantSettingValues" }
+      responses:
+        "200":
+          description: The new state
+          headers:
+            ETag: { description: The version of this state, schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TenantSettings" }
+        "400":
+          description: The body cannot be read
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "401":
+          description: The access token is missing or not good
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "403":
+          description: The role has no permission, or the tenant is unknown or suspended
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "404":
+          description: This service does not know the operator yet
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "412":
+          description: Somebody changed it meanwhile
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "415":
+          description: The body is not JSON
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "422":
+          description: A setting is unknown or its value is outside the limits
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "428":
+          description: If-Match is missing
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "503":
+          description: The database or the sign-in service cannot be reached
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+components:
+  securitySchemes:
+    accessToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    TenantPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Tenant" }
+        nextCursor: { type: [string, "null"] }
+    Tenant:
+      type: object
+      required: [id, slug, name, zone, status, version, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string }
+        name: { type: string }
+        zone: { type: string }
+        status: { $ref: "#/components/schemas/TenantStatus" }
+        version: { type: integer, format: int32 }
+        createdAt: { type: string, format: date-time }
+    TenantStatus:
+      type: string
+      enum: [ACTIVE, SUSPENDED]
+    NewTenant:
+      type: object
+      required: [slug, name, zone]
+      properties:
+        slug: { type: string, pattern: "^[a-z][a-z0-9-]{2,30}$" }
+        name: { type: string, minLength: 2, maxLength: 80 }
+        zone: { type: string, description: One of the names from /zones }
+    TenantStatusChange:
+      type: object
+      required: [status]
+      properties:
+        status: { $ref: "#/components/schemas/TenantStatus" }
+    Zones:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { type: string }
+    TenantSettings:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/TenantSetting" }
+    TenantSetting:
+      type: object
+      required: [key, type, title, help, value, standard, minimum, maximum, unit]
+      properties:
+        key: { type: string }
+        type: { type: string, enum: [boolean, integer] }
+        title: { type: string }
+        help: { type: string }
+        value: { description: The value now }
+        standard: { description: The value when nobody chose one }
+        minimum: { type: [integer, "null"], format: int32 }
+        maximum: { type: [integer, "null"], format: int32 }
+        unit: { type: [string, "null"] }
+    TenantSettingValues:
+      type: object
+      required: [settings]
+      properties:
+        settings:
+          type: object
+          additionalProperties: true
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer, format: int32 }
+        detail: { type: string }
+        instance: { type: string }
+        code: { type: string }
+        traceId: { type: string }
+        errors:
+          type: array
+          items: { $ref: "#/components/schemas/FieldError" }
+    FieldError:
+      type: object
+      required: [pointer, detail]
+      properties:
+        pointer: { type: string }
+        detail: { type: string }

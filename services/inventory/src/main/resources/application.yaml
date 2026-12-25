@@ -1,0 +1,7 @@
+server:
+  port: 21103
+spring:
+  application:
+    name: inventory
+  config:
+    import: [classpath:platform.yaml, classpath:database.yaml, classpath:identity.yaml]

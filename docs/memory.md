@@ -4,15 +4,16 @@ Measured on 2026-12-25 with `docker stats` on Docker Desktop with 10 GiB, right 
 
 | Container | Limit in MiB | Used in MiB |
 |---|---|---|
-| gateway | 352 | 238 |
-| intake | 512 | 177 |
-| fault | 576 | 234 |
-| postgres | 640 | 99 |
-| redis | 96 | 11 |
-| rabbitmq | 320 | 101 |
-| kafka (heap 384) | 704 | 454 |
-| keycloak | 704 | 528 |
-| **total** | **3,904** | **1,842** |
+| gateway | 352 | 251 |
+| intake | 512 | 169 |
+| inventory | 448 | 228 |
+| fault | 576 | 223 |
+| postgres | 640 | 130 |
+| redis | 96 | 12 |
+| rabbitmq | 320 | 115 |
+| kafka (heap 384) | 704 | 427 |
+| keycloak | 704 | 568 |
+| **total** | **4,352** | **2,123** |
 
 The limits stand in `deploy/compose/compose.yaml`; a test compares their sum with the number `scripts/up.sh` asks for. The script wants 512 MiB more than the sum, inside the Docker machine and on the computer itself, and starts nothing when they are missing.
 

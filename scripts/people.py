@@ -5,9 +5,11 @@ import hmac
 import json
 import os
 import pathlib
+import re
 import secrets
 import string
 import struct
+import subprocess
 import sys
 import time
 import urllib.error
@@ -161,6 +163,31 @@ def create():
     print("people are ready, scripts/passwords.sh prints their logins")
 
 
+def tenant_of(slug):
+    if not re.fullmatch(r"[a-z][a-z0-9-]{2,30}", slug):
+        sys.exit(f"{slug} is no short name of an operator")
+    question = f"copy (select id from tenant where slug = '{slug}') to stdout"
+    answer = subprocess.run(
+        [ROOT / "scripts" / "sql.sh", "inventory", question], stdout=subprocess.PIPE, text=True, check=False
+    )
+    if answer.returncode:
+        sys.exit("the operators cannot be read; is the stack up?")
+    return answer.stdout.strip() or sys.exit(f"there is no operator {slug}; make it on the page Operators first")
+
+
+def add_admin(slug):
+    username = f"admin.{slug}"
+    known = logins()
+    tenant = tenant_of(slug)
+    admin = Admin()
+    if admin.find(username):
+        sys.exit(f"{username} exists already, scripts/passwords.sh prints the login")
+    known.setdefault(username, new_login("tenant_admin") | {"role": "tenant_admin"})
+    admin.give_role(admin.create((username, "Admin", slug, "tenant_admin", tenant), known[username]), "tenant_admin")
+    keep(known)
+    print(f"{username} can sign in, scripts/passwords.sh prints the login")
+
+
 def one_time_code(seed):
     digest = hmac.new(seed.encode(), struct.pack(">Q", int(time.time()) // 30), hashlib.sha1).digest()
     start = digest[-1] & 15
@@ -172,8 +199,9 @@ def show():
     if not known:
         sys.exit("there are no logins yet; start the stack first: scripts/up.sh core")
     print(f"{'login':<15} {'role':<18} {'password':<21} {'code now':<9} key for an authenticator")
-    for username, _, _, role, _ in PEOPLE:
-        login = known[username]
+    roles = {username: role for username, _, _, role, _ in PEOPLE}
+    for username, login in known.items():
+        role = roles.get(username, login.get("role"))
         seed = login.get("seed")
         code = one_time_code(seed) if seed else "-"
         key = base64.b32encode(seed.encode()).decode() if seed else ""
@@ -183,6 +211,10 @@ def show():
 COMMANDS = {"create": create, "show": show}
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2 or sys.argv[1] not in COMMANDS:
-        sys.exit("usage: scripts/people.py create|show")
-    COMMANDS[sys.argv[1]]()
+    match sys.argv[1:]:
+        case [command] if command in COMMANDS:
+            COMMANDS[command]()
+        case ["admin", operator]:
+            add_admin(operator)
+        case _:
+            sys.exit("usage: scripts/people.py create|show|admin <short name of the operator>")

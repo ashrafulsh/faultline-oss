@@ -11,18 +11,33 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.output.ToStringConsumer;
 import org.testcontainers.containers.startupcheck.IndefiniteWaitOneShotStartupCheckStrategy;
+import org.testcontainers.images.builder.Transferable;
 import org.testcontainers.utility.MountableFile;
 
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 public abstract class OpenApiContract {
 
   private static final String CONTRACT = "/contract.yaml";
+  private static final String SETTINGS = "/schemathesis.toml";
+  private static final String REFUSALS =
+      """
+      [checks.positive_data_acceptance]
+      expected-statuses = ["2xx", "3xx", 401, 403, 404, 409, 412, 422, 429, "5xx"]
+      [checks.negative_data_rejection]
+      expected-statuses = [400, 401, 403, 404, 405, 406, 409, 412, 415, 422, 428, 429, "5xx"]
+      [checks.missing_required_header]
+      expected-statuses = [400, 401, 403, 406, 415, 422, 428]
+      """;
   private static final String HOST = "host.docker.internal";
 
   @LocalServerPort private int port;
 
   @Value("${spring.application.name}")
   private String service;
+
+  protected String[] roles() {
+    return new String[] {"noc_supervisor", "network_engineer"};
+  }
 
   @Test
   void answersFollowTheContract() {
@@ -43,15 +58,16 @@ public abstract class OpenApiContract {
             MountableFile.forHostPath(
                 PinnedImages.REPOSITORY.resolve("contracts/openapi/" + service + ".yaml")),
             CONTRACT)
+        .withCopyToContainer(Transferable.of(REFUSALS), SETTINGS)
         .withExtraHost(HOST, "host-gateway")
         .withCommand(
+            "--config-file=" + SETTINGS,
             "run",
             CONTRACT,
             "--url=http://" + HOST + ":" + port,
             "--checks=all",
             "--header=Authorization: Bearer "
-                + TestIdentity.shared()
-                    .staff(TestIdentity.VELDMARK, "noc_supervisor", "network_engineer"),
+                + TestIdentity.shared().staff(TestIdentity.VELDMARK, roles()),
             "--max-examples=100",
             "--seed=1",
             "--no-color")

@@ -71,6 +71,7 @@
         <directory>../contracts</directory>
         <includes>
           <include>rls-exceptions.txt</include>
+          <include>tenant-settings.yaml</include>
         </includes>
       </resource>
     </resources>

@@ -67,7 +67,7 @@ def catalogue():
         "",
         "Made from `contracts/events/` by `scripts/event-schemas.py --write`. A version may only gain optional fields; anything else is a new version. Readers ignore fields they do not know.",
         "",
-        "Every record carries the headers `message_id`, `tenant_id`, `type`, `schema_version` and `occurred_at`. Its key begins with the tenant. A record that cannot be read or belongs to no known tenant goes to `<topic>.dlt.<consumer group>` with the reason in `dlt-reason`.",
+        "Every record carries the headers `message_id`, `tenant_id`, `type`, `schema_version` and `occurred_at`. Its key begins with the tenant. A record that cannot be read or belongs to no known tenant goes to `<topic>.dlt.<consumer group>` with the reason in `dlt-reason`. Only `inventory.tenant-changed.v1` may name a tenant that a service does not know yet.",
     ]
     for file in sorted((ROOT / FOLDER).glob("*.schema.json")):
         schema = json.loads(file.read_text(encoding="utf-8"))

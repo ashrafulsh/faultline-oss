@@ -47,7 +47,7 @@ export const TEXT_ON_GROUND: [text: ColorName, ground: ColorName][] = [
   ...(['ink', 'muted', 'primary', 'primaryStrong', 'good', 'warn', 'danger'] as const).flatMap((text) =>
     (['canvas', 'surface', 'primaryTint'] as const).map((ground): [ColorName, ColorName] => [text, ground]),
   ),
-  ...(['primary', 'primaryStrong', 'danger', 'dangerStrong'] as const).map((ground): [ColorName, ColorName] => ['onStrong', ground]),
+  ...(['primary', 'primaryStrong', 'danger', 'dangerStrong', 'muted'] as const).map((ground): [ColorName, ColorName] => ['onStrong', ground]),
 ]
 
 const text = { small: 13, base: 14, lead: 16, title: 20, figure: 28 }
@@ -138,6 +138,7 @@ export function antTheme(look: Look, motion: boolean): ThemeConfig {
       Input: { activeShadow: 'none' },
       Select: { activeOutlineColor: own.line, optionSelectedBg: own.primaryTint },
       Skeleton: { gradientFromColor: own.surface, gradientToColor: own.line },
+      Switch: { colorTextLightSolid: own.onStrong, colorTextQuaternary: own.muted },
       Tooltip: { colorBgSpotlight: own.ink, colorTextLightSolid: own.canvas },
       Table: {
         borderColor: own.line,

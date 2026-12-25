@@ -23,7 +23,7 @@ public final class LocalRabbit extends GenericContainer<LocalRabbit> {
   public static final String ADMIN = "admin";
   private static final int PORT = 5672;
   private static final Map<String, String> PASSWORDS =
-      List.of("intake", "fault").stream()
+      List.of("intake", "inventory", "fault").stream()
           .collect(Collectors.toMap(name -> name, name -> UUID.randomUUID().toString()));
 
   LocalRabbit() {

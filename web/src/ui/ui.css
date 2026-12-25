@@ -376,8 +376,27 @@ section :is(.fl-table-tools, .fl-bones-rows .ant-skeleton) {
 .fl-form {
   max-width: 560px;
 }
-.fl-form .ant-form-item :is(input, textarea) {
+.fl-form .ant-form-item :is(input, textarea, [role="switch"]) {
   scroll-margin-block: calc(var(--fl-top) + var(--fl-space-6));
+}
+.fl-form .ant-form-item:has(.ant-form-item-extra) .ant-form-item-margin-offset {
+  display: none;
+}
+.fl-form .fl-amount-input {
+  width: 160px;
+}
+.fl-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--fl-space-2) var(--fl-space-4);
+  margin: 0 0 var(--fl-space-5);
+}
+.fl-facts dt {
+  color: var(--fl-muted);
+}
+.fl-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 .fl-form-end {
   display: flex;

@@ -29,6 +29,7 @@ services:
     <<: *service
     image: faultline/gateway:local
     environment:
+      INVENTORY_ADDRESS: inventory:21103
       FAULT_ADDRESS: fault:21104
       REDIS_ADDRESS: redis:6379
       KEYCLOAK_ADDRESS: http://keycloak:8080
@@ -54,6 +55,20 @@ services:
     healthcheck:
       <<: *service-health
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:21107/actuator/health/readiness"]
+
+  inventory:
+    <<: *service
+    image: faultline/inventory:local
+    environment:
+      KAFKA_ADDRESS: kafka:9092
+      RABBITMQ_ADDRESS: rabbitmq:5672
+      POSTGRES_ADDRESS: postgres:5432
+      IDENTITY_KEYS: http://keycloak:8080/realms/faultline/protocol/openid-connect/certs
+    secrets: [postgres_inventory_owner, postgres_inventory_app, postgres_inventory_relay, kafka_inventory, rabbitmq_inventory]
+    mem_limit: 448m
+    healthcheck:
+      <<: *service-health
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:21103/actuator/health/readiness"]
 
   fault:
     <<: *service
@@ -82,7 +97,7 @@ services:
     environment:
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_superuser
       POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
-    secrets: [postgres_superuser, postgres_fault_owner, postgres_fault_app, postgres_fault_relay, postgres_keycloak_owner]
+    secrets: [postgres_superuser, postgres_inventory_owner, postgres_inventory_app, postgres_inventory_relay, postgres_fault_owner, postgres_fault_app, postgres_fault_relay, postgres_keycloak_owner]
     tmpfs: ["/tmp:size=64m,mode=1777", "/var/run/postgresql:size=1m,uid=70,gid=70"]
     volumes:
       - postgres-data:/var/lib/postgresql
@@ -127,7 +142,7 @@ services:
     command: [127.0.0.1:9094, /run/secrets]
     network_mode: service:kafka
     tmpfs: ["/tmp:size=16m,mode=1777"]
-    secrets: [kafka_intake, kafka_fault]
+    secrets: [kafka_intake, kafka_inventory, kafka_fault]
     mem_limit: 128m
     healthcheck:
       test: ["CMD-SHELL", "nc -z 127.0.0.1 9094"]
@@ -167,7 +182,7 @@ services:
     ports: ["127.0.0.1:21114:6379"]
     networks: [backend]
     command: [sh, /start.sh]
-    secrets: [redis_gateway, redis_operator]
+    secrets: [redis_gateway, redis_inventory, redis_operator]
     tmpfs: ["/tmp:size=1m,mode=1777"]
     volumes:
       - ./redis/start.sh:/start.sh:ro
@@ -234,6 +249,9 @@ volumes:
 
 secrets:
   postgres_superuser: { file: ../../secrets/postgres_superuser }
+  postgres_inventory_owner: { file: ../../secrets/postgres_inventory_owner }
+  postgres_inventory_app: { file: ../../secrets/postgres_inventory_app }
+  postgres_inventory_relay: { file: ../../secrets/postgres_inventory_relay }
   postgres_fault_owner: { file: ../../secrets/postgres_fault_owner }
   postgres_fault_app: { file: ../../secrets/postgres_fault_app }
   postgres_fault_relay: { file: ../../secrets/postgres_fault_relay }
@@ -243,10 +261,13 @@ secrets:
   keycloak_scripts_client: { file: ../../secrets/keycloak_scripts_client }
   keycloak_replay_client: { file: ../../secrets/keycloak_replay_client }
   kafka_intake: { file: ../../secrets/kafka_intake }
+  kafka_inventory: { file: ../../secrets/kafka_inventory }
   kafka_fault: { file: ../../secrets/kafka_fault }
   rabbitmq_intake: { file: ../../secrets/rabbitmq_intake }
+  rabbitmq_inventory: { file: ../../secrets/rabbitmq_inventory }
   rabbitmq_fault: { file: ../../secrets/rabbitmq_fault }
   rabbitmq_definitions: { file: ../../secrets/rabbitmq_definitions }
   redis_gateway: { file: ../../secrets/redis_gateway }
+  redis_inventory: { file: ../../secrets/redis_inventory }
   redis_operator: { file: ../../secrets/redis_operator }
   gateway_session_key: { file: ../../secrets/gateway_session_key }

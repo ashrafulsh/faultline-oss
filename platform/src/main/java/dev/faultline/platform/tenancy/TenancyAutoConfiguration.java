@@ -23,6 +23,11 @@ class TenancyAutoConfiguration {
   }
 
   @Bean
+  TenantSwitch tenantSwitch(JdbcClient database) {
+    return new TenantSwitch(database);
+  }
+
+  @Bean
   @DependsOnDatabaseInitialization
   TenantDirectory tenantDirectory(JdbcClient database, TenancySettings settings) {
     new TenantTables(database).requireProtection();

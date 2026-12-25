@@ -36,11 +36,12 @@ import org.springframework.security.web.util.matcher.AndRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.session.SessionRepository;
 import org.springframework.session.web.http.CookieSerializer;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 import org.springframework.web.util.WebUtils;
 
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties({GatewaySettings.class, Tenants.class})
+@EnableConfigurationProperties(GatewaySettings.class)
 class BrowserSecurity {
 
   static final String CSRF_HEADER = "X-CSRF-Token";
@@ -74,6 +75,11 @@ class BrowserSecurity {
         };
       }
     };
+  }
+
+  @Bean
+  Tenants tenants(GatewaySettings settings, RestClient.Builder clients) {
+    return new Tenants(Tenants.at(settings.inventory(), clients));
   }
 
   @Bean
