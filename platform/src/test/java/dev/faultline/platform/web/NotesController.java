@@ -90,17 +90,18 @@ class NotesController {
   @PatchMapping("/api/probe/v1/notes/{id}")
   ResponseEntity<Void> change(
       @PathVariable UUID id, @RequestHeader("If-Match") String match, @RequestBody Note note) {
-    int version = Versions.wanted(match);
-    int changed =
-        database
-            .sql(
-                "update probe_note set text = ?, version = version + 1 where id = ? and version = ?")
-            .params(note.text(), id, version)
-            .update();
-    if (changed == 0) {
-      throw Versions.changedMeanwhile();
-    }
-    return ResponseEntity.noContent().eTag(Versions.tag(version + 1)).build();
+    return database
+        .sql(
+            """
+            update probe_note set text = ?, version = version + 1
+             where id = ? and version = ?
+            returning version
+            """)
+        .params(note.text(), id, Versions.wanted(match))
+        .query(Integer.class)
+        .optional()
+        .map(version -> ResponseEntity.noContent().eTag(Versions.tag(version)).<Void>build())
+        .orElseThrow(Versions::changedMeanwhile);
   }
 
   @SignedInIsEnough
