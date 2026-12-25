@@ -26,4 +26,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - Continuous integration with unit, integration, contract, browser, container and security jobs.
 - The network of an operator is kept with regions, sites, elements, cards, ports, cells and cables. Each has a name that contains all its parents, and nothing can stand in a part of itself.
 - Every past state of a resource and of a relation can be read for any moment. A name is free again after a removal, and the old history stays.
+- An engineer browses the network as a tree of places, adds and changes resources, and sees what each one is joined to and what it was on any day.
+- A CSV file with up to 50,000 planned resources is checked row by row before anything changes, and is then imported 500 rows at a time. An import that stops at a wrong row says so, and the repaired file can be imported again.
+- `scripts/seed.sh` loads the invented networks of Veldmark Telecom and Ostrel Fiber through the same import.
 - Each change of the inventory is a message on Kafka that keeps only the newest state; a resource removed seven days ago leaves an empty message.
