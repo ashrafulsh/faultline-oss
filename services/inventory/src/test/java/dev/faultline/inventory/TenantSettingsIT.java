@@ -55,6 +55,16 @@ class TenantSettingsIT {
     assertThat(value(after, "autoTicketAfterSeconds").asInt()).isEqualTo(wanted);
     assertThat(value(after, "autoTicket").asBoolean()).isTrue();
     assertThat(veldmark.get(Calls.SETTINGS)).isEqualTo(after);
+    JsonNode entry =
+        veldmark
+            .get("/api/inventory/v1/audit-events?limit=1&action=tenant.settings-changed")
+            .body()
+            .get("items")
+            .get(0);
+    assertThat(entry.get("before").get("autoTicketAfterSeconds").asInt())
+        .isEqualTo(value(before, "autoTicketAfterSeconds").asInt());
+    assertThat(entry.get("after").get("autoTicketAfterSeconds").asInt()).isEqualTo(wanted);
+    assertThat(entry.get("after").get("autoTicket").asBoolean()).isTrue();
     await()
         .atMost(Duration.ofSeconds(2))
         .until(
