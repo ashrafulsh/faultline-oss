@@ -23,6 +23,8 @@ final class KafkaSender implements Sender {
 
   private static final Logger LOG = LoggerFactory.getLogger(KafkaSender.class);
 
+  private static final String NOTHING = "null";
+
   private final KafkaTemplate<String, String> kafka;
 
   KafkaSender(KafkaTemplate<String, String> transactional) {
@@ -83,7 +85,8 @@ final class KafkaSender implements Sender {
 
   private static ProducerRecord<String, String> record(Row row) {
     ProducerRecord<String, String> message =
-        new ProducerRecord<>(row.topic(), row.key(), row.payload());
+        new ProducerRecord<>(
+            row.topic(), row.key(), NOTHING.equals(row.payload()) ? null : row.payload());
     Headers.write(message, row.id(), row.tenantId(), row.type(), row.headers());
     return message;
   }
