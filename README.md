@@ -8,7 +8,7 @@ Faultline is an operations support system for telecom networks: it takes what ne
 
 ## Quick start
 
-You need Linux with Python 3.9 or newer, and Docker with 4 GiB of memory free.
+You need Linux with Python 3.9 or newer, and Docker with 5 GiB of memory free.
 
 ```
 git clone https://github.com/ashrafulsh/faultline-oss.git && cd faultline-oss
@@ -31,9 +31,10 @@ It is on the page within a few seconds.
 |---|---|---|
 | gateway | 21100 | the only entry for browsers: signs people in, serves the pages |
 | intake | 21131/udp | listens to the network |
+| inventory | none | knows the operators and their settings |
 | fault | none | keeps what arrived |
 
-Three more follow. Why they are separate: [ADR-002](docs/adr/002-services.md). Who may see what: [access](docs/security/access.md). What travels between them: [events](docs/events.md). What each container uses: [memory](docs/memory.md). What was measured before the design: [spikes](docs/spikes.md).
+Two more follow. Why they are separate: [ADR-002](docs/adr/002-services.md). Who may see what: [access](docs/security/access.md). What travels between them: [events](docs/events.md). What each container uses: [memory](docs/memory.md). What was measured before the design: [spikes](docs/spikes.md).
 
 ## Look inside
 
@@ -63,6 +64,7 @@ cd e2e && npm ci --ignore-scripts && npx playwright install chromium && npm test
 
 ## Limits
 
+- The settings of an operator are stored and sent to every service. The features that follow them (SNMP, tickets, paging) are not built yet.
 - While Kafka is down, `intake` drops what arrives and logs how much it dropped. Lines that the system threw away before `intake` could read them are not in that number yet.
 - Syslog over UDP has no login and can be forged. It is meant for a closed device network.
 - All data in this repository is invented.

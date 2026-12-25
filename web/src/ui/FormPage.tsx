@@ -33,13 +33,21 @@ function elementOf(field: unknown) {
   return element instanceof HTMLElement ? element : undefined
 }
 
-export function FormField({ name, label, check, children }: { name: string; label: string; check?: Check; children: ReactNode }) {
+interface FormFieldProps {
+  name: string | string[]
+  label: string
+  help?: string
+  check?: Check
+  children: ReactNode
+}
+
+export function FormField({ name, label, help, check, children }: FormFieldProps) {
   const validator = (_rule: unknown, value: unknown) => {
     const fault = check?.(value)
     return fault ? Promise.reject(new Error(fault)) : Promise.resolve()
   }
   return (
-    <Form.Item name={name} label={label} rules={[{ validator }]}>
+    <Form.Item name={name} label={label} extra={help} rules={[{ validator }]}>
       {children}
     </Form.Item>
   )
@@ -116,7 +124,7 @@ function Fields<V extends object>(props: FormPageProps<V>) {
     try {
       fill((await load()) as Values)
       setFailure(undefined)
-      whole?.querySelector<HTMLElement>('.ant-form-item :is(input, textarea)')?.focus()
+      whole?.querySelector<HTMLElement>('.ant-form-item :is(input, textarea, [role=switch])')?.focus()
     } catch (thrown) {
       setFailure({ status: NEWER_EXISTS, message: asFailure(thrown).message })
     } finally {

@@ -16,7 +16,7 @@ Each network operator is a tenant. Its rows stand in the same tables as those of
 2. Start indexes with `tenant_id`.
 3. Write a row of it in `TenantIsolationIT` of the service. The test finds the tables in the catalogue of the database: a table without a row, without the policy or with a second way in fails.
 
-A service that finds an open table does not start and names it. Open means: no forced policy, a second policy for this login, a view with the rights of its owner, or a materialized view that this login may read. A service whose own login passes by the policies does not start either. Tables that are open on purpose stand in `contracts/rls-exceptions.txt` with the reason. Shared migrations stand in `platform/src/main/resources/db/platform` and share the numbers of the service: 1.1 now, 3 and 4 later. A service starts its own tables at 5.
+A service that finds an open table does not start and names it. Open means: no forced policy, a second policy for this login, a view with the rights of its owner, or a materialized view that this login may read. A service whose own login passes by the policies does not start either. Tables that are open on purpose stand in `contracts/rls-exceptions.txt` with the reason. Shared migrations stand in `platform/src/main/resources/db/platform` and share the numbers of the service: 1.1, 3 and 4. A service starts its own tables at 5.
 
 Partitions have no policy of their own; they are safe because nobody but the owner has a right on them, and the start checks that too.
 
@@ -29,6 +29,25 @@ Partitions have no policy of their own; they are safe because nobody but the own
 The relay that sends messages works for all tenants, so it has a login of its own (`<service>_relay`). It may read `outbox_event` and write the time of sending there, and nothing else.
 
 `tenant_ref` is the list of tenants that each service keeps for itself.
+
+## Operators and their settings
+The service `inventory` owns the list of operators. A platform administrator adds, suspends and opens them on the page Operators; the first start fills the list from `platform/src/main/resources/tenants.yaml`.
+
+- Each change goes out as `inventory.tenant-changed.v1`. Every service writes it into its `tenant_ref`, and a record with an older version changes nothing. `inventory` itself, and with it every new sign-in through the gateway, refuses a suspended operator at once; the other services do so when the record has reached them, which waits while Kafka is away. What the devices of a suspended operator send is still stored.
+- A service with an empty database knows the operators of `tenants.yaml` as active until it has read this topic.
+- After restoring the database of `inventory` alone, its versions can be lower than those of the other services. They keep the newer state and log a warning; raise `tenant.version` above theirs.
+- This record is the only one that may name an operator the service does not know yet.
+- The first administrator of a new operator is made on the computer that runs the stack: `scripts/people.py admin <short name>`.
+- The table `tenant` of `inventory` has no row level security, because it is the list of all. It has no `tenant_id` column, so the check at the start does not look at it, and it does not stand in `contracts/rls-exceptions.txt`. Only endpoints for `tenant:manage` read other rows than the caller's own; the endpoints for the own operator and its settings take the id from the token and from nowhere else.
+- What an operator may set is a closed list, `contracts/tenant-settings.yaml`, with type, limits and default. Anything else is refused with 422.
+- To act for the operator it changes, `inventory` uses `TenantSwitch`. A test of the architecture refuses it in every other service.
+
+`00000000-0000-0000-0000-000000000000` stands for the platform itself. It belongs to what platform administrators do and is refused in every record of Kafka and RabbitMQ.
+
+## A request that comes twice
+- A `POST` under `/api` needs an `Idempotency-Key` of 8 to 64 letters, digits, `-` or `_`. The change and its answer are stored in one transaction. The same request with the same key gets the same answer for 24 hours, with `Idempotency-Replayed: true`; another request with that key gets 422, and one that is still running 409.
+- Keys belong to one person of one operator, so nobody can fetch the answer of somebody else. The table keeps a hash of the request and the text of the answer: an endpoint must not answer with a secret.
+- `PUT`, `PATCH` and `DELETE` need `If-Match` with the `ETag` that was read last. Without it the answer is 428, and 412 when somebody else changed the thing meanwhile.
 
 ## The logins of the services on Kafka
 `contracts/topics.yaml` lists every topic with its owner, its settings and the groups that read it. `scripts/up.sh` runs the setup in `tools/brokers`, which makes the topics, one login per service (SCRAM-SHA-512) and the rules from that file. It can run again at any time: it repairs settings and takes away rules that are not in the file and logins that have no password in `secrets/`. It refuses to change the number of partitions, because that would mix up the order of the keys.
@@ -60,6 +79,9 @@ A new topic: add it to the file, start again with `scripts/up.sh`, and give it a
 - A job that fails is given back and comes again after 5 seconds to 5 minutes. After the first delivery and 8 repeats it lies in `<queue>.dlq`. While that queue cannot take it, RabbitMQ keeps it and tries again every 3 minutes. A job without its right operator goes there at once.
 - The login `operator` (password in `secrets/rabbitmq_operator`) may look at the numbers on http://localhost:21113 and nothing else. `scripts/queue.sh list` shows the same without a login.
 - Loading the file adds and changes, it does not remove: a queue or a login taken out of the list stays until it is deleted by hand.
+
+## The logins of the services on Redis
+`deploy/compose/redis/start.sh` makes a login for each service that uses Redis, each with its own keys. The gateway reaches `fl:sess:*` and `fl:rl:*`, `inventory` reaches `fl:<tenant>:inv:*`. Nobody may list keys, empty the store or read its settings.
 
 ## The network of the devices
 The network `devices` is internal: a container in it reaches `intake` and nothing else. Without that, Docker would let it reach every port that another container publishes on this computer.

@@ -1,17 +1,18 @@
 import { defineConfig } from 'orval'
 
-export default defineConfig({
-  fault: {
-    input: '../contracts/openapi/fault.yaml',
+function client(service: string) {
+  return {
+    input: `../contracts/openapi/${service}.yaml`,
     output: {
-      target: 'target/generated/fault.ts',
-      client: 'react-query',
-      httpClient: 'fetch',
-      clean: true,
+      target: `target/generated/${service}.ts`,
+      client: 'react-query' as const,
+      httpClient: 'fetch' as const,
       override: {
         mutator: { path: 'src/api/request.ts', name: 'request' },
         fetch: { includeHttpResponseReturnType: false },
       },
     },
-  },
-})
+  }
+}
+
+export default defineConfig({ fault: client('fault'), inventory: client('inventory') })

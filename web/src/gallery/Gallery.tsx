@@ -2,10 +2,13 @@ import type { ReactNode } from 'react'
 import { useParams } from 'react-router'
 import {
   Amount,
+  AmountInput,
   AppFrame,
   Button,
+  Choice,
   ConfirmAction,
   DataTable,
+  Facts,
   Flex,
   FormField,
   FormPage,
@@ -16,6 +19,7 @@ import {
   PartBoundary,
   StateView,
   StatusTag,
+  Toggle,
   UiProvider,
   useAddress,
   When,
@@ -202,7 +206,7 @@ function SiteForm({ onSave }: { onSave: () => Promise<unknown> }) {
       <FormField name="name" label="Name">
         <Input />
       </FormField>
-      <FormField name="address" label="Address range">
+      <FormField name="address" label="Address range" help="Devices of the site have addresses in it.">
         <Input />
       </FormField>
     </FormPage>
@@ -230,6 +234,25 @@ function Forms() {
       </Case>
       <Case title="Saved">
         <SiteForm onSave={() => Promise.resolve()} />
+      </Case>
+      <Case title="Kinds of fields">
+        <FormPage submit="Save rules" saved="Rules saved." initial={{ quiet: true, loud: false, hold: 3600, room: 'Halberg tower' }} onSave={() => Promise.resolve()}>
+          <FormField name="quiet" label="Keep quiet at night" help="A critical alarm still calls somebody. Normally on.">
+            <Toggle />
+          </FormField>
+          <FormField name="loud" label="Ring in the control room">
+            <Toggle />
+          </FormField>
+          <FormField name="hold" label="Hold a page for" help="From 0 to 3,600, normally 15.">
+            <AmountInput unit="seconds" />
+          </FormField>
+          <FormField name="room" label="Site">
+            <Choice options={['Halberg tower', 'Ostrel exchange']} />
+          </FormField>
+          <FormField name="nothing" label="Second site">
+            <Choice options={[]} />
+          </FormField>
+        </FormPage>
       </Case>
     </>
   )
@@ -259,7 +282,11 @@ function Values() {
         <Flex vertical gap="small">
           <IdText id="AL-004112" />
           <IdText id="019430c2-7a00-7000-8000-00000000beef" />
+          <IdText id="scripts/people.py admin halberg-regional-exchange" whole />
         </Flex>
+      </Case>
+      <Case title="Facts of a thing">
+        <Facts facts={{ Site: 'Halberg tower, north mast', 'Time zone': 'Europe/Copenhagen', Repeats: <Amount value={0} /> }} />
       </Case>
       <Case title="States of an alarm">
         <Flex vertical gap="small">
@@ -284,6 +311,9 @@ function Actions() {
           <Button type="link">Clear filters</Button>
           <Button disabled>Not possible now</Button>
         </Flex>
+      </Case>
+      <Case title="Can be undone">
+        <ConfirmAction action="Shelve alarm" object="AL-004005" effect="It leaves the list for one hour." harmless onConfirm={() => Promise.resolve()} />
       </Case>
       <Case title="Cannot be undone">
         <ConfirmAction

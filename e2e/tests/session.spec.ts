@@ -1,20 +1,6 @@
-import { expect, test, type Page } from '@playwright/test'
-import { seriousFindings } from './axe.ts'
+import { expect, test } from '@playwright/test'
+import { fitsEverywhere } from './fits.ts'
 import { giveCode, givePassword, NOBODY } from './people.ts'
-
-async function fits(page: Page, width: number) {
-  await page.setViewportSize({ width, height: 900 })
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
-}
-
-async function fitsEverywhere(page: Page) {
-  await fits(page, 1440)
-  await fits(page, 1280)
-  await fits(page, 768)
-  await fits(page, 390)
-  await page.setViewportSize({ width: 1440, height: 900 })
-  expect(await seriousFindings(page)).toEqual([])
-}
 
 test.describe('with a session', () => {
   test('a page without its permission names the permission', async ({ page }) => {
