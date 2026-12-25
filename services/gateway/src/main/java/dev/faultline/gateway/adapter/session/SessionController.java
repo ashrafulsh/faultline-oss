@@ -2,8 +2,8 @@ package dev.faultline.gateway.adapter.session;
 
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
+import dev.faultline.gateway.adapter.session.Tenants.Operator;
 import dev.faultline.platform.identity.Permission;
-import dev.faultline.platform.tenancy.Tenant;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import java.text.ParseException;
@@ -11,7 +11,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
-import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -36,8 +35,6 @@ class SessionController {
   }
 
   record User(String id, String name, List<String> roles) {}
-
-  record Operator(UUID id, String slug, String name, String zone) {}
 
   record Session(
       User user,
@@ -65,14 +62,10 @@ class SessionController {
     String tenant = token.getStringClaim("tenant_id");
     return new Session(
         new User(person.getSubject(), person.getFullName(), roles),
-        tenant == null ? null : operator(tenants.active(tenant)),
+        tenant == null ? null : tenants.of(tenant, authorization),
         Permission.codesOf(roles),
         csrf.getToken(),
         session.getMaxInactiveInterval(),
         LONGEST_LOGIN.minusMillis(clock.millis() - session.getCreationTime()).toSeconds());
-  }
-
-  private static Operator operator(Tenant tenant) {
-    return new Operator(tenant.id(), tenant.slug(), tenant.name(), tenant.zone());
   }
 }

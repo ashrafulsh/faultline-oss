@@ -40,6 +40,17 @@ class OutagesIT extends SignedInPeople {
   }
 
   @Test
+  void openSessionKeepsItsOperatorWhileInventoryIsAway() {
+    try (TestBrowser browser = new TestBrowser()) {
+      signIn(browser, "mira.holt", "/");
+      session(browser);
+      inventoryAway = true;
+
+      assertThat(session(browser).at("/tenant/slug").asString()).isEqualTo("veldmark");
+    }
+  }
+
+  @Test
   void loginWithoutKeycloakEndsOnAPageAndNotInALoop() {
     LocalKeycloak.pause();
     try (TestBrowser browser = new TestBrowser()) {

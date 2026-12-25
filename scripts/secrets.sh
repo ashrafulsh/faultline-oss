@@ -2,7 +2,7 @@
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-names=(postgres_superuser postgres_fault_{owner,app,relay} postgres_keycloak_owner keycloak_{admin,gateway_client,scripts_client,replay_client} kafka_{intake,fault} rabbitmq_{intake,fault,operator} redis_{gateway,operator} gateway_session_key)
+names=(postgres_superuser postgres_{inventory,fault}_{owner,app,relay} postgres_keycloak_owner keycloak_{admin,gateway_client,scripts_client,replay_client} kafka_{intake,inventory,fault} rabbitmq_{intake,inventory,fault,operator} redis_{gateway,inventory,operator} gateway_session_key)
 
 mkdir -p "$secrets_dir"
 chmod 700 "$secrets_dir"

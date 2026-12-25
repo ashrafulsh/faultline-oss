@@ -3,10 +3,12 @@ package dev.faultline.gateway.adapter.session;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import dev.faultline.gateway.GatewayServices;
 import dev.faultline.platformtest.LocalKeycloak;
 import dev.faultline.platformtest.TestBrowser;
+import dev.faultline.platformtest.TestIdentity;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.InetAddress;
@@ -19,6 +21,7 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,7 +49,16 @@ abstract class SignedInPeople {
   static final String GATEWAY = LocalKeycloak.gatewayAddress();
   static final List<Map<String, List<String>>> ARRIVED = new CopyOnWriteArrayList<>();
 
-  private static final HttpServer FAULT = fault();
+  static final Map<String, String> TENANTS =
+      Map.of(
+          TestIdentity.VELDMARK.toString(),
+          tenant(TestIdentity.VELDMARK, "veldmark", "Veldmark Telecom", "Europe/Copenhagen"),
+          TestIdentity.OSTREL.toString(),
+          tenant(TestIdentity.OSTREL, "ostrel", "Ostrel Fiber", "Europe/Lisbon"));
+
+  static volatile boolean inventoryAway;
+
+  private static final HttpServer SERVICES = services();
 
   @Autowired StringRedisTemplate redis;
   SessionRepository<Session> sessions;
@@ -59,13 +71,16 @@ abstract class SignedInPeople {
 
   @DynamicPropertySource
   static void pointAtTheStub(DynamicPropertyRegistry settings) {
-    settings.add("FAULT_ADDRESS", () -> "127.0.0.1:" + FAULT.getAddress().getPort());
+    String address = "127.0.0.1:" + SERVICES.getAddress().getPort();
+    settings.add("FAULT_ADDRESS", () -> address);
+    settings.add("INVENTORY_ADDRESS", () -> address);
   }
 
   @BeforeEach
   void forgetEarlierLogins() {
     redis.delete("fl:rl:login:127.0.0.1");
     ARRIVED.clear();
+    inventoryAway = false;
   }
 
   static HttpResponse<String> signIn(TestBrowser browser, String person, String returnTo) {
@@ -139,11 +154,27 @@ abstract class SignedInPeople {
     }
   }
 
-  private static HttpServer fault() {
+  private static String tenant(UUID id, String slug, String name, String zone) {
+    return JSON.writeValueAsString(
+        Map.of("id", id, "slug", slug, "name", name, "zone", zone, "status", "ACTIVE"));
+  }
+
+  private static void ownTenant(HttpExchange exchange) throws IOException {
+    String token = exchange.getRequestHeaders().getFirst("Authorization").split("[.]")[1];
+    String tenant = JSON.readTree(Base64.getUrlDecoder().decode(token)).get("tenant_id").asString();
+    byte[] answer = TENANTS.get(tenant).getBytes(UTF_8);
+    exchange.getResponseHeaders().add("Content-Type", "application/json");
+    exchange.sendResponseHeaders(inventoryAway ? 503 : 200, answer.length);
+    exchange.getResponseBody().write(answer);
+    exchange.close();
+  }
+
+  private static HttpServer services() {
     try {
       HttpServer server =
           HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
       server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
+      server.createContext("/api/inventory/v1/tenant", SignedInPeople::ownTenant);
       server.createContext(
           "/",
           exchange -> {

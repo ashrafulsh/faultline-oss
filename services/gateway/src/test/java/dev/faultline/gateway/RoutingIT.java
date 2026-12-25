@@ -48,7 +48,9 @@ class RoutingIT {
 
   @DynamicPropertySource
   static void pointAtTheStub(DynamicPropertyRegistry settings) {
-    settings.add("FAULT_ADDRESS", () -> "127.0.0.1:" + FAULT.getAddress().getPort());
+    String address = "127.0.0.1:" + FAULT.getAddress().getPort();
+    settings.add("FAULT_ADDRESS", () -> address);
+    settings.add("INVENTORY_ADDRESS", () -> address);
   }
 
   @AfterAll
@@ -68,6 +70,20 @@ class RoutingIT {
         .isCreated()
         .expectBody(String.class)
         .isEqualTo("POST /api/fault/v1/slice-events?from=console {\"body\":\"hello\"}");
+  }
+
+  @Test
+  void inventoryPathReachesInventoryUnchanged() {
+    client
+        .patch()
+        .uri("/api/inventory/v1/tenants/7")
+        .contentType(MediaType.APPLICATION_JSON)
+        .body("{\"status\":\"ACTIVE\"}")
+        .exchange()
+        .expectStatus()
+        .isCreated()
+        .expectBody(String.class)
+        .isEqualTo("PATCH /api/inventory/v1/tenants/7 {\"status\":\"ACTIVE\"}");
   }
 
   @ParameterizedTest
@@ -94,6 +110,8 @@ class RoutingIT {
         "/events",
         "/events/",
         "/admin/access",
+        "/admin/tenants",
+        "/admin/settings",
         "/sign-in/failed",
         "/sign-in/ended"
       })

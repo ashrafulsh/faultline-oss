@@ -2,7 +2,7 @@
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-declare -A profile_mib=([core]=3904 [full]=3904)
+declare -A profile_mib=([core]=4352 [full]=4352)
 first_port=21100
 last_port=21199
 spare_mib=512

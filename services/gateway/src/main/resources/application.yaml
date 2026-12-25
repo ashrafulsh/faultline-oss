@@ -12,7 +12,7 @@ spring:
   application:
     name: gateway
   config:
-    import: [classpath:platform.yaml, classpath:tenants.yaml]
+    import: classpath:platform.yaml
   data:
     redis:
       url: redis://gateway:${redis_gateway}@${REDIS_ADDRESS:127.0.0.1:21114}
@@ -28,6 +28,10 @@ spring:
       server:
         webmvc:
           routes:
+            - id: inventory
+              uri: http://${INVENTORY_ADDRESS:127.0.0.1:21103}
+              predicates:
+                - Path=/api/inventory/**
             - id: fault
               uri: http://${FAULT_ADDRESS:127.0.0.1:21104}
               predicates:
@@ -46,6 +50,7 @@ faultline:
     address: ${GATEWAY_ADDRESS:http://localhost:21100}
     issuer: ${IDENTITY_ISSUER:http://localhost:21101/realms/faultline}
     keycloak: ${KEYCLOAK_ADDRESS:http://127.0.0.1:21101}
+    inventory: http://${INVENTORY_ADDRESS:127.0.0.1:21103}
     client-secret: ${keycloak_gateway_client}
     session-key: ${gateway_session_key}
     logins-per-minute: 10

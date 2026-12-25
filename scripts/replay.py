@@ -9,7 +9,7 @@ import sys
 sys.dont_write_bytecode = True
 from people import token
 
-PORTS = {"intake": 21107, "fault": 21104}
+PORTS = {"intake": 21107, "inventory": 21103, "fault": 21104}
 
 def moment(text):
     try:

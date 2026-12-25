@@ -54,7 +54,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        modules: [":brokers,:platform,:platform-test,:gateway,:spikes", ":intake", ":fault"]
+        modules: [":brokers,:platform,:platform-test,:gateway,:spikes", ":intake", ":inventory", ":fault"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -77,7 +77,7 @@ jobs:
         with: { name: jars, path: . }
       - run: scripts/build.sh images
       - run: scripts/scan.sh images
-      - run: docker save faultline/gateway:local faultline/intake:local faultline/fault:local faultline/brokers:local | zstd -T0 -o images.tar.zst
+      - run: docker save faultline/gateway:local faultline/intake:local faultline/inventory:local faultline/fault:local faultline/brokers:local | zstd -T0 -o images.tar.zst
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: images, path: images.tar.zst, if-no-files-found: error, retention-days: 3, compression-level: 0 }
 
