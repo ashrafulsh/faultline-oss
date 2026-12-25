@@ -14,8 +14,10 @@ import dev.faultline.fixture.application.ApplicationUsingAdapter;
 import dev.faultline.fixture.config.ConfigurationMakingTheClock;
 import dev.faultline.fixture.domain.CleanDomain;
 import dev.faultline.fixture.domain.DomainUsingSpring;
+import dev.faultline.fixture.other.ActsForAnotherTenant;
 import dev.faultline.fixture.other.UsesAnotherService;
 import dev.faultline.fixture.other.UsesThePlatform;
+import dev.faultline.inventory.ChangesOperators;
 import dev.faultline.neighbour.NeighbourType;
 import dev.faultline.platform.PlatformType;
 import org.junit.jupiter.api.Test;
@@ -66,6 +68,13 @@ class ArchitectureRulesTest {
     assertViolated(
         ArchitectureRules.everyStatementRunsInATransaction(), RowsWithoutATransaction.class);
     assertHeld(ArchitectureRules.everyStatementRunsInATransaction(), RowsInATransaction.class);
+  }
+
+  @Test
+  void onlyInventoryMayActForAnotherTenant() {
+    assertViolated(
+        ArchitectureRules.onlyInventoryActsForAnotherTenant(), ActsForAnotherTenant.class);
+    assertHeld(ArchitectureRules.onlyInventoryActsForAnotherTenant(), ChangesOperators.class);
   }
 
   private static void assertViolated(ArchRule rule, Class<?>... classes) {

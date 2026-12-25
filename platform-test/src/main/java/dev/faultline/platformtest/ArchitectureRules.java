@@ -27,6 +27,7 @@ public final class ArchitectureRules {
           "org.springframework.jdbc.core.JdbcTemplate",
           "org.springframework.jdbc.core.simple.JdbcClient",
           "javax.sql.DataSource");
+  private static final String TENANT_SWITCH = "dev.faultline.platform.tenancy.TenantSwitch";
   private static final String CLOCK = "java.time.Clock";
 
   private static final DescribedPredicate<JavaAccess<?>> READS_THE_WALL_CLOCK =
@@ -44,7 +45,8 @@ public final class ArchitectureRules {
         innerLayersIgnoreAdapters(),
         servicesIgnoreEachOther(),
         timeComesFromTheInjectedClock(),
-        everyStatementRunsInATransaction());
+        everyStatementRunsInATransaction(),
+        onlyInventoryActsForAnotherTenant());
   }
 
   public static ArchRule domainUsesOnlyJava() {
@@ -92,6 +94,17 @@ public final class ArchitectureRules {
         .should()
         .beAnnotatedWith("org.springframework.transaction.annotation.Transactional")
         .because("the tenant is set when a transaction begins")
+        .allowEmptyShould(true);
+  }
+
+  public static ArchRule onlyInventoryActsForAnotherTenant() {
+    return noClasses()
+        .that()
+        .resideOutsideOfPackages(PLATFORM, "dev.faultline.inventory..")
+        .should()
+        .dependOnClassesThat()
+        .haveFullyQualifiedName(TENANT_SWITCH)
+        .because("a platform administrator changes operators in one service only")
         .allowEmptyShould(true);
   }
 

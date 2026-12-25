@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
+import dev.faultline.platform.tenancy.Tenant;
 import dev.faultline.platform.tenancy.TenantContext;
 import dev.faultline.platform.tenancy.TenantDirectory;
 import java.sql.Connection;
@@ -136,6 +137,47 @@ class OutboxIT extends MessagingTest {
 
     assertThat(rows(VELDMARK, locked)).isOne();
     assertThat(rows(OSTREL, other)).isZero();
+  }
+
+  @Test
+  void storedAnswersOfPostsAreForgottenAfterADay() {
+    String old = UUID.randomUUID().toString();
+    String young = UUID.randomUUID().toString();
+    for (UUID tenant : List.of(VELDMARK, Tenant.PLATFORM)) {
+      answered(tenant, old, "24 hours 1 minute");
+      answered(tenant, young, "23 hours");
+    }
+
+    new Housekeeping(database, transaction, tenants, Clock.systemUTC()).tidy();
+
+    assertThat(List.of(VELDMARK, Tenant.PLATFORM))
+        .allSatisfy(
+            tenant ->
+                assertThat(
+                        effects.inTenant(
+                            tenant,
+                            () ->
+                                database
+                                    .sql("select key from idempotency_key where key in (?, ?)")
+                                    .params(old, young)
+                                    .query(String.class)
+                                    .list()))
+                    .containsExactly(young));
+  }
+
+  private void answered(UUID tenant, String key, String age) {
+    effects.inTenant(
+        tenant,
+        () ->
+            database
+                .sql(
+                    """
+                    insert into idempotency_key
+                      (tenant_id, actor, key, request_hash, status, headers, body, created_at)
+                    values (?, 'somebody', ?, '', 201, '{}', '', now() - ?::interval)
+                    """)
+                .params(tenant, key, age)
+                .update());
   }
 
   @Test

@@ -102,6 +102,12 @@ class MessagingAutoConfiguration {
   }
 
   @Bean
+  TenantListener tenantListener(
+      @Value("${spring.application.name}") String service, TenantDirectory tenants) {
+    return new TenantListener(service, tenants);
+  }
+
+  @Bean
   EventConsumers eventConsumers(
       ObjectProvider<EventConsumer> consumers,
       MessageWork work,

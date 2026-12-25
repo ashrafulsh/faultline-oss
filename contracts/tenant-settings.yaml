@@ -1,0 +1,35 @@
+settings:
+  - key: allowLegacySnmp
+    type: boolean
+    default: false
+    title: Accept SNMP version 2c
+    help: Version 2c sends its password in clear. Only sources registered with their address may use it.
+  - key: autoTicket
+    type: boolean
+    default: true
+    title: Open tickets on their own
+    help: A critical alarm that stays open gets a ticket without anybody asking for it.
+  - key: autoTicketAfterSeconds
+    type: integer
+    default: 180
+    minimum: 60
+    maximum: 3600
+    unit: seconds
+    title: Open the ticket after
+    help: How long the alarm must stay open first.
+  - key: pagingHoldSeconds
+    type: integer
+    default: 15
+    minimum: 0
+    maximum: 60
+    unit: seconds
+    title: Hold a page for
+    help: Alarms that arrive in this time go out as one page.
+  - key: pagingHoldEmergencySeconds
+    type: integer
+    default: 5
+    minimum: 0
+    maximum: 60
+    unit: seconds
+    title: Hold an emergency page for
+    help: The same for alarms that touch an emergency service.
