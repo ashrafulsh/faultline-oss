@@ -76,6 +76,7 @@ A new topic: add it to the file, start again with `scripts/up.sh`, and give it a
 
 - Each queue has an exchange of the same name. A service may write to the exchanges of its queues and read its own queues. The exchange without a name, which reaches every queue, is closed to all.
 - No service may make or change a queue.
+- `intake` has a login but does not get its password yet, because it sends no jobs.
 - A job that fails is given back and comes again after 5 seconds to 5 minutes. After the first delivery and 8 repeats it lies in `<queue>.dlq`. While that queue cannot take it, RabbitMQ keeps it and tries again every 3 minutes. A job without its right operator goes there at once.
 - The login `operator` (password in `secrets/rabbitmq_operator`) may look at the numbers on http://localhost:21113 and nothing else. `scripts/queue.sh list` shows the same without a login.
 - Loading the file adds and changes, it does not remove: a queue or a login taken out of the list stays until it is deleted by hand.
@@ -84,7 +85,7 @@ A new topic: add it to the file, start again with `scripts/up.sh`, and give it a
 `deploy/compose/redis/start.sh` makes a login for each service that uses Redis, each with its own keys. The gateway reaches `fl:sess:*` and `fl:rl:*`, `inventory` reaches `fl:<tenant>:inv:*`. Nobody may list keys, empty the store or read its settings.
 
 ## The network of the devices
-The network `devices` is internal: a container in it reaches `intake` and nothing else. Without that, Docker would let it reach every port that another container publishes on this computer.
+The network `devices` is internal: a container in it reaches the syslog port of `intake` and nothing else; the HTTP port of `intake` listens on 127.0.0.1 inside its container only. Without that, Docker would let it reach every port that another container publishes on this computer.
 
 ## People and roles
 Keycloak keeps the logins in the realm `faultline` (`deploy/compose/keycloak/realm.json`). A person belongs to one tenant and has one role; platform administrators have no tenant.

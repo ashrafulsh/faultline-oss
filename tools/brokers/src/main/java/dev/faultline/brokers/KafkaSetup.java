@@ -30,6 +30,8 @@ public final class KafkaSetup {
 
   private static final Duration DEAD_LETTERS_KEPT = Duration.ofDays(14);
   private static final Duration SEGMENT = Duration.ofDays(1);
+  private static final String MOST_BYTES = Long.toString(1L << 30);
+  private static final String SEGMENT_BYTES = Long.toString(1L << 27);
   private static final int ITERATIONS = 4_096;
   private static final Duration BETWEEN_LOOKS = Duration.ofMillis(100);
   private static final int MOST_LOOKS = 300;
@@ -77,6 +79,10 @@ public final class KafkaSetup {
         TopicConfig.CLEANUP_POLICY_DELETE,
         TopicConfig.RETENTION_MS_CONFIG,
         millis(time),
+        TopicConfig.RETENTION_BYTES_CONFIG,
+        MOST_BYTES,
+        TopicConfig.SEGMENT_BYTES_CONFIG,
+        SEGMENT_BYTES,
         TopicConfig.SEGMENT_MS_CONFIG,
         millis(SEGMENT));
   }

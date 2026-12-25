@@ -2,12 +2,15 @@ package dev.faultline.gateway;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.time.Duration;
 import java.util.concurrent.Executors;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
@@ -19,6 +22,7 @@ import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTe
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Bean;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -39,6 +43,8 @@ class RoutingIT {
   private static final HttpServer FAULT = fault();
 
   private final RestTestClient client;
+
+  @LocalServerPort private int port;
 
   @Autowired
   RoutingIT(RestTestClient client) {
@@ -81,6 +87,35 @@ class RoutingIT {
         .exchange()
         .expectBody(String.class)
         .isEqualTo("[127.0.0.1]");
+  }
+
+  @Test
+  void callerCannotMakeTheGatewayForgetTheAddress() throws IOException {
+    assertThat(
+            spoken(
+                """
+                GET /api/fault/who-asks HTTP/1.1
+                Host: 127.0.0.1
+                Authorization: Bearer of.a.program
+                Connection: X-Faultline-Client, close
+
+                """))
+        .contains(" 201 ")
+        .endsWith("[127.0.0.1]");
+  }
+
+  @Test
+  void callerThatNeverFinishesItsRequestIsHungUpOn() {
+    assertTimeoutPreemptively(
+        Duration.ofSeconds(12), () -> assertThat(spoken("GET / HTTP/1.1\nHost: x\n")).isEmpty());
+  }
+
+  private String spoken(String request) throws IOException {
+    try (Socket line = new Socket(InetAddress.getLoopbackAddress(), port)) {
+      line.setSoTimeout(15_000);
+      line.getOutputStream().write(request.replace("\n", "\r\n").getBytes(UTF_8));
+      return new String(line.getInputStream().readAllBytes(), UTF_8).strip();
+    }
   }
 
   @Test

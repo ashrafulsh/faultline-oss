@@ -2,7 +2,7 @@
 
 ## What people see
 
-New alarms show up late, or changes of an operator arrive late. Nothing is lost as long as the reader catches up within 3 days; after that Kafka removes the raw events.
+New alarms show up late, or changes of an operator arrive late. Nothing is lost as long as the reader catches up within 3 days; after that, or when they fill 1 GiB in a partition, Kafka removes the raw events.
 
 ## How to confirm it
 

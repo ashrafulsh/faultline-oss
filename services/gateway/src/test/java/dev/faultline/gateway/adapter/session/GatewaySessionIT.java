@@ -340,13 +340,14 @@ class GatewaySessionIT extends SignedInPeople {
     }
   }
 
-  @Test
-  void anotherSiteCannotSignAPersonOut() {
+  @ParameterizedTest
+  @ValueSource(strings = {"/login", "/%6Cogin"})
+  void anotherSiteCannotSignAPersonOut(String address) {
     try (TestBrowser browser = new TestBrowser()) {
       signIn(browser, "mira.holt", "/");
       String cookie = browser.cookies().get("FLSESSION");
 
-      browser.get(GATEWAY + "/login", Map.of("Sec-Fetch-Site", "cross-site"));
+      browser.get(GATEWAY + address, Map.of("Sec-Fetch-Site", "cross-site"));
 
       assertThat(browser.cookies().get("FLSESSION")).isEqualTo(cookie);
       session(browser);

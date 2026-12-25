@@ -6,7 +6,7 @@ Mostly nothing. One change or alarm is missing on a page. A service tried the me
 
 ## How to confirm it
 
-The dashboard Messaging shows the service and the reader. Events lie in `<topic>.dlt.<reader>` for 14 days, jobs in `<queue>.dlq` without an end.
+The dashboard Messaging shows the service and the reader. Events lie in `<topic>.dlt.<reader>` for 14 days, at most 1 GiB of them, jobs in `<queue>.dlq` without an end.
 
 ```
 scripts/topic.sh intake.raw-event.v1.dlt.fault-normaliser 5
