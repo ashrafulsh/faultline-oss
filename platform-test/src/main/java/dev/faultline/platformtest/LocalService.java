@@ -22,6 +22,7 @@ public enum LocalService {
   LocalService(
       GenericContainer<?> container, Function<GenericContainer<?>, Map<String, String>> settings) {
     this.container = container;
+    container.withStartupAttempts(3);
     this.settings = settings;
   }
 

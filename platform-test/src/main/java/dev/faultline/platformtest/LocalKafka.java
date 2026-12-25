@@ -41,7 +41,6 @@ public final class LocalKafka extends GenericContainer<LocalKafka> {
           "until [ -f /port ]; do sleep 0.1; done; HOST_PORT=$(cat /port) exec bash /start.sh"
         });
     waitingFor(Wait.forLogMessage(".*Transitioning from RECOVERY to RUNNING.*", 1));
-    withStartupAttempts(3);
     setPortBindings(List.of("127.0.0.1::" + PORT));
     addExposedPort(PORT);
   }
