@@ -4,8 +4,10 @@ import dev.faultline.inventory.domain.NewTenant;
 import dev.faultline.inventory.domain.Tenant;
 import dev.faultline.inventory.domain.Tenant.Status;
 import dev.faultline.platform.Uuid7;
+import dev.faultline.platform.audit.Audit;
 import dev.faultline.platform.messaging.Event;
 import dev.faultline.platform.messaging.Outbox;
+import dev.faultline.platform.tenancy.SettingRules;
 import dev.faultline.platform.tenancy.TenantDirectory;
 import dev.faultline.platform.tenancy.TenantSwitch;
 import dev.faultline.platform.web.Problems;
@@ -26,11 +28,13 @@ import tools.jackson.databind.json.JsonMapper;
 @Transactional
 public class Tenants {
 
+  private static final String OBJECT = "tenant";
   private static final String TOPIC = "inventory.tenant-changed.v1";
 
   private final TenantStore store;
   private final TenantSwitch tenants;
   private final TenantDirectory directory;
+  private final Audit audit;
   private final Outbox outbox;
   private final JsonMapper json;
   private final Clock clock;
@@ -39,16 +43,20 @@ public class Tenants {
       TenantStore store,
       TenantSwitch tenants,
       TenantDirectory directory,
+      Audit audit,
       Outbox outbox,
       JsonMapper json,
       Clock clock) {
     this.store = store;
     this.tenants = tenants;
     this.directory = directory;
+    this.audit = audit;
     this.outbox = outbox;
     this.json = json;
     this.clock = clock;
   }
+
+  private record Seen(String slug, String name, String zone, Status status) {}
 
   record Changed(
       UUID tenantId,
@@ -78,6 +86,7 @@ public class Tenants {
           "slug-taken",
           "Another operator has the short name " + wanted.slug());
     }
+    audit.record("tenant.created", OBJECT, tenant.id().toString(), null, seen(tenant), null);
     announce(tenant, now);
     return tenant;
   }
@@ -92,24 +101,46 @@ public class Tenants {
 
   public Tenant changeStatus(UUID id, int version, Status status) {
     Instant now = now();
-    return changed(id, store.changeStatus(id, version, status, now), now);
+    Tenant before = expected(id, version);
+    Tenant after = changed(store.changeStatus(id, version, status, now), now);
+    audit.record("tenant.status-changed", OBJECT, id.toString(), seen(before), seen(after), null);
+    return after;
   }
 
   public Tenant changeSettings(UUID id, int version, Map<String, Object> settings) {
     Instant now = now();
-    return changed(id, store.changeSettings(id, version, settings, now), now);
+    Tenant before = expected(id, version);
+    Tenant after = changed(store.changeSettings(id, version, settings, now), now);
+    audit.record(
+        "tenant.settings-changed",
+        OBJECT,
+        id.toString(),
+        SettingRules.withDefaults(before.settings()),
+        SettingRules.withDefaults(after.settings()),
+        null);
+    return after;
   }
 
   private Instant now() {
     return clock.instant().truncatedTo(ChronoUnit.MICROS);
   }
 
-  private Tenant changed(UUID id, Optional<Tenant> changed, Instant now) {
-    Tenant tenant =
-        changed.orElseThrow(
-            () -> store.find(id).isPresent() ? Versions.changedMeanwhile() : unknown());
+  private Tenant expected(UUID id, int version) {
+    Tenant tenant = get(id);
+    if (tenant.version() != version) {
+      throw Versions.changedMeanwhile();
+    }
+    return tenant;
+  }
+
+  private Tenant changed(Optional<Tenant> changed, Instant now) {
+    Tenant tenant = changed.orElseThrow(Versions::changedMeanwhile);
     announce(tenant, now);
     return tenant;
+  }
+
+  private static Seen seen(Tenant tenant) {
+    return new Seen(tenant.slug(), tenant.name(), tenant.zone(), tenant.status());
   }
 
   private void announce(Tenant tenant, Instant now) {

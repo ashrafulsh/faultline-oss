@@ -5,6 +5,8 @@ import static dev.faultline.platformtest.TestIdentity.VELDMARK;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.faultline.platform.tenancy.ProbeServices;
+import dev.faultline.platform.tenancy.Tenant;
+import dev.faultline.platform.tenancy.TenantContext;
 import dev.faultline.platformtest.LocalService;
 import dev.faultline.platformtest.TestIdentity;
 import java.sql.DriverManager;
@@ -30,6 +32,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.test.web.servlet.client.RestTestClient.ResponseSpec;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @AutoConfigureRestTestClient
@@ -40,6 +43,7 @@ class IdentityIT {
 
   @Autowired private RestTestClient client;
   @Autowired private JdbcClient database;
+  @Autowired private TransactionTemplate transaction;
 
   @Value("${spring.datasource.url}")
   private String url;
@@ -136,12 +140,44 @@ class IdentityIT {
   }
 
   @Test
+  void refusedChangeLeavesAnEntryAndARefusedReadDoesNot() {
+    String person = "person-" + UUID.randomUUID();
+    String token =
+        PEOPLE.token(
+            Map.of(
+                "tenant_id",
+                VELDMARK.toString(),
+                "roles",
+                List.of("auditor"),
+                "preferred_username",
+                person));
+    refused(get("/probe/every-ticket", token), 403, "permission-denied");
+    refused(
+        call(HttpMethod.POST, "/probe/acknowledge", "{\"number\":1}", token),
+        403,
+        "permission-denied");
+
+    List<String> entries =
+        TenantContext.call(
+            VELDMARK,
+            () ->
+                transaction.execute(
+                    begun ->
+                        database
+                            .sql("select object_id from audit_event where actor_name = ?")
+                            .param(person)
+                            .query(String.class)
+                            .list()));
+    assertThat(entries).containsExactly("alarm:ack");
+  }
+
+  @Test
   void platformAdministratorReachesPlatformEndpointsOnly() {
-    sees(get("/probe/platform", PEOPLE.withoutTenant("platform_admin")), null);
+    sees(get("/probe/platform", PEOPLE.withoutTenant("platform_admin")), Tenant.PLATFORM);
     refused(
         get("/probe/anybody", PEOPLE.withoutTenant("platform_admin")), 403, "permission-denied");
     refused(get("/probe/platform", PEOPLE.withoutTenant("auditor")), 403, "permission-denied");
-    sees(get("/probe/platform-page", PEOPLE.withoutTenant("platform_admin")), null);
+    sees(get("/probe/platform-page", PEOPLE.withoutTenant("platform_admin")), Tenant.PLATFORM);
     refused(
         get("/probe/platform-page", PEOPLE.withoutTenant("noc_operator")),
         403,

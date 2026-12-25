@@ -370,6 +370,12 @@ section :is(.fl-table-tools, .fl-bones-rows .ant-skeleton) {
   flex: 1 1 200px;
   max-width: 320px;
 }
+.fl-filter-day {
+  flex: 0 0 150px;
+}
+.fl-filter-day input {
+  height: 32px;
+}
 .fl-filter-choice {
   flex: 0 1 160px;
 }
@@ -384,6 +390,35 @@ section :is(.fl-table-tools, .fl-bones-rows .ant-skeleton) {
 }
 .fl-form .fl-amount-input {
   width: 160px;
+}
+.fl-difference {
+  width: 100%;
+  margin-bottom: var(--fl-space-5);
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.fl-difference :is(th, td) {
+  padding: var(--fl-space-1) var(--fl-space-3) var(--fl-space-1) 0;
+  border-bottom: 1px solid var(--fl-line);
+  overflow-wrap: anywhere;
+  text-align: left;
+  vertical-align: top;
+}
+.fl-difference th {
+  color: var(--fl-muted);
+  font-weight: 400;
+}
+.fl-difference thead th {
+  font-size: var(--fl-text-small);
+}
+.fl-difference tr:not(.fl-changed) td {
+  color: var(--fl-muted);
+}
+.fl-difference .fl-changed td:last-child {
+  font-weight: 600;
+}
+.fl-content > p.fl-result {
+  margin-block: 0 var(--fl-space-4);
 }
 .fl-facts {
   display: grid;

@@ -6,6 +6,7 @@ import com.nimbusds.jose.jwk.source.RateLimitReachedException;
 import com.nimbusds.jose.proc.SecurityContext;
 import com.nimbusds.jose.util.DefaultResourceRetriever;
 import com.nimbusds.jose.util.health.HealthStatus;
+import dev.faultline.platform.audit.Audit;
 import dev.faultline.platform.tenancy.TenantDirectory;
 import dev.faultline.platform.web.Problems;
 import jakarta.servlet.DispatcherType;
@@ -226,11 +227,11 @@ class IdentityAutoConfiguration {
   }
 
   @Bean
-  WebMvcConfigurer checksPermissions() {
+  WebMvcConfigurer checksPermissions(ObjectProvider<Audit> audit) {
     return new WebMvcConfigurer() {
       @Override
       public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(new PermissionCheck());
+        registry.addInterceptor(new PermissionCheck(audit::getIfAvailable));
       }
     };
   }

@@ -197,9 +197,11 @@ class GatewaySessionIT extends SignedInPeople {
     try (TestBrowser browser = new TestBrowser()) {
       signIn(browser, "mira.holt", "/");
       String token = session(browser).get("csrfToken").asString();
-      browser.post(EVENTS, Map.of(), Map.of("X-CSRF-Token", token));
+      browser.post(
+          EVENTS, Map.of(), Map.of("X-CSRF-Token", token, "x-faultline-client", "192.0.2.66"));
 
       assertThat(ARRIVED).hasSize(1);
+      assertThat(ARRIVED.getFirst().get("X-faultline-client")).containsExactly("127.0.0.1");
       assertThat(ARRIVED.getFirst()).doesNotContainKeys("Cookie", "X-csrf-token");
       JsonNode claims = claims(bearer(ARRIVED.getFirst()));
       assertThat(claims.get("preferred_username").asString()).isEqualTo("mira.holt");

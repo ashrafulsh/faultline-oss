@@ -6,7 +6,12 @@ const SETTLE_MILLIS = 300
 
 export type Filter =
   | { type: 'search'; name: string; label: string }
-  | { type: 'choice'; name: string; label: string; options: { value: string; label: string }[] }
+  | { type: 'day'; name: string; label: string }
+  | { type: 'choice'; name: string; label: string; options: { value: string; label: string }[]; standard?: string }
+
+export function narrows(filter: Filter) {
+  return filter.type !== 'day' && !(filter.type === 'choice' && filter.standard)
+}
 
 interface FieldProps {
   id: string
@@ -14,7 +19,7 @@ interface FieldProps {
   onChange: (value: string) => void
 }
 
-function SearchField({ id, value, onChange }: FieldProps) {
+function TypedField({ id, type, value, onChange }: FieldProps & { type: 'search' | 'date' }) {
   const [typed, setTyped] = useState(value)
   const [sent, setSent] = useState(value)
   const [seen, setSeen] = useState(value)
@@ -39,7 +44,7 @@ function SearchField({ id, value, onChange }: FieldProps) {
   return (
     <Input
       id={id}
-      type="search"
+      type={type}
       value={typed}
       onChange={(event) => {
         setTyped(event.target.value)
@@ -53,14 +58,14 @@ function FilterField({ filter, value, onChange }: { filter: Filter; value: strin
   return (
     <div className={`fl-filter fl-filter-${filter.type}`}>
       <label htmlFor={id}>{filter.label}</label>
-      {filter.type === 'search' ? (
-        <SearchField id={id} value={value} onChange={onChange} />
+      {filter.type !== 'choice' ? (
+        <TypedField id={id} type={filter.type === 'day' ? 'date' : 'search'} value={value} onChange={onChange} />
       ) : (
         <Select
           id={id}
-          allowClear
+          allowClear={!filter.standard}
           placeholder="All"
-          value={value || null}
+          value={value || (filter.standard ?? null)}
           options={filter.options}
           onChange={(chosen: string | null | undefined) => {
             onChange(chosen ?? '')
@@ -86,7 +91,7 @@ export function FilterBar({ filters, prefix }: { filters: Filter[]; prefix?: str
           filter={filter}
           value={read(filter.name) ?? ''}
           onChange={(value) => {
-            change({ [filter.name]: value }, { replace: filter.type === 'search' })
+            change({ [filter.name]: value }, { replace: filter.type !== 'choice' })
           }}
         />
       ))}

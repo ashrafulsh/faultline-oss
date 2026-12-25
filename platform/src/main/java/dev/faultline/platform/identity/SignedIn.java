@@ -9,6 +9,12 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 
 record SignedIn(@Nullable String tenant, List<String> roles) {
 
+  private static final String PLATFORM_ROLE = "platform_admin";
+
+  boolean isOfPlatform() {
+    return tenant == null && roles.contains(PLATFORM_ROLE);
+  }
+
   static Optional<SignedIn> current() {
     return SecurityContextHolder.getContext().getAuthentication()
             instanceof JwtAuthenticationToken signedIn

@@ -7,7 +7,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 
 @AutoConfiguration(before = ErrorMvcAutoConfiguration.class)
-@Import({ProblemAnswers.class, ErrorPage.class})
+@Import({ProblemAnswers.class, ErrorPage.class, WholeNumbers.class})
 public class PlatformWebAutoConfiguration {
 
   @Configuration(proxyBeanMethods = false)

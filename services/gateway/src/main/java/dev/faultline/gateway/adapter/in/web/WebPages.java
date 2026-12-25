@@ -32,6 +32,7 @@ class WebPages implements WebMvcConfigurer {
           .or(path("/admin/access"))
           .or(path("/admin/tenants"))
           .or(path("/admin/settings"))
+          .or(path("/admin/audit"))
           .or(path("/sign-in/failed"))
           .or(path("/sign-in/ended"));
   private static final RequestPredicate NO_PAGE =

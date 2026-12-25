@@ -105,6 +105,7 @@ class BrowserSecurity {
         .requestCache(AbstractHttpConfigurer::disable)
         .headers(BrowserSecurity::safe)
         .addFilterAfter(new RequestCheck(problems), HeaderWriterFilter.class)
+        .addFilterBefore(new ClientAddress(), HeaderWriterFilter.class)
         .build();
   }
 
@@ -187,6 +188,7 @@ class BrowserSecurity {
         .requestCache(AbstractHttpConfigurer::disable)
         .headers(BrowserSecurity::safe)
         .addFilterAfter(new RequestCheck(problems), HeaderWriterFilter.class)
+        .addFilterBefore(new ClientAddress(), HeaderWriterFilter.class)
         .addFilterAfter(new RequestLimit(limits, metrics, problems), CsrfFilter.class)
         .addFilterAfter(new TokenRelay(tokens, problems), AuthorizationFilter.class)
         .build();

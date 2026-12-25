@@ -43,9 +43,11 @@ for service in "${services[@]}"; do
   role "${service}_owner"
   role "${service}_app"
   role "${service}_relay"
+  role "${service}_seal"
   database "fl_$service" "${service}_owner"
   runtime_login "fl_$service" "${service}_app"
   runtime_login "fl_$service" "${service}_relay"
+  runtime_login "fl_$service" "${service}_seal"
 done
 role keycloak_owner
 database fl_keycloak keycloak_owner

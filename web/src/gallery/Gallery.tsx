@@ -8,6 +8,7 @@ import {
   Choice,
   ConfirmAction,
   DataTable,
+  Difference,
   Facts,
   Flex,
   FormField,
@@ -287,6 +288,12 @@ function Values() {
       </Case>
       <Case title="Facts of a thing">
         <Facts facts={{ Site: 'Halberg tower, north mast', 'Time zone': 'Europe/Copenhagen', Repeats: <Amount value={0} /> }} />
+      </Case>
+      <Case title="What a change did">
+        <Difference
+          before={{ name: 'Halberg tower', status: 'ACTIVE', contacts: ['field team'] }}
+          after={{ name: 'Halberg tower', status: 'SUSPENDED', contacts: ['field team', 'night shift'], reason: 'The mast is taken down' }}
+        />
       </Case>
       <Case title="States of an alarm">
         <Flex vertical gap="small">

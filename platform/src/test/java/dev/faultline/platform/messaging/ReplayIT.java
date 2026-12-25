@@ -7,9 +7,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import dev.faultline.platform.Uuid7;
+import dev.faultline.platform.tenancy.Tenant;
 import dev.faultline.platformtest.LocalService;
 import dev.faultline.platformtest.TestIdentity;
 import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -69,6 +71,21 @@ class ReplayIT extends MessagingTest {
     JsonNode first = replayed(wish(from, 1_000));
     awaitEffects(key, 2);
     JsonNode second = replayed(wish(from, 1_000));
+    assertThat(
+            effects.inTenant(
+                Tenant.PLATFORM,
+                () ->
+                    database
+                        .sql(
+                            """
+                            select count(*) from audit_event
+                             where action = 'dead-letters.replay-asked' and object_id = ?
+                               and (after ->> 'from')::timestamptz = ?
+                            """)
+                        .params(LETTERS, Timestamp.from(from))
+                        .query(Long.class)
+                        .single()))
+        .isEqualTo(2);
 
     assertThat(first.get("replayed").asInt()).isEqualTo(1);
     assertThat(second.get("replayed").asInt()).isEqualTo(1);
@@ -234,7 +251,8 @@ class ReplayIT extends MessagingTest {
     KafkaTemplate<String, String> refusing = mock();
     when(refusing.send(ArgumentMatchers.<ProducerRecord<String, String>>any()))
         .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("on purpose")));
-    DeadLetterReplay replay = new DeadLetterReplay("fault", readers, refusing, Clock.systemUTC());
+    DeadLetterReplay replay =
+        new DeadLetterReplay("fault", readers, refusing, Clock.systemUTC(), () -> null);
 
     assertThatThrownBy(
             () -> replay.replay(new DeadLetterReplay.Wish(LETTERS, from, FUTURE, 10, null)))

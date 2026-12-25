@@ -2,6 +2,7 @@ package dev.faultline.platformtest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import java.sql.SQLException;
 import java.util.List;
@@ -36,6 +37,12 @@ public abstract class TenantIsolation {
   private static final String SEEN =
       "insert into inbox_message (consumer, message_id, tenant_id, processed_at) values ('a', ?, ?, now())";
 
+  private static final String NOTED =
+      """
+      insert into audit_event (id, tenant_id, at, action, object_type, object_id)
+      values (?, ?, now(), 'a', 'b', 'c')
+      """;
+
   private static final String ANSWERED =
       """
       insert into idempotency_key (tenant_id, actor, key, request_hash, status, headers, body, created_at)
@@ -48,6 +55,7 @@ public abstract class TenantIsolation {
   protected abstract void writeOneRowIntoEachTable(UUID tenant);
 
   protected final void writeSharedRows(UUID tenant) {
+    database.sql(NOTED).params(UUID.randomUUID(), tenant).update();
     database.sql(SENT).params(UUID.randomUUID(), tenant).update();
     database.sql(SEEN).params(UUID.randomUUID(), tenant).update();
     database.sql(ANSWERED).param(tenant).update();
@@ -62,6 +70,8 @@ public abstract class TenantIsolation {
   Stream<DynamicTest> f02T08_tableShowsOnlyTheRowsOfItsTenant() {
     writeOneRowIntoEachTable(VELDMARK);
     writeOneRowIntoEachTable(OSTREL);
+    awaitSealed(VELDMARK);
+    awaitSealed(OSTREL);
     return tables().stream()
         .map(table -> DynamicTest.dynamicTest(table, () -> assertIsolated(table)));
   }
@@ -86,6 +96,10 @@ public abstract class TenantIsolation {
                    and has_function_privilege(oid, 'execute')
                 """))
         .isEmpty();
+  }
+
+  private void awaitSealed(UUID tenant) {
+    await().until(() -> !tenantsSeenBy(tenant, "audit_seal").isEmpty());
   }
 
   private void assertIsolated(String table) {

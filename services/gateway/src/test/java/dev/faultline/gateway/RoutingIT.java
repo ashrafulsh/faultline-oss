@@ -73,6 +73,17 @@ class RoutingIT {
   }
 
   @Test
+  void serviceLearnsTheAddressThatTheGatewaySawAndNotTheOneTheCallerNamed() {
+    client
+        .get()
+        .uri("/api/fault/who-asks")
+        .header("X-Faultline-Client", "192.0.2.66")
+        .exchange()
+        .expectBody(String.class)
+        .isEqualTo("[127.0.0.1]");
+  }
+
+  @Test
   void inventoryPathReachesInventoryUnchanged() {
     client
         .patch()
@@ -112,6 +123,7 @@ class RoutingIT {
         "/admin/access",
         "/admin/tenants",
         "/admin/settings",
+        "/admin/audit",
         "/sign-in/failed",
         "/sign-in/ended"
       })
@@ -225,6 +237,10 @@ class RoutingIT {
           HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
       server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
       server.createContext("/", RoutingIT::echo);
+      server.createContext(
+          "/api/fault/who-asks",
+          exchange ->
+              answer(exchange, exchange.getRequestHeaders().get("X-Faultline-Client").toString()));
       server.createContext("/api/fault/hangs-up", HttpExchange::close);
       server.createContext("/api/fault/never-answers", exchange -> {});
       server.start();
@@ -236,9 +252,11 @@ class RoutingIT {
 
   private static void echo(HttpExchange exchange) throws IOException {
     String request = new String(exchange.getRequestBody().readAllBytes(), UTF_8);
-    byte[] answer =
-        (exchange.getRequestMethod() + " " + exchange.getRequestURI() + " " + request)
-            .getBytes(UTF_8);
+    answer(exchange, exchange.getRequestMethod() + " " + exchange.getRequestURI() + " " + request);
+  }
+
+  private static void answer(HttpExchange exchange, String text) throws IOException {
+    byte[] answer = text.getBytes(UTF_8);
     exchange.getResponseHeaders().add("Content-Type", "text/plain");
     exchange.sendResponseHeaders(201, answer.length);
     exchange.getResponseBody().write(answer);

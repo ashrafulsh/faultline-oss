@@ -1,3 +1,4 @@
+dev.faultline.platform.audit.AuditAutoConfiguration
 dev.faultline.platform.config.ClockAutoConfiguration
 dev.faultline.platform.identity.IdentityAutoConfiguration
 dev.faultline.platform.messaging.JobsAutoConfiguration

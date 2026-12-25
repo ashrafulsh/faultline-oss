@@ -8,6 +8,7 @@ import dev.faultline.inventory.Calls.Answer;
 import dev.faultline.inventory.application.Tenants;
 import dev.faultline.inventory.domain.NewTenant;
 import dev.faultline.inventory.domain.Tenant.Status;
+import dev.faultline.platform.tenancy.Tenant;
 import dev.faultline.platform.tenancy.TenantContext;
 import dev.faultline.platformtest.LocalService;
 import dev.faultline.platformtest.RoundTrips;
@@ -92,6 +93,26 @@ class TenantsIT {
     assertThat(state.get("slug").asString()).isEqualTo(slug);
     assertThat(state.get("version").asInt()).isEqualTo(1);
     assertThat(state.get("settings").isEmpty()).isTrue();
+  }
+
+  @Test
+  void changesOfAnOperatorAreEntriesOfThePlatform() {
+    String slug = fresh();
+    String id = platform.create(slug).body().get("id").asString();
+    platform.status(id, "\"1\"", "SUSPENDED");
+    platform.status(id, "\"1\"", "ACTIVE");
+
+    JsonNode entries =
+        platform.get("/api/inventory/v1/audit-events?objectId=" + id).body().get("items");
+    assertThat(entries.findValuesAsString("action"))
+        .containsExactly("tenant.status-changed", "tenant.created");
+    JsonNode suspended = entries.get(0);
+    assertThat(suspended.get("before").get("status").asString()).isEqualTo("ACTIVE");
+    assertThat(suspended.get("after").get("status").asString()).isEqualTo("SUSPENDED");
+    assertThat(suspended.get("after").get("slug").asString()).isEqualTo(slug);
+    assertThat(suspended.get("actorName").asString()).isEqualTo("test.person");
+    assertThat(suspended.get("actorAddress").asString()).isEqualTo("127.0.0.1");
+    assertThat(entries.get(1).get("before").isNull()).isTrue();
   }
 
   @Test
@@ -241,7 +262,11 @@ class TenantsIT {
 
   @Test
   void f03_oneAndFiftyTenantsNeedTheSameRoundTrips() {
-    IntStream.range(0, 50).forEach(number -> tenants.create(NewTenant.of(fresh(), "Many", "UTC")));
+    TenantContext.run(
+        Tenant.PLATFORM,
+        () ->
+            IntStream.range(0, 50)
+                .forEach(number -> tenants.create(NewTenant.of(fresh(), "Many", "UTC"))));
 
     List<String> one = trips.during(() -> tenants.after("", 1));
     List<String> many = trips.during(() -> assertThat(tenants.after("", 50)).hasSize(50));
@@ -278,10 +303,14 @@ class TenantsIT {
   void f03_twoHundredTenantsMadeWithoutKafkaArriveInTheirOrder() {
     LocalService.KAFKA.pause();
     List<String> made =
-        IntStream.range(0, 200)
-            .mapToObj(number -> tenants.create(NewTenant.of(fresh(), "Waiting " + number, "UTC")))
-            .map(tenant -> tenant.id().toString())
-            .toList();
+        TenantContext.call(
+            Tenant.PLATFORM,
+            () ->
+                IntStream.range(0, 200)
+                    .mapToObj(
+                        number -> tenants.create(NewTenant.of(fresh(), "Waiting " + number, "UTC")))
+                    .map(tenant -> tenant.id().toString())
+                    .toList());
     LocalService.KAFKA.resume();
 
     await()
