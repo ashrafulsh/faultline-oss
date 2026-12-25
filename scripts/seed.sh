@@ -1,4 +1,4 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-echo "nothing to load yet: the demo network arrives with the inventory"
+exec python3 "$(dirname "${BASH_SOURCE[0]}")/seed.py"

@@ -199,6 +199,23 @@ class IdempotencyIT extends WritesTest {
     refused(post(SOMEBODY, fresh(), "x".repeat(1024 * 1024)), 413, "content-too-large");
   }
 
+  @Test
+  void aHandlerMaySayThatItTakesMore() {
+    String most = "x".repeat(2 * 1024 * 1024 - 11);
+
+    assertThat(file(most).getResponseBody()).isEqualTo(String.valueOf(most.length()));
+    refused(file(most + "x"), 413, "content-too-large");
+  }
+
+  private EntityExchangeResult<String> file(String text) {
+    return call(
+        HttpMethod.POST,
+        "/api/probe/v1/files",
+        SOMEBODY,
+        text,
+        headers -> headers.set("Idempotency-Key", fresh()));
+  }
+
   private EntityExchangeResult<String> notice(String token, String key, String text) {
     return call(
         HttpMethod.POST,

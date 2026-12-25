@@ -4,17 +4,22 @@ import dev.faultline.platform.tenancy.Tenant;
 import dev.faultline.platform.tenancy.TenantContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpHeaders;
@@ -44,7 +49,10 @@ public final class IdempotentCalls {
   private static final String HEADER = "Idempotency-Key";
   private static final String REPLAYED = "Idempotency-Replayed";
   private static final Pattern KEY = Pattern.compile("[A-Za-z0-9_-]{8,64}");
-  private static final int LARGEST_BODY = 1024 * 1024;
+  static final int MEBIBYTE = 1024 * 1024;
+  private static final int PART = 64 * 1024;
+  private static final Duration TIME_TO_ARRIVE = Duration.ofMinutes(1);
+  private static final Duration PATIENCE = Duration.ofSeconds(3);
   private static final List<String> KEPT_HEADERS =
       List.of(HttpHeaders.CONTENT_TYPE, HttpHeaders.LOCATION, HttpHeaders.ETAG);
   private static final JsonMapper JSON = JsonMapper.shared();
@@ -52,6 +60,7 @@ public final class IdempotentCalls {
   private final JdbcClient database;
   private final PlatformTransactionManager transactions;
   private final Clock clock;
+  private final Semaphore largeOnes = new Semaphore(1);
 
   IdempotentCalls(JdbcClient database, PlatformTransactionManager transactions, Clock clock) {
     this.database = database;
@@ -60,7 +69,7 @@ public final class IdempotentCalls {
   }
 
   @Nullable ModelAndView handle(
-      HttpServletRequest request, HttpServletResponse response, Handling handling)
+      HttpServletRequest request, HttpServletResponse response, int mebibytes, Handling handling)
       throws Exception {
     String key = request.getHeader(HEADER);
     if (key == null || !KEY.matcher(key).matches()) {
@@ -69,16 +78,56 @@ public final class IdempotentCalls {
           "idempotency-key-missing",
           "Send the header Idempotency-Key with 8 to 64 letters, digits, - or _.");
     }
-    byte[] body = request.getInputStream().readNBytes(LARGEST_BODY + 1);
-    if (body.length > LARGEST_BODY) {
+    if (mebibytes == 1) {
+      return handle(key, request, response, mebibytes, handling);
+    }
+    if (!largeOnes.tryAcquire(PATIENCE.toMillis(), TimeUnit.MILLISECONDS)) {
       throw Problems.refusal(
-          HttpStatus.CONTENT_TOO_LARGE, "content-too-large", "A request may carry 1 MiB at most.");
+          HttpStatus.SERVICE_UNAVAILABLE, "busy", "Another large file is being taken. Try again.");
+    }
+    try {
+      return handle(key, request, response, mebibytes, handling);
+    } finally {
+      largeOnes.release();
+    }
+  }
+
+  private @Nullable ModelAndView handle(
+      String key,
+      HttpServletRequest request,
+      HttpServletResponse response,
+      int mebibytes,
+      Handling handling)
+      throws Exception {
+    int largest = mebibytes * MEBIBYTE;
+    byte[] body = read(request.getInputStream(), largest + 1, clock);
+    if (body.length > largest) {
+      throw Problems.refusal(
+          HttpStatus.CONTENT_TOO_LARGE,
+          "content-too-large",
+          "This request may carry " + mebibytes + " MiB at most.");
     }
     UUID tenant = TenantContext.current().orElse(Tenant.PLATFORM);
     Caller caller = new Caller(tenant, request.getUserPrincipal().getName(), key);
     KeptRequest kept = new KeptRequest(request, body);
     return TenantContext.<@Nullable ModelAndView, Exception>call(
         tenant, () -> inOneTransaction(caller, hash(request, body), kept, response, handling));
+  }
+
+  static byte[] read(InputStream content, int most, Clock clock) throws IOException {
+    Instant end = clock.instant().plus(TIME_TO_ARRIVE);
+    ByteArrayOutputStream body = new ByteArrayOutputStream();
+    byte[] part = new byte[PART];
+    int length = content.read(part);
+    while (length >= 0 && body.size() < most) {
+      body.write(part, 0, Math.min(length, most - body.size()));
+      if (clock.instant().isAfter(end)) {
+        throw Problems.refusal(
+            HttpStatus.REQUEST_TIMEOUT, "too-slow", "The body did not arrive within a minute.");
+      }
+      length = content.read(part);
+    }
+    return body.toByteArray();
   }
 
   private @Nullable ModelAndView inOneTransaction(

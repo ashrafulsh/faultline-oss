@@ -2,10 +2,13 @@ package dev.faultline.inventory.adapter.out.jdbc;
 
 import dev.faultline.inventory.application.ResourceStore;
 import dev.faultline.inventory.domain.Endpoint;
+import dev.faultline.inventory.domain.ImportBatch.Held;
 import dev.faultline.inventory.domain.Kind;
 import dev.faultline.inventory.domain.Lifecycle;
 import dev.faultline.inventory.domain.Place;
 import dev.faultline.inventory.domain.Plan;
+import dev.faultline.inventory.domain.Relation;
+import dev.faultline.inventory.domain.RelationType;
 import dev.faultline.inventory.domain.Resource;
 import dev.faultline.inventory.domain.Role;
 import dev.faultline.platform.audit.Caller;
@@ -64,6 +67,35 @@ class JdbcResourceStore implements ResourceStore {
              model, serial, mgmt_address, mgmt_port, planned, version, created_at, updated_at
         from jsonb_populate_recordset(null::resource, ?::jsonb)
       """;
+  private static final String OR_REPLACE =
+      """
+      on conflict (id) do update
+         set name = excluded.name, lifecycle = excluded.lifecycle, vendor = excluded.vendor,
+             model = excluded.model, serial = excluded.serial, mgmt_address = excluded.mgmt_address,
+             mgmt_port = excluded.mgmt_port, planned = excluded.planned, version = excluded.version,
+             updated_at = excluded.updated_at
+      """;
+  private static final String STANDING =
+      "select "
+          + LISTED
+          + """
+            , (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'to', p.to_id,
+                                 'version', p.version, 'attrs', p.attrs)), '[]')
+                 from resource_relation p
+                where p.from_id = r.id and p.type = 'POWERED_BY') as powered_by
+            from resource r
+           where r.lifecycle <> 'removed'
+             and r.id in (
+               select d.id from resource d where d.dn = any(?) and d.lifecycle <> 'removed'
+               union
+               select s.id from resource s where s.serial = any(?) and s.lifecycle <> 'removed'
+               union
+               select m.id
+                 from resource m
+                 join unnest(?::inet[], ?::int[]) as e (address, port)
+                   on m.mgmt_address = e.address and m.mgmt_port = e.port
+                where m.lifecycle <> 'removed')
+          """;
   private static final String REPLACE =
       """
       update resource r
@@ -244,6 +276,48 @@ class JdbcResourceStore implements ResourceStore {
                 .query(this::known)
                 .stream()
                 .toList());
+  }
+
+  @Override
+  public List<Known> put(UUID tenant, List<Resource> resources) {
+    return database
+        .sql(ADD + OR_REPLACE + RETURNING)
+        .params(tenant, rows(resources))
+        .query(this::known)
+        .stream()
+        .toList();
+  }
+
+  @Override
+  public List<Held> standing(
+      Collection<String> dns, Collection<String> serials, Collection<Endpoint> endpoints) {
+    return database
+        .sql(STANDING + "limit 100000")
+        .params(
+            dns.toArray(String[]::new),
+            serials.toArray(String[]::new),
+            endpoints.stream().map(Endpoint::address).toArray(String[]::new),
+            endpoints.stream().map(Endpoint::port).toArray(Integer[]::new))
+        .query(this::held)
+        .list();
+  }
+
+  private Held held(ResultSet row, int number) throws SQLException {
+    Resource resource = resource(row, number);
+    List<Relation> powered =
+        json.readTree(row.getString("powered_by"))
+            .valueStream()
+            .map(
+                one ->
+                    new Relation(
+                        UUID.fromString(one.get("id").asString()),
+                        RelationType.POWERED_BY,
+                        resource.id(),
+                        UUID.fromString(one.get("to").asString()),
+                        json.convertValue(one.get("attrs"), VALUES),
+                        one.get("version").asInt()))
+            .toList();
+    return new Held(resource, powered);
   }
 
   @Override

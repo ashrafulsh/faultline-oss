@@ -33,6 +33,7 @@ PEOPLE = [
     ("julian.aske", "Julian", "Aske", "auditor", VELDMARK),
     ("root.platform", "Platform", "Admin", "platform_admin", None),
     ("dario.pinho", "Dario", "Pinho", "noc_operator", OSTREL),
+    ("rita.moura", "Rita", "Moura", "network_engineer", OSTREL),
 ]
 DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 WITH_CODE = {"noc_supervisor", "network_engineer", "tenant_admin", "platform_admin"}

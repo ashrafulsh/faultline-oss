@@ -17,7 +17,7 @@ class RabbitDefinitionsTest {
   private static final JsonNode DEFINITIONS = JsonMapper.shared().readTree(TEXT);
 
   @Test
-  void sixQueuesAndTheirDeadLetters() {
+  void queuesOfThePlanAndTheirDeadLetters() {
     assertThat(DEFINITIONS.get("queues").findValuesAsString("name"))
         .containsExactly(
             "intake.discovery-job",
@@ -31,7 +31,9 @@ class RabbitDefinitionsTest {
             "hub.delivery",
             "hub.delivery.dlq",
             "opsdesk.reindex-job",
-            "opsdesk.reindex-job.dlq");
+            "opsdesk.reindex-job.dlq",
+            "inventory.import-job",
+            "inventory.import-job.dlq");
   }
 
   @Test
@@ -60,6 +62,18 @@ class RabbitDefinitionsTest {
                     + "|opsdesk\\\\.reindex-job)$",
                 "^(opsdesk\\\\.notify-email|opsdesk\\\\.notify-webhook|hub\\\\.delivery"
                     + "|opsdesk\\\\.reindex-job)$"));
+  }
+
+  @Test
+  void inventoryWorksOnItsOwnImportsAndOnNothingElse() {
+    String text = RabbitDefinitions.of(QueueList.ofTheProduct(), Map.of("inventory", "five"));
+
+    assertThat(JsonMapper.shared().readTree(text).get("permissions").get(0).toString())
+        .isEqualTo(
+            rights(
+                "inventory",
+                "^(intake\\\\.discovery-job|hub\\\\.delivery|inventory\\\\.import-job)$",
+                "^(inventory\\\\.import-job)$"));
   }
 
   @Test

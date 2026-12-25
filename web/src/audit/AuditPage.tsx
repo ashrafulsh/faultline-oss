@@ -24,6 +24,7 @@ const SERVICES = [
 const ACTIONS: Record<string, string> = {
   'access.denied': 'Access refused',
   'dead-letters.replay-asked': 'Asked to send messages again',
+  'inventory.imported': 'File imported',
   'relation.created': 'Two resources joined',
   'relation.removed': 'Two resources parted',
   'resource.changed': 'Resource changed',

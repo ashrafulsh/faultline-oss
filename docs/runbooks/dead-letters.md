@@ -25,7 +25,7 @@ The header `dlt-reason` says what was wrong.
 scripts/replay.py intake.raw-event.v1.dlt.fault-normaliser 2027-01-16T09:00:00Z 2027-01-16T10:00:00Z
 ```
 
-It takes events of the last 7 days. There is no script for jobs: ask for the same work again on its page. Then empty the queue; this removes every job in it for good:
+It takes events of the last 7 days. There is no script for jobs: ask for the same work again on its page. An import that stands still for 15 minutes says so on the page Import; import the same file again, rows that are written stay as they are. Then empty the queue; this removes every job in it for good:
 
 ```
 docker compose -p faultline-oss exec rabbitmq rabbitmqctl purge_queue --vhost faultline <queue>.dlq

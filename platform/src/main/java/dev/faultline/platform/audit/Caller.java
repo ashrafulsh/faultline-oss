@@ -3,6 +3,7 @@ package dev.faultline.platform.audit;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.MDC;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -14,7 +15,14 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 public record Caller(
     @Nullable String id, @Nullable String name, @Nullable String address, @Nullable String trace) {
 
+  private record Person(String id, @Nullable String name) {}
+
   private static final String CLIENT = "X-Faultline-Client";
+  private static final ScopedValue<Person> ON_BEHALF = ScopedValue.newInstance();
+
+  public static <T> T onBehalfOf(String id, @Nullable String name, Supplier<T> job) {
+    return ScopedValue.where(ON_BEHALF, new Person(id, name)).call(job::get);
+  }
 
   public static Caller current() {
     Jwt person =
@@ -25,6 +33,10 @@ public record Caller(
         RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes served
             ? served.getRequest()
             : null;
+    if (person == null && ON_BEHALF.isBound()) {
+      Person asked = ON_BEHALF.get();
+      return new Caller(asked.id(), asked.name(), null, MDC.get("traceId"));
+    }
     return new Caller(
         person == null ? null : person.getSubject(),
         person == null ? null : person.getClaimAsString("preferred_username"),

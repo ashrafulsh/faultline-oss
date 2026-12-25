@@ -593,6 +593,85 @@ paths:
         "412": { $ref: "#/components/responses/ChangedMeanwhile" }
         "428": { $ref: "#/components/responses/IfMatchMissing" }
         "503": { $ref: "#/components/responses/Away" }
+  /api/inventory/v1/imports:
+    post:
+      operationId: startImport
+      tags: [Imports]
+      summary: Take a file with planned resources; the rows are worked on afterwards, 500 at a time
+      x-permission: inventory:write
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - { name: fileName, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 200, pattern: "^[A-Za-z0-9][A-Za-z0-9 ._()-]*$" } }
+        - name: mode
+          in: query
+          description: A dry run changes nothing and says for every row what would happen. APPLY stops before the first 500 rows with a fault
+          schema: { type: string, enum: [DRY_RUN, APPLY], default: DRY_RUN }
+      requestBody:
+        required: false
+        description: An empty file is refused with 422. UTF-8, at most 10 MiB and 50,000 rows, with the columns dn,kind,name,role,vendor,model,serial,lifecycle,parent_dn,mgmt_address,mgmt_port,powered_by
+        content:
+          text/csv:
+            schema: { type: string, format: binary, minLength: 1 }
+      responses:
+        "202":
+          description: The file is taken
+          headers:
+            Location: { description: Where to look how far it is, schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ImportProgress" }
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "408": { $ref: "#/components/responses/TooSlow" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/NotJson" }
+        "422": { $ref: "#/components/responses/NotPossible" }
+        "503": { $ref: "#/components/responses/Away" }
+  /api/inventory/v1/imports/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      operationId: getImport
+      tags: [Imports]
+      summary: How far a file is
+      x-permission: inventory:write
+      responses:
+        "200":
+          description: The state and the sums
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ImportProgress" }
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Away" }
+  /api/inventory/v1/imports/{id}/rows:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      operationId: listImportRows
+      tags: [Imports]
+      summary: What happened to each row, in the order of the file
+      x-permission: inventory:write
+      parameters:
+        - { name: outcome, in: query, schema: { type: string, enum: [CREATE, UPDATE, SAME, ERROR] } }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ImportLinePage" }
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/NothingToFind" }
+        "503": { $ref: "#/components/responses/Away" }
 components:
   securitySchemes:
     accessToken:
@@ -644,6 +723,11 @@ components:
           schema: { $ref: "#/components/schemas/Problem" }
     ChangedMeanwhile:
       description: Somebody changed it meanwhile
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    TooSlow:
+      description: The file did not arrive within a minute
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
@@ -724,6 +808,52 @@ components:
         items:
           type: array
           items: { $ref: "#/components/schemas/Resource" }
+        nextCursor: { type: [string, "null"] }
+    ImportMode: { type: string, enum: [DRY_RUN, APPLY] }
+    ImportState:
+      type: string
+      description: STOPPED means a fault was found and nothing after rowsDone is written. STUCK means nothing moved for 15 minutes
+      enum: [WAITING, RUNNING, DONE, STOPPED, STUCK]
+    ImportOutcome: { type: string, enum: [CREATE, UPDATE, SAME, ERROR] }
+    ImportProgress:
+      type: object
+      required: [id, fileName, mode, state, rows, rowsDone, created, updated, same, failed, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        fileName: { type: string }
+        mode: { $ref: "#/components/schemas/ImportMode" }
+        state: { $ref: "#/components/schemas/ImportState" }
+        rows: { type: integer, format: int32 }
+        rowsDone: { type: integer, format: int32 }
+        created: { type: integer, format: int32 }
+        updated: { type: integer, format: int32 }
+        same: { type: integer, format: int32 }
+        failed: { type: integer, format: int32 }
+        createdAt: { type: string, format: date-time }
+    ImportFault:
+      type: object
+      required: [code, column, detail]
+      properties:
+        code: { type: string }
+        column: { type: string }
+        detail: { type: string }
+    ImportLine:
+      type: object
+      required: [row, dn, outcome, fault]
+      properties:
+        row: { type: integer, format: int32, description: The row of the file; the names of the columns are row 1 }
+        dn: { type: string }
+        outcome:
+          description: null when the import stopped before it
+          oneOf: [{ $ref: "#/components/schemas/ImportOutcome" }, { type: "null" }]
+        fault: { oneOf: [{ $ref: "#/components/schemas/ImportFault" }, { type: "null" }] }
+    ImportLinePage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/ImportLine" }
         nextCursor: { type: [string, "null"] }
     NewResource:
       type: object

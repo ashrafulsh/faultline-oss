@@ -1,5 +1,7 @@
 package dev.faultline.inventory.application;
 
+import dev.faultline.inventory.domain.Endpoint;
+import dev.faultline.inventory.domain.ImportBatch.Held;
 import dev.faultline.inventory.domain.Kind;
 import dev.faultline.inventory.domain.Lifecycle;
 import dev.faultline.inventory.domain.Place;
@@ -54,6 +56,11 @@ public interface ResourceStore {
   List<Named> usersOf(UUID id, boolean countsCables, int most);
 
   List<Known> add(UUID tenant, List<Resource> resources);
+
+  List<Known> put(UUID tenant, List<Resource> resources);
+
+  List<Held> standing(
+      Collection<String> dns, Collection<String> serials, Collection<Endpoint> endpoints);
 
   List<Known> replace(List<Resource> resources);
 

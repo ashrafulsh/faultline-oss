@@ -5,7 +5,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 failed=0
 
-old='{"title":"An alarm","type":"object","required":["id"],"properties":{"id":{"type":"string"},"title":{"type":"string"},"version":{"const":1},"properties":{"type":"string"},"state":{"enum":["RAISED","CLEARED"]}}}'
+old='{"title":"An alarm","type":"object","required":["id"],"properties":{"id":{"type":"string"},"title":{"type":"string"},"version":{"const":1},"properties":{"type":"string"},"state":{"enum":["RAISED","CLEARED"]},"reason":{"enum":["WORK",null,"POWER"]}}}'
 echo "$old" >"$work/old.json"
 
 judge() {
@@ -31,6 +31,8 @@ judge "a new field may not be required" 1 'p["note"]={"type":"string"}; s["requi
 judge "an old field may not become required" 1 's["required"].append("title")'
 judge "a list of values may not become shorter" 1 'p["state"]["enum"].pop()'
 judge "a list of values may not become longer" 1 'p["state"]["enum"].append("HELD")'
+judge "a list with an empty value may be sorted in another way" 0 'p["reason"]["enum"]=["POWER","WORK",None]'
+judge "the empty value may not be taken away" 1 'p["reason"]["enum"].remove(None)'
 judge "a limit may not be added" 1 'p["id"]["maxLength"]=5'
 judge "unknown fields may not be refused" 1 's["additionalProperties"]=False'
 judge "a field called properties is a field like the others" 1 'p["properties"]["maxLength"]=5'

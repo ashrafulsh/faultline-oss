@@ -31,13 +31,21 @@ final class WriteRules extends RequestMappingHandlerAdapter {
     return switch (request.getMethod()) {
       case "POST" ->
           calls.handle(
-              request, response, (kept, answer) -> super.handleInternal(kept, answer, handler));
+              request,
+              response,
+              largestBody(handler),
+              (kept, answer) -> super.handleInternal(kept, answer, handler));
       case "PUT", "PATCH", "DELETE" -> {
         Versions.require(request);
         yield super.handleInternal(request, response, handler);
       }
       default -> super.handleInternal(request, response, handler);
     };
+  }
+
+  private static int largestBody(HandlerMethod handler) {
+    LargestBody larger = handler.getMethodAnnotation(LargestBody.class);
+    return larger == null ? 1 : larger.mebibytes();
   }
 
   private static boolean isApi(HttpServletRequest request) {

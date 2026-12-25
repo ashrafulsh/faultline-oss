@@ -38,16 +38,17 @@ interface FormFieldProps {
   label: string
   help?: string
   check?: Check
+  hidden?: boolean
   children: ReactNode
 }
 
-export function FormField({ name, label, help, check, children }: FormFieldProps) {
+export function FormField({ name, label, help, check, hidden = false, children }: FormFieldProps) {
   const validator = (_rule: unknown, value: unknown) => {
     const fault = check?.(value)
     return fault ? Promise.reject(new Error(fault)) : Promise.resolve()
   }
   return (
-    <Form.Item name={name} label={label} extra={help} rules={[{ validator }]}>
+    <Form.Item name={name} label={label} extra={help} hidden={hidden} rules={[{ validator }]}>
       {children}
     </Form.Item>
   )

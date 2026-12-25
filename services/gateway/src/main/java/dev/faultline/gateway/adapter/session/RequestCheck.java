@@ -8,14 +8,21 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.ErrorResponseException;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 final class RequestCheck extends OncePerRequestFilter {
 
-  private static final long LONGEST_BODY = 1024L * 1024;
+  private static final long MEBIBYTE = 1024L * 1024;
+  private static final long LARGEST_FILE = 10;
+  private static final RequestMatcher FILES =
+      PathPatternRequestMatcher.withDefaults()
+          .matcher(HttpMethod.POST, "/api/inventory/v1/imports");
 
   private final HandlerExceptionResolver problems;
 
@@ -43,9 +50,12 @@ final class RequestCheck extends OncePerRequestFilter {
           "two-sign-ins",
           "Send the session cookie or an Authorization header, not both.");
     }
-    if (request.getContentLengthLong() > LONGEST_BODY) {
+    long most = FILES.matches(request) ? LARGEST_FILE : 1;
+    if (request.getContentLengthLong() > most * MEBIBYTE) {
       return Problems.refusal(
-          HttpStatus.CONTENT_TOO_LARGE, "content-too-large", "A request may carry 1 MiB at most.");
+          HttpStatus.CONTENT_TOO_LARGE,
+          "content-too-large",
+          "This request may carry " + most + " MiB at most.");
     }
     if (request.getHeader(HttpHeaders.TRANSFER_ENCODING) != null) {
       return Problems.refusal(

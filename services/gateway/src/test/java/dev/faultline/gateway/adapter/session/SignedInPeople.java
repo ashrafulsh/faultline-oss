@@ -10,6 +10,7 @@ import dev.faultline.platformtest.LocalKeycloak;
 import dev.faultline.platformtest.TestBrowser;
 import dev.faultline.platformtest.TestIdentity;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -179,6 +180,7 @@ abstract class SignedInPeople {
           "/",
           exchange -> {
             ARRIVED.add(Map.copyOf(exchange.getRequestHeaders()));
+            exchange.getRequestBody().transferTo(OutputStream.nullOutputStream());
             exchange.sendResponseHeaders(204, -1);
             exchange.close();
           });

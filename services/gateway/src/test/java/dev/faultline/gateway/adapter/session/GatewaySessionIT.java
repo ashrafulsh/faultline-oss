@@ -6,8 +6,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.faultline.platformtest.LocalKeycloak;
 import dev.faultline.platformtest.TestBrowser;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.io.IOException;
+import java.net.Socket;
+import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
@@ -402,6 +406,33 @@ class GatewaySessionIT extends SignedInPeople {
       assertThat(codeOf(refused)).isEqualTo("content-too-large");
       assertThat(browser.stream(EVENTS, "text", own).statusCode()).isEqualTo(411);
       assertThat(ARRIVED).hasSize(1);
+    }
+  }
+
+  @Test
+  void onlyAFileForTheInventoryMayBeLarger() throws IOException {
+    try (TestBrowser browser = new TestBrowser()) {
+      Map<String, String> own = Map.of(HttpHeaders.AUTHORIZATION, "Bearer of.a.program");
+      String files = GATEWAY + "/api/inventory/v1/imports";
+      Map<String, String> large = Map.of("text", "x".repeat(3 * 512 * 1024));
+
+      assertThat(browser.post(files, large, own).statusCode()).isNotEqualTo(413);
+      assertThat(announced("/api/inventory/v1/imports", 10 * 1024 * 1024 + 1))
+          .startsWith("HTTP/1.1 413")
+          .contains("10 MiB");
+      assertThat(browser.post(files + "/x", large, own).statusCode()).isEqualTo(413);
+    }
+  }
+
+  private static String announced(String path, long length) throws IOException {
+    URI gateway = URI.create(GATEWAY);
+    try (Socket socket = new Socket(gateway.getHost(), gateway.getPort())) {
+      socket.setSoTimeout(10_000);
+      String head =
+          "POST %s HTTP/1.1\r\nHost: %s\r\nAuthorization: Bearer of.a.program\r\nContent-Type: text/csv\r\nContent-Length: %d\r\nConnection: close\r\n\r\n"
+              .formatted(path, gateway.getAuthority(), length);
+      socket.getOutputStream().write(head.getBytes(StandardCharsets.US_ASCII));
+      return new String(socket.getInputStream().readNBytes(4096), StandardCharsets.UTF_8);
     }
   }
 
