@@ -31,7 +31,7 @@ def breaks(old, new, place="", names=False):
 
 
 def in_order(key, value):
-    return sorted(value) if key in ("required", "enum") and isinstance(value, list) else value
+    return sorted(value, key=json.dumps) if key in ("required", "enum") and isinstance(value, list) else value
 
 
 def git(*arguments):
