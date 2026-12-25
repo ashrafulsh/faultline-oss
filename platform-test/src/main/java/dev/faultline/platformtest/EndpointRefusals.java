@@ -28,7 +28,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
-import org.springframework.http.ProblemDetail;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import org.yaml.snakeyaml.Yaml;
@@ -56,6 +55,9 @@ public abstract class EndpointRefusals {
 
   @Value("${spring.application.name}")
   private String service;
+
+  @Value("${spring.datasource.url:}")
+  private String database;
 
   private record Operation(String method, String path, @Nullable String permission) {
 
@@ -159,20 +161,20 @@ public abstract class EndpointRefusals {
               }
             })
         .exchange()
-        .expectBody(ProblemDetail.class)
+        .expectBody()
         .returnResult()
         .getStatus()
         .value();
   }
 
   private Stream<Operation> operations() {
-    return Stream.of(service, "internal")
+    return Stream.of(service, "internal", database.isEmpty() ? "" : "audit")
         .map(name -> "openapi/" + name + ".yaml")
         .filter(file -> Files.exists(CONTRACTS.resolve(file)))
-        .flatMap(EndpointRefusals::operations);
+        .flatMap(this::operations);
   }
 
-  private static Stream<Operation> operations(String file) {
+  private Stream<Operation> operations(String file) {
     Map<String, Map<String, Object>> paths = part(file, "paths");
     return paths.entrySet().stream()
         .flatMap(
@@ -183,7 +185,7 @@ public abstract class EndpointRefusals {
                         entry ->
                             new Operation(
                                 entry.getKey(),
-                                path.getKey(),
+                                path.getKey().replace("{service}", service),
                                 (String) ((Map<?, ?>) entry.getValue()).get("x-permission"))));
   }
 

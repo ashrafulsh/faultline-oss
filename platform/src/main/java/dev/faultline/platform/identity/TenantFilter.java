@@ -31,14 +31,15 @@ final class TenantFilter extends OncePerRequestFilter {
   protected void doFilterInternal(
       HttpServletRequest request, HttpServletResponse response, FilterChain chain)
       throws ServletException, IOException {
-    Optional<String> claim = SignedIn.current().map(SignedIn::tenant);
-    if (claim.isEmpty()) {
+    Optional<SignedIn> person = SignedIn.current();
+    String claim = person.map(SignedIn::tenant).orElse(null);
+    if (claim == null && !person.map(SignedIn::isOfPlatform).orElse(false)) {
       chain.doFilter(request, response);
       return;
     }
     UUID tenant;
     try {
-      tenant = active(claim.get());
+      tenant = claim == null ? Tenant.PLATFORM : active(claim);
     } catch (ErrorResponseException | DataAccessException refused) {
       if (problems.resolveException(request, response, null, refused) == null) {
         throw refused;

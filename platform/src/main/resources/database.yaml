@@ -18,9 +18,12 @@ spring:
     user: ${spring.application.name}_owner
     password: ${postgres_${spring.application.name}_owner}
     locations: [classpath:db/migration, classpath:db/platform]
+    out-of-order: true
 faultline:
   relay:
     password: ${postgres_${spring.application.name}_relay}
+  seal:
+    password: ${postgres_${spring.application.name}_seal}
 management:
   endpoint:
     health:

@@ -69,6 +69,13 @@ public final class SettingRules {
     return chosen;
   }
 
+  public static Map<String, Object> withDefaults(Map<String, Object> values) {
+    Map<String, Object> all = new LinkedHashMap<>();
+    ALL.forEach(setting -> all.put(setting.key(), setting.standard()));
+    all.putAll(values);
+    return all;
+  }
+
   private static List<Setting> read() {
     try (InputStream file = new ClassPathResource("tenant-settings.yaml").getInputStream()) {
       Map<String, List<Map<String, Object>>> content = new Yaml().load(file);

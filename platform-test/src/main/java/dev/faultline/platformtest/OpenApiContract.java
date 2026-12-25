@@ -2,6 +2,9 @@ package dev.faultline.platformtest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Value;
@@ -12,11 +15,12 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.output.ToStringConsumer;
 import org.testcontainers.containers.startupcheck.IndefiniteWaitOneShotStartupCheckStrategy;
 import org.testcontainers.images.builder.Transferable;
-import org.testcontainers.utility.MountableFile;
 
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 public abstract class OpenApiContract {
 
+  private static final String OF_A_SERVICE =
+      "    parameters: [{ $ref: \"#/components/parameters/Service\" }]\n";
   private static final String CONTRACT = "/contract.yaml";
   private static final String SETTINGS = "/schemathesis.toml";
   private static final String REFUSALS =
@@ -35,6 +39,10 @@ public abstract class OpenApiContract {
   @Value("${spring.application.name}")
   private String service;
 
+  protected String name() {
+    return service;
+  }
+
   protected String[] roles() {
     return new String[] {"noc_supervisor", "network_engineer"};
   }
@@ -52,12 +60,20 @@ public abstract class OpenApiContract {
     }
   }
 
+  private String contract() {
+    try {
+      return Files.readString(
+              PinnedImages.REPOSITORY.resolve("contracts/openapi/" + name() + ".yaml"))
+          .replace(OF_A_SERVICE, "")
+          .replace("{service}", service);
+    } catch (IOException missing) {
+      throw new UncheckedIOException(missing);
+    }
+  }
+
   private GenericContainer<?> schemathesis(ToStringConsumer output) {
     return new GenericContainer<>(PinnedImages.named("SCHEMATHESIS", "schemathesis/schemathesis"))
-        .withCopyFileToContainer(
-            MountableFile.forHostPath(
-                PinnedImages.REPOSITORY.resolve("contracts/openapi/" + service + ".yaml")),
-            CONTRACT)
+        .withCopyToContainer(Transferable.of(contract()), CONTRACT)
         .withCopyToContainer(Transferable.of(REFUSALS), SETTINGS)
         .withExtraHost(HOST, "host-gateway")
         .withCommand(

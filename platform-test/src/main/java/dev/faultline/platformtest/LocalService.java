@@ -63,9 +63,11 @@ public enum LocalService {
             "inventory_owner",
             "inventory_app",
             "inventory_relay",
+            "inventory_seal",
             "fault_owner",
             "fault_app",
             "fault_relay",
+            "fault_seal",
             "keycloak_owner")) {
       passwords.put("postgres_" + role, UUID.randomUUID().toString());
     }
@@ -78,6 +80,7 @@ public enum LocalService {
             .withUsername("postgres")
             .withDatabaseName("postgres")
             .withPassword(UUID.randomUUID().toString())
+            .withCommand("postgres", "-c", "fsync=off", "-c", "max_connections=300")
             .withCopyFileToContainer(
                 MountableFile.forHostPath(
                     PinnedImages.REPOSITORY.resolve("deploy/compose/postgres/init.sh")),

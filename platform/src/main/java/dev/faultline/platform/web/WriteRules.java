@@ -23,7 +23,9 @@ final class WriteRules extends RequestMappingHandlerAdapter {
   protected @Nullable ModelAndView handleInternal(
       HttpServletRequest request, HttpServletResponse response, HandlerMethod handler)
       throws Exception {
-    if (!isApi(request) || !handler.getBeanType().getName().startsWith(OUR_CODE)) {
+    if (!isApi(request)
+        || !handler.getBeanType().getName().startsWith(OUR_CODE)
+        || handler.hasMethodAnnotation(OnlyReads.class)) {
       return super.handleInternal(request, response, handler);
     }
     return switch (request.getMethod()) {

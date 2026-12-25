@@ -1,7 +1,9 @@
 package dev.faultline.platform.messaging;
 
+import dev.faultline.platform.audit.Audit;
 import dev.faultline.platform.identity.PlatformEndpoint;
 import dev.faultline.platform.identity.SignedInIsEnough;
+import dev.faultline.platform.tenancy.Tenant;
 import dev.faultline.platform.web.Problems;
 import java.time.Clock;
 import java.time.Duration;
@@ -13,6 +15,7 @@ import java.util.Properties;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.StreamSupport;
@@ -62,16 +65,19 @@ class DeadLetterReplay {
   private final ConsumerFactory<String, String> readers;
   private final KafkaTemplate<String, String> kafka;
   private final Clock clock;
+  private final Supplier<@Nullable Audit> audit;
 
   DeadLetterReplay(
       String service,
       ConsumerFactory<String, String> readers,
       KafkaTemplate<String, String> kafka,
-      Clock clock) {
+      Clock clock,
+      Supplier<@Nullable Audit> audit) {
     this.service = service;
     this.readers = readers;
     this.kafka = kafka;
     this.clock = clock;
+    this.audit = audit;
   }
 
   @PlatformEndpoint
@@ -102,6 +108,11 @@ class DeadLetterReplay {
         throw unknown(wish.topic());
       }
       refuseState(name.group(1));
+      Audit entries = audit.get();
+      if (entries != null) {
+        entries.recordAlone(
+            Tenant.PLATFORM, "dead-letters.replay-asked", "topic", wish.topic(), wish);
+      }
       Result result = replay(wish, name.group(1), letters);
       LOG.info(
           "{} letters of {} are sent again, {} are too old or cannot be read, all: {}",

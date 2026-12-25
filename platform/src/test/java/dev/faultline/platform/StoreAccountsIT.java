@@ -55,9 +55,11 @@ class StoreAccountsIT {
     "inventory_owner, fl_fault",
     "inventory_app, fl_fault",
     "inventory_relay, fl_fault",
+    "inventory_seal, fl_fault",
     "fault_owner, fl_inventory",
     "fault_app, fl_inventory",
     "fault_relay, fl_inventory",
+    "fault_seal, fl_inventory",
     "fault_app, fl_keycloak"
   })
   void f03T10_loginOfAServiceCannotOpenAnotherDatabase(String login, String database)

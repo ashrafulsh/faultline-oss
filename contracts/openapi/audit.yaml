@@ -1,0 +1,208 @@
+openapi: 3.1.0
+info:
+  title: Faultline audit entries, the same in every service with a database
+  version: 1.0.0
+  license: { name: Apache-2.0, url: "https://www.apache.org/licenses/LICENSE-2.0.txt" }
+servers:
+  - url: http://localhost:21100
+security:
+  - accessToken: []
+tags:
+  - name: Audit
+paths:
+  /api/{service}/v1/audit-events:
+    parameters: [{ $ref: "#/components/parameters/Service" }]
+    get:
+      operationId: listAuditEvents
+      tags: [Audit]
+      summary: The entries of the own operator, newest first; a platform administrator sees those of the platform
+      x-permission: audit:read
+      parameters:
+        - { name: from, in: query, description: The first moment, schema: { type: string, format: date-time } }
+        - { name: to, in: query, description: The moment after the last, schema: { type: string, format: date-time } }
+        - { name: actor, in: query, description: The whole sign-in name, schema: { type: string, maxLength: 200 } }
+        - { name: action, in: query, description: "The whole action, such as tenant.created", schema: { type: string, maxLength: 200 } }
+        - { name: objectId, in: query, description: The whole id of the object, schema: { type: string, maxLength: 200 } }
+        - name: limit
+          in: query
+          schema: { type: integer, format: int32, minimum: 1, maximum: 200, default: 50 }
+        - name: cursor
+          in: query
+          description: The nextCursor of the page before
+          schema: { type: string }
+      responses:
+        "200":
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuditPage" }
+        "400": { $ref: "#/components/responses/OutsideTheLimits" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "422": { $ref: "#/components/responses/NothingToFind" }
+        "503": { $ref: "#/components/responses/Away" }
+  /api/{service}/v1/audit-events/export:
+    parameters: [{ $ref: "#/components/parameters/Service" }]
+    get:
+      operationId: exportAuditEvents
+      tags: [Audit]
+      summary: The same entries as a table, at most 10,000
+      x-permission: audit:read
+      parameters:
+        - { name: from, in: query, description: The first moment, schema: { type: string, format: date-time } }
+        - { name: to, in: query, description: The moment after the last, schema: { type: string, format: date-time } }
+        - { name: actor, in: query, description: The whole sign-in name, schema: { type: string, maxLength: 200 } }
+        - { name: action, in: query, description: "The whole action, such as tenant.created", schema: { type: string, maxLength: 200 } }
+        - { name: objectId, in: query, description: The whole id of the object, schema: { type: string, maxLength: 200 } }
+      responses:
+        "200":
+          description: A table with one line for each entry
+          headers:
+            Content-Disposition: { description: The name of the file, schema: { type: string } }
+          content:
+            text/csv:
+              schema: { type: string }
+        "400": { $ref: "#/components/responses/OutsideTheLimits" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "422": { $ref: "#/components/responses/NothingToFind" }
+        "429": { $ref: "#/components/responses/Busy" }
+        "503": { $ref: "#/components/responses/Away" }
+  /api/{service}/v1/audit-events/verify:
+    parameters: [{ $ref: "#/components/parameters/Service" }]
+    post:
+      operationId: verifyAuditChain
+      tags: [Audit]
+      summary: Compute the chain of the own operator again and name the first entry that does not fit
+      x-permission: audit:read
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VerifyFrom" }
+      responses:
+        "200":
+          description: The result, or the part that was checked in five seconds
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuditVerdict" }
+        "400": { $ref: "#/components/responses/OutsideTheLimits" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "415": { $ref: "#/components/responses/NotJson" }
+        "422": { $ref: "#/components/responses/BeyondTheEnd" }
+        "429": { $ref: "#/components/responses/Busy" }
+        "503": { $ref: "#/components/responses/Away" }
+components:
+  securitySchemes:
+    accessToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    Service:
+      name: service
+      in: path
+      required: true
+      description: The service that keeps the entries
+      schema: { type: string, enum: [inventory, fault] }
+  responses:
+    OutsideTheLimits:
+      description: A value is outside its limits
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    SignInFirst:
+      description: The access token is missing or not good
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    NotPermitted:
+      description: The role has no permission, or the tenant is unknown or suspended
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    NotJson:
+      description: The body is not JSON
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    NothingToFind:
+      description: The period is empty, a filter or the cursor cannot be used, or the table would be too long
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    BeyondTheEnd:
+      description: after is higher than the last number
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Busy:
+      description: Two others are verifying or saving entries of this service
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Away:
+      description: The database or the sign-in service cannot be reached
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+  schemas:
+    AuditPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/AuditEvent" }
+        nextCursor: { type: [string, "null"] }
+    AuditEvent:
+      type: object
+      required: [id, at, actorId, actorName, actorAddress, action, objectType, objectId, before, after, reason, traceId, seq]
+      properties:
+        id: { type: string, format: uuid }
+        at: { type: string, format: date-time }
+        actorId: { type: [string, "null"], description: The id of the login }
+        actorName: { type: [string, "null"] }
+        actorAddress: { type: [string, "null"], description: The network address as the gateway saw it }
+        action: { type: string }
+        objectType: { type: string }
+        objectId: { type: string }
+        before: { type: [object, "null"], additionalProperties: true }
+        after: { type: [object, "null"], additionalProperties: true }
+        reason: { type: [string, "null"] }
+        traceId: { type: [string, "null"] }
+        seq: { type: [integer, "null"], format: int64, description: "The number in the chain, null until it is sealed" }
+    VerifyFrom:
+      type: [object, "null"]
+      properties:
+        after: { type: [integer, "null"], format: int64, minimum: 0, description: The next of the answer before }
+    AuditVerdict:
+      type: object
+      required: [ok, checked, firstBadSeq, unsealedTooLong, next]
+      properties:
+        ok: { type: boolean }
+        checked: { type: integer, format: int64, description: Entries that this answer covers }
+        firstBadSeq: { type: [integer, "null"], format: int64 }
+        unsealedTooLong: { type: integer, format: int64, description: Entries without a seal for more than 60 seconds }
+        next: { type: [integer, "null"], format: int64, description: Ask again with this value; null at the end }
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer, format: int32 }
+        detail: { type: string }
+        instance: { type: string }
+        code: { type: string }
+        traceId: { type: string }
+        errors:
+          type: array
+          items: { $ref: "#/components/schemas/FieldError" }
+    FieldError:
+      type: object
+      required: [pointer, detail]
+      properties:
+        pointer: { type: string }
+        detail: { type: string }
