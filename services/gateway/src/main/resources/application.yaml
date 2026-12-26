@@ -40,6 +40,10 @@ spring:
               uri: http://${FAULT_ADDRESS:127.0.0.1:21104}
               predicates:
                 - Path=/api/fault/**
+            - id: intake
+              uri: http://${INTAKE_ADDRESS:127.0.0.1:21107}
+              predicates:
+                - Path=/api/intake/**
   http:
     clients:
       connect-timeout: 2s

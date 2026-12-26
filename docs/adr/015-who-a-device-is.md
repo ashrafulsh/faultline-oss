@@ -1,0 +1,31 @@
+# ADR-015: A device is who can prove it, not where it sends from
+
+Status: accepted, 2026-12-27
+
+## Context
+
+Many operators share one address that receives events. Each event has to end up with the right operator, or one of them reads the outages of another. An event over UDP carries the address of its sender, which anybody can write, and which Docker and NAT rewrite on the way.
+
+## Decision
+
+**Proof first.** With SNMP version 3 a device is its engine ID and a user whose key made the digest of the message. With TLS it will be the certificate, with HTTP the login. The address is stored with the event as information.
+
+**One engine ID, one source.** `engine_owner` has the engine ID as its key over all operators. The user name is not part of it, because the receiver keeps one clock per engine ID: a second operator with a user of its own on the same engine ID could push that clock forward and lock the real device out.
+
+**Names of our own for INFORM.** In an INFORM the engine ID is ours and the same for every device, so only the user name is left to tell operators apart. We make that name.
+
+**Addresses only where nothing else exists.** Version 2c and plain syslog prove nothing. They are off until the operator allows them, need an address inside a range that the platform gave to that operator, and their events carry the trust `LOW`.
+
+**The refusal does not name the other side.** An engine ID or address that is taken gives 409 without saying by whom. A platform administrator can look it up.
+
+## Rejected
+
+- **The address as identity**: forged with one line of code, and wrong behind NAT.
+- **Engine ID and user as the key**: allows the attack on the clock above.
+- **A port for each operator**: more open ports, and still no proof.
+
+## Consequences
+
+- Whoever registers an engine ID first holds it until a platform administrator decides, even when it is not theirs. They receive nothing with it, because they do not have the device's keys.
+- A replaced device has a new engine ID and needs a change of its source.
+- An operator has to be given address ranges before its first version 2c device.

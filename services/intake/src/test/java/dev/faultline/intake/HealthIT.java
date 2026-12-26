@@ -12,10 +12,8 @@ import java.net.SocketException;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.context.TestPropertySource;
 
 @ContextConfiguration(initializers = IntakeServices.class)
-@TestPropertySource(properties = "faultline.syslog.udp-port=0")
 class HealthIT extends HealthContract {
 
   @Test

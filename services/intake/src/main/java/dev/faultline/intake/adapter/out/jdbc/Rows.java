@@ -1,0 +1,42 @@
+package dev.faultline.intake.adapter.out.jdbc;
+
+import dev.faultline.platform.web.Problems;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import org.jspecify.annotations.Nullable;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
+
+final class Rows {
+
+  private Rows() {}
+
+  static Instant moment(ResultSet row, String column) throws SQLException {
+    return row.getObject(column, OffsetDateTime.class).toInstant();
+  }
+
+  static @Nullable Instant momentOrNull(ResultSet row, String column) throws SQLException {
+    OffsetDateTime moment = row.getObject(column, OffsetDateTime.class);
+    return moment == null ? null : moment.toInstant();
+  }
+
+  static void unlessTaken(Runnable write) {
+    try {
+      write.run();
+    } catch (DuplicateKeyException taken) {
+      String message = String.valueOf(taken.getMessage());
+      if (message.contains("credential_profile_name") || message.contains("event_source_name")) {
+        throw Problems.refusal(HttpStatus.CONFLICT, "name-taken", "This name is taken.");
+      }
+      if (message.contains("source_binding_value") || message.contains("engine_owner_pkey")) {
+        throw Problems.refusal(
+            HttpStatus.CONFLICT,
+            "binding-taken",
+            "This engine ID, or this community with this address, belongs to a source already.");
+      }
+      throw taken;
+    }
+  }
+}

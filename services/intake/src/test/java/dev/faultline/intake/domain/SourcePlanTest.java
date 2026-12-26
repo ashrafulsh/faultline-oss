@@ -1,0 +1,111 @@
+package dev.faultline.intake.domain;
+
+import static dev.faultline.intake.domain.SourceChannel.SNMP_INFORM;
+import static dev.faultline.intake.domain.SourceChannel.SNMP_TRAP;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+class SourcePlanTest {
+
+  private static final UUID PROFILE = UUID.randomUUID();
+  private static final String ENGINE = "80007ED9050102030405060708";
+  private static final String ADDRESS = "10.211.7.10";
+
+  @Test
+  void trapNeedsAnEngineWithItsProfileAndAnInformNeedsTheProfileAlone() {
+    assertThat(plan(SNMP_TRAP, PROFILE, ENGINE).faults(false)).isEmpty();
+    assertThat(plan(SNMP_TRAP, PROFILE, null).faults(false)).containsOnlyKeys("engineId");
+    assertThat(plan(SNMP_TRAP, null, ENGINE).faults(false)).containsOnlyKeys("profileId");
+    assertThat(plan(SNMP_TRAP, null, null).faults(false)).containsOnlyKeys("profileId");
+    assertThat(plan(SNMP_INFORM, PROFILE, null).faults(false)).isEmpty();
+    assertThat(plan(SNMP_INFORM, PROFILE, ENGINE).faults(false)).containsOnlyKeys("engineId");
+    assertThat(plan(SNMP_INFORM, null, null).faults(false)).containsOnlyKeys("profileId");
+    assertThat(plan(null, PROFILE, ENGINE).faults(false)).containsOnlyKeys("channel");
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "",
+        "80007ed9",
+        "80007ed90",
+        "80007ed905a",
+        "00000000000000",
+        "FFFFFFFFFFFFFF",
+        "80007ed9zz",
+        "808080808080808080808080808080808080808080808080808080808080808080"
+      })
+  void engineIdHas5To32BytesThatNameSomebody(String engine) {
+    assertThat(plan(SNMP_TRAP, PROFILE, engine).faults(false)).containsOnlyKeys("engineId");
+  }
+
+  @Test
+  void version2cNeedsAnAddressAndACommunityOrOneThatIsKept() {
+    assertThat(v2c(ADDRESS, "invented").faults(false)).isEmpty();
+    assertThat(v2c(ADDRESS, null).faults(false)).containsOnlyKeys("v2cCommunity");
+    assertThat(v2c(ADDRESS, null).faults(true)).isEmpty();
+    assertThat(v2c(ADDRESS, "").faults(true)).containsOnlyKeys("v2cCommunity");
+    assertThat(v2c("router", "invented").faults(false)).containsOnlyKeys("v2cAddress");
+    assertThat(v2c(null, "invented").faults(true)).containsOnlyKeys("profileId", "v2cCommunity");
+  }
+
+  @Test
+  void nameAndIntervalHaveLimits() {
+    assertThat(named("NR-AGG_03", 30).faults(false)).isEmpty();
+    assertThat(named("-NR", 86_400).faults(false)).containsOnlyKeys("name");
+    assertThat(named("N".repeat(65), null).faults(false)).containsOnlyKeys("name");
+    assertThat(named("NR", 29).faults(false)).containsOnlyKeys("expectedIntervalSeconds");
+    assertThat(named("NR", 86_401).faults(false)).containsOnlyKeys("expectedIntervalSeconds");
+  }
+
+  @Test
+  void f08T10_textOfAPlanAndItsBindingHideTheCommunity() {
+    assertThat(v2c(ADDRESS, "invented").toString()).doesNotContain("invented");
+    assertThat(Binding.v2c("invented", ADDRESS).value())
+        .doesNotContain("invented")
+        .matches("[0-9a-f]{64}@10\\.211\\.7\\.10");
+  }
+
+  @Test
+  void bindingMovesToAnotherAddressWithItsCommunity() {
+    Binding before = Binding.v2c("invented", ADDRESS);
+
+    assertThat(before.movedTo("10.211.7.11")).isEqualTo(Binding.v2c("invented", "10.211.7.11"));
+    assertThat(before.address()).isEqualTo(ADDRESS);
+  }
+
+  @Test
+  void bindingOfAnEngineIsWrittenInSmallLetters() {
+    assertThat(Binding.engine(new EngineId(ENGINE), "nms").value())
+        .isEqualTo("80007ed9050102030405060708/nms");
+  }
+
+  private static SourcePlan plan(
+      @Nullable SourceChannel channel, @Nullable UUID profile, @Nullable String engine) {
+    return new SourcePlan(
+        "NR-AGG-03",
+        channel,
+        profile,
+        null,
+        null,
+        engine == null ? null : new EngineId(engine),
+        null,
+        null,
+        true,
+        null);
+  }
+
+  private static SourcePlan v2c(@Nullable String address, @Nullable String community) {
+    return new SourcePlan(
+        "NR-AGG-03", SNMP_TRAP, null, null, null, null, address, community, true, null);
+  }
+
+  private static SourcePlan named(String name, @Nullable Integer interval) {
+    return new SourcePlan(name, SNMP_INFORM, PROFILE, null, null, null, null, null, true, interval);
+  }
+}

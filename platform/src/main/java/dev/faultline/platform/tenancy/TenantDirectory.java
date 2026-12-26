@@ -36,6 +36,14 @@ public final class TenantDirectory {
         .set();
   }
 
+  public boolean isOn(UUID tenant, String setting) {
+    return database
+        .sql("select coalesce((settings ->> ?)::boolean, ?) from tenant_ref where tenant_id = ?")
+        .params(setting, SettingRules.standardOf(setting), tenant)
+        .query(Boolean.class)
+        .single();
+  }
+
   public List<UUID> all() {
     return database.sql("select tenant_id from tenant_ref").query(UUID.class).list();
   }

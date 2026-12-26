@@ -68,6 +68,11 @@ public enum LocalService {
             "fault_app",
             "fault_relay",
             "fault_seal",
+            "intake_owner",
+            "intake_app",
+            "intake_relay",
+            "intake_seal",
+            "intake_platform",
             "keycloak_owner")) {
       passwords.put("postgres_" + role, UUID.randomUUID().toString());
     }

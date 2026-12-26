@@ -1,0 +1,585 @@
+openapi: 3.1.0
+info:
+  title: Faultline intake service
+  version: 1.0.0
+  license: { name: Apache-2.0, url: "https://www.apache.org/licenses/LICENSE-2.0.txt" }
+servers:
+  - url: http://localhost:21100
+security:
+  - accessToken: []
+tags:
+  - name: CredentialProfiles
+  - name: Sources
+  - name: TenantSourceRanges
+  - name: EngineOwners
+paths:
+  /api/intake/v1/credential-profiles:
+    get:
+      operationId: listCredentialProfiles
+      tags: [CredentialProfiles]
+      summary: The logins that devices use for SNMP version 3, by name
+      x-permission: credential:manage
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CredentialProfilePage" }
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "422": { $ref: "#/components/responses/NothingToFind" }
+        "503": { $ref: "#/components/responses/Away" }
+    post:
+      operationId: createCredentialProfile
+      tags: [CredentialProfiles]
+      summary: Add a login; its passphrases are never shown again
+      x-permission: credential:manage
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewCredentialProfile" }
+      responses:
+        "201":
+          description: It is stored
+          headers:
+            ETag: { description: The version of this state, schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CredentialProfile" }
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/NotJson" }
+        "422": { $ref: "#/components/responses/NotPossible" }
+        "503": { $ref: "#/components/responses/Away" }
+  /api/intake/v1/credential-profiles/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      operationId: getCredentialProfile
+      tags: [CredentialProfiles]
+      summary: One login, without its passphrases
+      x-permission: credential:manage
+      responses:
+        "200":
+          description: Its state
+          headers:
+            ETag: { description: The version of this state, schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CredentialProfile" }
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Away" }
+    put:
+      operationId: replaceCredentialProfile
+      tags: [CredentialProfiles]
+      summary: Replace the state; once a source uses it only the name may change
+      x-permission: credential:manage
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CredentialProfileChange" }
+      responses:
+        "200":
+          description: The new state
+          headers:
+            ETag: { description: The version of this state, schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CredentialProfile" }
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/ChangedMeanwhile" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/NotJson" }
+        "422": { $ref: "#/components/responses/NotPossible" }
+        "428": { $ref: "#/components/responses/IfMatchMissing" }
+        "503": { $ref: "#/components/responses/Away" }
+    delete:
+      operationId: removeCredentialProfile
+      tags: [CredentialProfiles]
+      summary: Remove a login that no source uses
+      x-permission: credential:manage
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      responses:
+        "204":
+          description: It is gone
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/ChangedMeanwhile" }
+        "428": { $ref: "#/components/responses/IfMatchMissing" }
+        "503": { $ref: "#/components/responses/Away" }
+  /api/intake/v1/sources:
+    get:
+      operationId: listEventSources
+      tags: [Sources]
+      summary: The devices that may send events, by name
+      x-permission: source:manage
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EventSourcePage" }
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "422": { $ref: "#/components/responses/NothingToFind" }
+        "503": { $ref: "#/components/responses/Away" }
+    post:
+      operationId: createEventSource
+      tags: [Sources]
+      summary: Register a device
+      x-permission: source:manage
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewEventSource" }
+      responses:
+        "201":
+          description: It is stored
+          headers:
+            ETag: { description: The version of this state, schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EventSource" }
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/NotJson" }
+        "422": { $ref: "#/components/responses/NotPossible" }
+        "503": { $ref: "#/components/responses/Away" }
+  /api/intake/v1/sources/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      operationId: getEventSource
+      tags: [Sources]
+      summary: One registered device
+      x-permission: source:manage
+      responses:
+        "200":
+          description: Its state
+          headers:
+            ETag: { description: The version of this state, schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EventSource" }
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Away" }
+    put:
+      operationId: replaceEventSource
+      tags: [Sources]
+      summary: Replace the state
+      x-permission: source:manage
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EventSourceChange" }
+      responses:
+        "200":
+          description: The new state
+          headers:
+            ETag: { description: The version of this state, schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EventSource" }
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/ChangedMeanwhile" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/NotJson" }
+        "422": { $ref: "#/components/responses/NotPossible" }
+        "428": { $ref: "#/components/responses/IfMatchMissing" }
+        "503": { $ref: "#/components/responses/Away" }
+    delete:
+      operationId: removeEventSource
+      tags: [Sources]
+      summary: Remove a device; its events are no longer accepted
+      x-permission: source:manage
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      responses:
+        "204":
+          description: It is gone and can be registered again
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/ChangedMeanwhile" }
+        "428": { $ref: "#/components/responses/IfMatchMissing" }
+        "503": { $ref: "#/components/responses/Away" }
+  /api/intake/v1/tenant-source-ranges/{tenantId}:
+    parameters:
+      - { name: tenantId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getTenantSourceRanges
+      tags: [TenantSourceRanges]
+      summary: The addresses that an operator may register for events without a signature
+      x-permission: tenant:manage
+      responses:
+        "200":
+          description: Its ranges
+          headers:
+            ETag: { description: The version of this state, schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AddressRanges" }
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Away" }
+    put:
+      operationId: replaceTenantSourceRanges
+      tags: [TenantSourceRanges]
+      summary: Set all ranges of an operator
+      x-permission: tenant:manage
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AddressRanges" }
+      responses:
+        "200":
+          description: The new ranges
+          headers:
+            ETag: { description: The version of this state, schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AddressRanges" }
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/ChangedMeanwhile" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/NotJson" }
+        "422": { $ref: "#/components/responses/NotPossible" }
+        "428": { $ref: "#/components/responses/IfMatchMissing" }
+        "503": { $ref: "#/components/responses/Away" }
+  /api/intake/v1/engine-owners:
+    get:
+      operationId: findEngineOwner
+      tags: [EngineOwners]
+      summary: Which source of which operator holds an engine ID
+      x-permission: quarantine:manage
+      parameters:
+        - { name: engineId, in: query, required: true, schema: { type: string, pattern: "^([0-9a-fA-F]{2}){5,32}$" } }
+      responses:
+        "200":
+          description: Its owner
+          headers:
+            ETag: { description: The version of this state, schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EngineOwner" }
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Away" }
+  /api/intake/v1/engine-owners/{engineId}:
+    parameters:
+      - { name: engineId, in: path, required: true, schema: { type: string, pattern: "^([0-9a-fA-F]{2}){5,32}$" } }
+    delete:
+      operationId: removeEngineOwner
+      tags: [EngineOwners]
+      summary: Take an engine ID away from a source that claimed it wrongly
+      x-permission: quarantine:manage
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+        - { name: reason, in: query, required: true, description: Stands in the audit of the operator that loses it, schema: { type: string, minLength: 5, maxLength: 300, pattern: "^[^\\x00-\\x1F\\x7F]*[^\\s\\x00-\\x1F\\x7F][^\\x00-\\x1F\\x7F]*$" } }
+      responses:
+        "204":
+          description: The engine ID is free
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/ChangedMeanwhile" }
+        "428": { $ref: "#/components/responses/IfMatchMissing" }
+        "503": { $ref: "#/components/responses/Away" }
+components:
+  securitySchemes:
+    accessToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    Limit: { name: limit, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 200, default: 50 } }
+    Cursor: { name: cursor, in: query, description: The nextCursor of the page before, schema: { type: string } }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: The same key brings the first answer again and changes nothing twice
+      schema: { type: string, pattern: "^[A-Za-z0-9_-]{8,64}$" }
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: The ETag of the state that is changed
+      schema: { type: string, pattern: '^"[0-9]{1,9}"$' }
+  responses:
+    Refused:
+      description: A field or parameter is not right
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    SignInFirst:
+      description: The access token is missing or not good
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    NotPermitted:
+      description: The role has no permission, or the tenant is unknown or suspended
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    NotFound:
+      description: The own operator has nothing with this id
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Conflict:
+      description: "It does not fit to what is there: a name, engine ID, address or range is taken, or it is in use"
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    ChangedMeanwhile:
+      description: Somebody changed it meanwhile
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    TooLarge:
+      description: The body is larger than 1 MiB
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    NotJson:
+      description: The body is not JSON
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    NotPossible:
+      description: A field is outside its limits, names something unknown or is not allowed for this operator, or the key belongs to another request
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    NothingToFind:
+      description: The cursor cannot be read
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    IfMatchMissing:
+      description: If-Match is missing
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Away:
+      description: The database or the sign-in service cannot be reached
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+  schemas:
+    AuthProtocol:
+      type: string
+      description: SHA_1 needs the setting allowLegacySnmp, and its events count as LOW trust
+      enum: [SHA_1, SHA_256, SHA_384, SHA_512]
+    PrivacyProtocol: { type: string, enum: [AES_128, AES_256] }
+    KeyExtension:
+      type: string
+      description: How a device makes a longer key than its hash gives; it matters for AES_256 only
+      enum: [STANDARD, THREE_DES]
+    NewCredentialProfile:
+      type: object
+      required: [name, userName, authProtocol, privacyProtocol, keyExtension, authPassphrase, privacyPassphrase]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        userName: { type: string, pattern: "^[A-Za-z0-9._-]{1,32}$" }
+        authProtocol: { $ref: "#/components/schemas/AuthProtocol" }
+        privacyProtocol: { $ref: "#/components/schemas/PrivacyProtocol" }
+        keyExtension: { $ref: "#/components/schemas/KeyExtension" }
+        authPassphrase: { type: string, writeOnly: true, minLength: 8, maxLength: 64 }
+        privacyPassphrase: { type: string, writeOnly: true, minLength: 8, maxLength: 64, description: Must differ from the first }
+    CredentialProfileChange:
+      type: object
+      description: Leave both passphrases out to keep them
+      required: [name, userName, authProtocol, privacyProtocol, keyExtension]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        userName: { type: string, pattern: "^[A-Za-z0-9._-]{1,32}$" }
+        authProtocol: { $ref: "#/components/schemas/AuthProtocol" }
+        privacyProtocol: { $ref: "#/components/schemas/PrivacyProtocol" }
+        keyExtension: { $ref: "#/components/schemas/KeyExtension" }
+        authPassphrase: { type: string, writeOnly: true, minLength: 8, maxLength: 64 }
+        privacyPassphrase: { type: string, writeOnly: true, minLength: 8, maxLength: 64, description: Must differ from the first }
+    CredentialProfile:
+      type: object
+      required: [id, name, userName, authProtocol, privacyProtocol, keyExtension, hasSecret, inUse, version, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        userName: { type: string }
+        authProtocol: { $ref: "#/components/schemas/AuthProtocol" }
+        privacyProtocol: { $ref: "#/components/schemas/PrivacyProtocol" }
+        keyExtension: { $ref: "#/components/schemas/KeyExtension" }
+        hasSecret: { type: boolean, description: The passphrases are stored; nobody can read them }
+        inUse: { type: boolean, description: "A source uses it, so only its name may change" }
+        version: { type: integer, format: int32 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    CredentialProfilePage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/CredentialProfile" }
+        nextCursor: { type: [string, "null"] }
+    SourceChannel:
+      type: string
+      description: "SNMP_TRAP: the device signs with its own engine ID. SNMP_INFORM: it signs with ours, and the user name that we make tells who it is"
+      enum: [SNMP_TRAP, SNMP_INFORM]
+    Trust:
+      type: string
+      description: "HIGH only when all its events are signed with SHA-2 and encrypted"
+      enum: [HIGH, LOW]
+    NewEventSource:
+      type: object
+      required: [name, channel, enabled]
+      properties:
+        name: { type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" }
+        channel: { $ref: "#/components/schemas/SourceChannel" }
+        profileId: { type: [string, "null"], format: uuid, description: The login of the device for SNMP version 3 }
+        pollProfileId: { type: [string, "null"], format: uuid, description: The login for asking the device }
+        elementId: { type: [string, "null"], format: uuid, description: The managed element that sends }
+        engineId: { type: [string, "null"], pattern: "^([0-9a-fA-F]{2}){5,32}$", description: The engine ID of the device; only for SNMP_TRAP with a profile }
+        v2cAddress: { type: [string, "null"], maxLength: 45, description: "The address that may send SNMP version 2c, which needs the setting allowLegacySnmp" }
+        v2cCommunity: { type: [string, "null"], writeOnly: true, minLength: 1, maxLength: 64, description: The community of version 2c. Left out in a change it stays }
+        enabled: { type: boolean }
+        expectedIntervalSeconds: { type: [integer, "null"], format: int32, minimum: 30, maximum: 86400, description: How often at least something should arrive }
+    EventSourceChange:
+      type: object
+      required: [name, channel, enabled]
+      properties:
+        name: { type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" }
+        channel: { $ref: "#/components/schemas/SourceChannel" }
+        profileId: { type: [string, "null"], format: uuid, description: The login of the device for SNMP version 3 }
+        pollProfileId: { type: [string, "null"], format: uuid, description: The login for asking the device }
+        elementId: { type: [string, "null"], format: uuid, description: The managed element that sends }
+        engineId: { type: [string, "null"], pattern: "^([0-9a-fA-F]{2}){5,32}$", description: The engine ID of the device; only for SNMP_TRAP with a profile }
+        v2cAddress: { type: [string, "null"], maxLength: 45, description: "The address that may send SNMP version 2c, which needs the setting allowLegacySnmp" }
+        v2cCommunity: { type: [string, "null"], writeOnly: true, minLength: 1, maxLength: 64, description: The community of version 2c. Left out in a change it stays }
+        enabled: { type: boolean }
+        expectedIntervalSeconds: { type: [integer, "null"], format: int32, minimum: 30, maximum: 86400, description: How often at least something should arrive }
+    EventSource:
+      type: object
+      required: [id, name, channel, profileId, pollProfileId, elementId, engineId, informUser, v2cAddress, trust, enabled, expectedIntervalSeconds, version, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        channel: { $ref: "#/components/schemas/SourceChannel" }
+        profileId: { type: [string, "null"], format: uuid }
+        pollProfileId: { type: [string, "null"], format: uuid }
+        elementId: { type: [string, "null"], format: uuid }
+        engineId: { type: [string, "null"] }
+        informUser: { type: [string, "null"], description: The user name to set on a device that sends informs }
+        v2cAddress: { type: [string, "null"] }
+        trust: { $ref: "#/components/schemas/Trust" }
+        enabled: { type: boolean }
+        expectedIntervalSeconds: { type: [integer, "null"], format: int32 }
+        version: { type: integer, format: int32 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    EventSourcePage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/EventSource" }
+        nextCursor: { type: [string, "null"] }
+    AddressRanges:
+      type: object
+      required: [ranges]
+      properties:
+        ranges:
+          type: array
+          maxItems: 64
+          items: { type: string, maxLength: 49, description: "Such as 10.211.7.0/25" }
+    EngineOwner:
+      type: object
+      required: [engineId, tenantId, sourceId, createdAt, firstAuthenticatedAt]
+      properties:
+        engineId: { type: string }
+        tenantId: { type: string, format: uuid }
+        sourceId: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+        firstAuthenticatedAt: { type: [string, "null"], format: date-time, description: When the device proved for the first time that it knows the passphrases }
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer, format: int32 }
+        detail: { type: string }
+        instance: { type: string }
+        code: { type: string }
+        traceId: { type: string }
+        errors:
+          type: array
+          items: { $ref: "#/components/schemas/FieldError" }
+    FieldError:
+      type: object
+      required: [pointer, detail]
+      properties:
+        pointer: { type: string }
+        detail: { type: string }

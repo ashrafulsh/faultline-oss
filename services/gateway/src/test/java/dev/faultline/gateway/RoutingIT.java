@@ -57,6 +57,7 @@ class RoutingIT {
     String address = "127.0.0.1:" + FAULT.getAddress().getPort();
     settings.add("FAULT_ADDRESS", () -> address);
     settings.add("INVENTORY_ADDRESS", () -> address);
+    settings.add("INTAKE_ADDRESS", () -> address);
   }
 
   @AfterAll
@@ -76,6 +77,19 @@ class RoutingIT {
         .isCreated()
         .expectBody(String.class)
         .isEqualTo("POST /api/fault/v1/slice-events?from=console {\"body\":\"hello\"}");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"/api/inventory/v1/tenant", "/api/intake/v1/sources"})
+  void pathOfEveryOtherServiceReachesItToo(String path) {
+    client
+        .get()
+        .uri(path)
+        .exchange()
+        .expectStatus()
+        .isCreated()
+        .expectBody(String.class)
+        .isEqualTo("GET " + path + " ");
   }
 
   @Test

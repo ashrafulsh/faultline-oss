@@ -50,6 +50,8 @@ spring:
     publisher-returns: true
     template:
       mandatory: true
+server:
+  max-http-request-header-size: 16KB
 logging:
   structured:
     format:

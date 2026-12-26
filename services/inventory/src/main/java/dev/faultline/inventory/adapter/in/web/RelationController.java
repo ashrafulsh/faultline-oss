@@ -12,6 +12,7 @@ import dev.faultline.inventory.application.RelationStore.Seen;
 import dev.faultline.inventory.application.Relations;
 import dev.faultline.platform.identity.Permission;
 import dev.faultline.platform.identity.RequiresPermission;
+import dev.faultline.platform.web.Pages;
 import dev.faultline.platform.web.Problems;
 import dev.faultline.platform.web.Problems.FieldError;
 import dev.faultline.platform.web.Versions;
@@ -44,7 +45,7 @@ class RelationController implements RelationsApi {
         Pages.of(
             relations.of(
                 id,
-                Pages.moment(asOf),
+                Places.moment(asOf),
                 Pages.after(cursor, START, UUID::fromString),
                 Pages.oneMoreThan(limit)),
             limit,

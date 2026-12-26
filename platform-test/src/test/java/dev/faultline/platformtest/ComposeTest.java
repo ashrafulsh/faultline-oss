@@ -94,6 +94,25 @@ class ComposeTest {
                             .contains(name)));
   }
 
+  @Test
+  void f08_onlyIntakeGetsItsKeyAndNoServiceTheLoginOfAnother() throws IOException {
+    assertThat(services())
+        .allSatisfy(
+            (name, service) -> {
+              assertThat(String.valueOf(service.get("secrets")).contains("intake_kek"))
+                  .isEqualTo("intake".equals(name));
+              assertThat(list(service, "secrets").stream().filter(ComposeTest::isDatabaseLogin))
+                  .allSatisfy(
+                      login ->
+                          assertThat(name)
+                              .isIn("postgres", login.replaceAll("postgres_|_[a-z]+$", "")));
+            });
+  }
+
+  private static boolean isDatabaseLogin(String secret) {
+    return secret.matches("postgres_[a-z]+_[a-z]+");
+  }
+
   private static void assertConfined(Map<String, Object> service) {
     assertThat(list(service, "ports"))
         .allSatisfy(port -> assertThat(firstNumber(LOCAL_PORT, port)).isBetween(21100, 21199));

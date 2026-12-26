@@ -21,6 +21,12 @@ SERVER = os.environ.get("FAULTLINE_GATEWAY", "http://localhost:21100")
 INVENTORY = f"{SERVER}/api/inventory/v1"
 IMPORTS = f"{INVENTORY}/imports"
 ENGINEERS = {"veldmark": "ines.varga", "ostrel": "rita.moura"}
+ADMINISTRATOR = "root.platform"
+RANGES = f"{SERVER}/api/intake/v1/tenant-source-ranges"
+DEVICES = {
+    "11111111-1111-7111-8111-111111111111": "10.211.7.0/25",
+    "22222222-2222-7222-8222-222222222222": "10.211.7.128/25",
+}
 CODE_TIME = 30
 PATIENCE = 900
 PACE = 1 / 15
@@ -44,6 +50,7 @@ class Console:
     def answer(self, url, data=None, headers=None, method=None):
         try:
             with self.browser.open(urllib.request.Request(url, data=data, headers=headers or {}, method=method), timeout=60) as response:
+                self.tag = response.headers.get("ETag")
                 return response.read().decode()
         except urllib.error.HTTPError as refused:
             sys.exit(f"{urllib.parse.urlsplit(url).path} answered {refused.code}: {refused.read().decode(errors='replace')[:500]}")
@@ -123,8 +130,16 @@ class Console:
             file = json.loads(self.answer(f"{IMPORTS}/{file['id']}"))
         return file
 
+    def give_ranges(self):
+        for tenant, wanted in DEVICES.items():
+            known = json.loads(self.answer(f"{RANGES}/{tenant}"))["ranges"]
+            if wanted not in known:
+                headers = {"Content-Type": "application/json", "X-CSRF-Token": self.token, "If-Match": self.tag}
+                self.answer(f"{RANGES}/{tenant}", json.dumps({"ranges": [*known, wanted]}).encode(), headers, "PUT")
+
 
 def main():
+    Console(ADMINISTRATOR).give_ranges()
     for slug, person in ENGINEERS.items():
         begin = time.monotonic()
         console = Console(person)

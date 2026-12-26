@@ -1,0 +1,69 @@
+package dev.faultline.intake;
+
+import dev.faultline.intake.application.AddressRanges;
+import dev.faultline.intake.application.Profiles;
+import dev.faultline.intake.application.SourceStore.Element;
+import dev.faultline.intake.application.Sources;
+import dev.faultline.intake.domain.AddressRange;
+import dev.faultline.intake.domain.AuthProtocol;
+import dev.faultline.intake.domain.EngineId;
+import dev.faultline.intake.domain.KeyExtension;
+import dev.faultline.intake.domain.Login;
+import dev.faultline.intake.domain.Passphrases;
+import dev.faultline.intake.domain.PrivacyProtocol;
+import dev.faultline.intake.domain.SourceChannel;
+import dev.faultline.intake.domain.SourcePlan;
+import dev.faultline.platform.tenancy.TenantContext;
+import dev.faultline.platformtest.TenantIsolation;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.ContextConfiguration;
+import org.springframework.transaction.support.TransactionOperations;
+
+@ContextConfiguration(initializers = IntakeServices.class)
+class TenantIsolationIT extends TenantIsolation {
+
+  @Autowired private Profiles profiles;
+  @Autowired private Sources sources;
+  @Autowired private AddressRanges ranges;
+  @Autowired private TransactionOperations transactions;
+
+  @Override
+  protected void writeOneRowIntoEachTable(UUID tenant) {
+    TenantContext.run(
+        tenant,
+        () -> {
+          String name = UUID.randomUUID().toString();
+          UUID profile =
+              profiles
+                  .create(
+                      new Login(
+                          name,
+                          "nms",
+                          AuthProtocol.SHA_256,
+                          PrivacyProtocol.AES_128,
+                          KeyExtension.STANDARD),
+                      new Passphrases("x".repeat(8), "y".repeat(8)))
+                  .id();
+          UUID element = UUID.randomUUID();
+          sources.learn(List.of(new Element(element, name, null, null, "installed", 1)));
+          sources.create(
+              new SourcePlan(
+                  name,
+                  SourceChannel.SNMP_TRAP,
+                  profile,
+                  null,
+                  element,
+                  new EngineId(RegistryTest.engine()),
+                  null,
+                  null,
+                  true,
+                  null));
+          ranges.replace(
+              AddressRange.tag(ranges.ofThisTenant()),
+              List.of(tenant.equals(VELDMARK) ? "10.211.7.0/25" : "10.211.7.128/25"));
+          transactions.executeWithoutResult(begun -> writeSharedRows(tenant));
+        });
+  }
+}

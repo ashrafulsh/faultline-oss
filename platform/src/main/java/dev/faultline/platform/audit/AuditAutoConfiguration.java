@@ -2,6 +2,7 @@ package dev.faultline.platform.audit;
 
 import com.zaxxer.hikari.HikariDataSource;
 import dev.faultline.platform.telemetry.Lag;
+import dev.faultline.platform.tenancy.ExtraLogin;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
@@ -48,18 +49,7 @@ class AuditAutoConfiguration {
       @Value("${spring.application.name}") String service,
       @Value("${spring.datasource.url}") String url,
       @Value("${faultline.seal.password}") String password) {
-    HikariDataSource login = new HikariDataSource();
-    login.setJdbcUrl(url);
-    login.setUsername(service + "_seal");
-    login.setPassword(password);
-    login.setPoolName("audit-sealer");
-    login.setMaximumPoolSize(1);
-    login.setConnectionTimeout(2_000);
-    login.setValidationTimeout(1_000);
-    login.addDataSourceProperty("connectTimeout", "2");
-    login.addDataSourceProperty("socketTimeout", "5");
-    login.addDataSourceProperty("logServerErrorDetail", "false");
-    return login;
+    return ExtraLogin.of(url, service + "_seal", password, "audit-sealer", 1);
   }
 
   @Bean(defaultCandidate = false)

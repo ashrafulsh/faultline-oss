@@ -105,7 +105,7 @@ components:
       in: path
       required: true
       description: The service that keeps the entries
-      schema: { type: string, enum: [inventory, fault] }
+      schema: { type: string, enum: [inventory, fault, intake] }
   responses:
     OutsideTheLimits:
       description: A value is outside its limits

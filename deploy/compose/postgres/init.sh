@@ -38,7 +38,7 @@ run postgres <<'SQL'
 revoke connect, temporary on database postgres, template1 from public;
 SQL
 
-services=(inventory fault)
+services=(inventory fault intake)
 for service in "${services[@]}"; do
   role "${service}_owner"
   role "${service}_app"
@@ -49,5 +49,7 @@ for service in "${services[@]}"; do
   runtime_login "fl_$service" "${service}_relay"
   runtime_login "fl_$service" "${service}_seal"
 done
+role intake_platform
+runtime_login fl_intake intake_platform
 role keycloak_owner
 database fl_keycloak keycloak_owner

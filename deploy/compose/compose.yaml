@@ -37,6 +37,7 @@ services:
       <<: *telemetry
       INVENTORY_ADDRESS: inventory:21103
       FAULT_ADDRESS: fault:21104
+      INTAKE_ADDRESS: intake:21107
       REDIS_ADDRESS: redis:6379
       KEYCLOAK_ADDRESS: http://keycloak:8080
     secrets: [redis_gateway, keycloak_gateway_client, gateway_session_key]
@@ -54,18 +55,20 @@ services:
       <<: *telemetry
       KAFKA_ADDRESS: kafka:9092
       RABBITMQ_ADDRESS: rabbitmq:5672
+      POSTGRES_ADDRESS: postgres:5432
+      HTTP_ADDRESS: 10.211.6.20
       IDENTITY_KEYS: http://keycloak:8080/realms/faultline/protocol/openid-connect/certs
-    secrets: [kafka_intake]
+    secrets: [postgres_intake_owner, postgres_intake_app, postgres_intake_relay, postgres_intake_seal, postgres_intake_platform, kafka_intake, { source: intake_kek_1, target: kek-1 }]
     mem_limit: 512m
     ports: ["127.0.0.1:21131:5514/udp"]
     networks:
       devices: { ipv4_address: 10.211.7.20 }
       devices-ostrel: { ipv4_address: 10.211.7.148 }
-      backend:
+      backend: { ipv4_address: 10.211.6.20 }
       telemetry:
     healthcheck:
       <<: *service-health
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:21107/actuator/health/readiness"]
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://10.211.6.20:21107/actuator/health/readiness"]
 
   inventory:
     <<: *service
@@ -137,7 +140,7 @@ services:
     environment:
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_superuser
       POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
-    secrets: [postgres_superuser, postgres_inventory_owner, postgres_inventory_app, postgres_inventory_relay, postgres_inventory_seal, postgres_fault_owner, postgres_fault_app, postgres_fault_relay, postgres_fault_seal, postgres_keycloak_owner]
+    secrets: [postgres_superuser, postgres_inventory_owner, postgres_inventory_app, postgres_inventory_relay, postgres_inventory_seal, postgres_fault_owner, postgres_fault_app, postgres_fault_relay, postgres_fault_seal, postgres_intake_owner, postgres_intake_app, postgres_intake_relay, postgres_intake_seal, postgres_intake_platform, postgres_keycloak_owner]
     tmpfs: ["/tmp:size=64m,mode=1777", "/var/run/postgresql:size=1m,uid=70,gid=70"]
     volumes:
       - postgres-data:/var/lib/postgresql
@@ -312,6 +315,7 @@ networks:
     ipam: { config: [{ subnet: 10.211.7.128/25 }] }
   simnet-control:
   backend:
+    ipam: { config: [{ subnet: 10.211.6.0/24 }] }
   telemetry:
 
 volumes:
@@ -331,6 +335,12 @@ secrets:
   postgres_fault_app: { file: ../../secrets/postgres_fault_app }
   postgres_fault_relay: { file: ../../secrets/postgres_fault_relay }
   postgres_fault_seal: { file: ../../secrets/postgres_fault_seal }
+  postgres_intake_owner: { file: ../../secrets/postgres_intake_owner }
+  postgres_intake_app: { file: ../../secrets/postgres_intake_app }
+  postgres_intake_relay: { file: ../../secrets/postgres_intake_relay }
+  postgres_intake_seal: { file: ../../secrets/postgres_intake_seal }
+  postgres_intake_platform: { file: ../../secrets/postgres_intake_platform }
+  intake_kek_1: { file: ../../secrets/intake_kek_1 }
   postgres_keycloak_owner: { file: ../../secrets/postgres_keycloak_owner }
   keycloak_admin: { file: ../../secrets/keycloak_admin }
   keycloak_gateway_client: { file: ../../secrets/keycloak_gateway_client }

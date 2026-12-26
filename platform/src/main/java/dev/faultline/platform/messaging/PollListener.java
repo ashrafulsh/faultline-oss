@@ -117,6 +117,7 @@ final class PollListener {
   private @Nullable List<Received> read(List<ConsumerRecord<String, String>> poll) {
     List<Received> received =
         poll.stream()
+            .filter(record -> record.value() != null || !consumer.skipsEmptyRecords())
             .map(
                 record -> {
                   try {

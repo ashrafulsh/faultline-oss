@@ -1,6 +1,9 @@
 package dev.faultline.platform.web;
 
+import dev.faultline.platform.vault.FieldCipher;
 import java.time.Clock;
+import java.util.function.UnaryOperator;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.webmvc.autoconfigure.WebMvcRegistrations;
@@ -17,8 +20,13 @@ class WriteRulesAutoConfiguration {
 
   @Bean
   WebMvcRegistrations writeRules(
-      JdbcClient database, PlatformTransactionManager transactions, Clock clock) {
-    WriteRules adapter = new WriteRules(new IdempotentCalls(database, transactions, clock));
+      JdbcClient database,
+      PlatformTransactionManager transactions,
+      Clock clock,
+      ObjectProvider<FieldCipher> vault) {
+    FieldCipher cipher = vault.getIfAvailable();
+    UnaryOperator<byte[]> seal = cipher == null ? UnaryOperator.identity() : cipher::fingerprint;
+    WriteRules adapter = new WriteRules(new IdempotentCalls(database, transactions, clock, seal));
     return new WebMvcRegistrations() {
       @Override
       public RequestMappingHandlerAdapter getRequestMappingHandlerAdapter() {
