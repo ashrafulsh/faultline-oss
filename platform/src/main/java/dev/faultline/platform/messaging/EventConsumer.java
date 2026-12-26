@@ -9,4 +9,8 @@ public interface EventConsumer {
   String topic();
 
   void handle(List<Message> messages);
+
+  default boolean skipsEmptyRecords() {
+    return false;
+  }
 }

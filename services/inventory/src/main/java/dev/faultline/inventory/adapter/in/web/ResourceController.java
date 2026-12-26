@@ -20,6 +20,7 @@ import dev.faultline.inventory.domain.Plan;
 import dev.faultline.inventory.domain.Role;
 import dev.faultline.platform.identity.Permission;
 import dev.faultline.platform.identity.RequiresPermission;
+import dev.faultline.platform.web.Pages;
 import dev.faultline.platform.web.Problems;
 import dev.faultline.platform.web.Versions;
 import java.time.Instant;
@@ -77,7 +78,7 @@ class ResourceController implements ResourcesApi {
   }
 
   private static Position after(@Nullable String cursor) {
-    return Pages.after(cursor, Position.START, Pages::position);
+    return Pages.after(cursor, Position.START, Places::position);
   }
 
   private static ResponseEntity<ResourcePage> page(
@@ -100,7 +101,7 @@ class ResourceController implements ResourcesApi {
   @Override
   @RequiresPermission(Permission.INVENTORY_READ)
   public ResponseEntity<Resource> getResource(UUID id, @Nullable String asOf) {
-    Instant moment = Pages.moment(asOf);
+    Instant moment = Places.moment(asOf);
     return moment == null
         ? answer(HttpStatus.OK, resources.get(id))
         : ResponseEntity.ok(shown(resources.getAt(id, moment)));

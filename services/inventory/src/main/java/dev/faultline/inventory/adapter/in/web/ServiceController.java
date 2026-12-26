@@ -12,6 +12,7 @@ import dev.faultline.inventory.application.Services;
 import dev.faultline.inventory.domain.ServicePlan;
 import dev.faultline.platform.identity.Permission;
 import dev.faultline.platform.identity.RequiresPermission;
+import dev.faultline.platform.web.Pages;
 import dev.faultline.platform.web.Problems;
 import dev.faultline.platform.web.Versions;
 import java.util.Optional;
@@ -60,7 +61,7 @@ class ServiceController implements ServicesApi {
         Pages.of(
             services.page(
                 filter,
-                Pages.after(cursor, Position.START, Pages::position),
+                Pages.after(cursor, Position.START, Places::position),
                 Pages.oneMoreThan(limit)),
             limit,
             last -> Pages.placeOf(last.plan().name(), last.id()));

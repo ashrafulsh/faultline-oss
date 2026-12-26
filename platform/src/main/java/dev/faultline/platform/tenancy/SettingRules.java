@@ -50,6 +50,10 @@ public final class SettingRules {
     return ALL;
   }
 
+  static Object standardOf(String key) {
+    return Objects.requireNonNull(BY_KEY.get(key)).standard();
+  }
+
   public static Map<String, String> faults(Map<String, Object> values) {
     Map<String, String> faults = new LinkedHashMap<>();
     values.forEach(

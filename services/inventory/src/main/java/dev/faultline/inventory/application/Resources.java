@@ -111,7 +111,7 @@ public class Resources {
   }
 
   public Resource create(Plan plan, @Nullable UUID parentId) {
-    refuse(plan.faults());
+    Problems.refuse(plan.faults());
     UUID tenant = lockTree();
     Instant now = now();
     Resource parent = parentId == null ? null : parent(parentId);
@@ -129,7 +129,7 @@ public class Resources {
     Instant now = now();
     Resource before = expected(id, version);
     Plan plan = wish.plan().apply(before.plan());
-    refuse(plan.faults());
+    Problems.refuse(plan.faults());
     step(before, plan.lifecycle());
     Place place = placed(before, plan, wish.parent().orElse(before.place().parentId()));
     if (plan.equals(before.plan()) && place.equals(before.place())) {
@@ -240,18 +240,6 @@ public class Resources {
       throw refusal("unknown-parent", "/parentId", "There is no parent with this id.");
     }
     return parent;
-  }
-
-  private static void refuse(Map<String, String> faults) {
-    if (!faults.isEmpty()) {
-      throw Problems.refusal(
-          HttpStatus.UNPROCESSABLE_CONTENT,
-          "validation",
-          "Some fields are not right.",
-          faults.entrySet().stream()
-              .map(fault -> new FieldError("/" + fault.getKey(), fault.getValue()))
-              .toList());
-    }
   }
 
   private static void refuse(Optional<Place.Fault> fault, Plan plan, @Nullable Resource parent) {

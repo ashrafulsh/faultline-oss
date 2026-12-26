@@ -3,6 +3,7 @@ package dev.faultline.platform.web;
 import java.net.URI;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
@@ -55,5 +56,17 @@ public final class Problems {
 
   public static ErrorResponseException invalid(List<FieldError> errors) {
     return refusal(HttpStatus.BAD_REQUEST, "validation", "Some fields are not right.", errors);
+  }
+
+  public static void refuse(Map<String, String> faults) {
+    if (!faults.isEmpty()) {
+      throw refusal(
+          HttpStatus.UNPROCESSABLE_CONTENT,
+          "validation",
+          "Some fields are not right.",
+          faults.entrySet().stream()
+              .map(fault -> new FieldError("/" + fault.getKey(), fault.getValue()))
+              .toList());
+    }
   }
 }

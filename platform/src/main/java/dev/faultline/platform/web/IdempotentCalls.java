@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpHeaders;
@@ -60,12 +61,18 @@ public final class IdempotentCalls {
   private final JdbcClient database;
   private final PlatformTransactionManager transactions;
   private final Clock clock;
+  private final UnaryOperator<byte[]> seal;
   private final Semaphore largeOnes = new Semaphore(1);
 
-  IdempotentCalls(JdbcClient database, PlatformTransactionManager transactions, Clock clock) {
+  IdempotentCalls(
+      JdbcClient database,
+      PlatformTransactionManager transactions,
+      Clock clock,
+      UnaryOperator<byte[]> seal) {
     this.database = database;
     this.transactions = transactions;
     this.clock = clock;
+    this.seal = seal;
   }
 
   @Nullable ModelAndView handle(
@@ -111,7 +118,8 @@ public final class IdempotentCalls {
     Caller caller = new Caller(tenant, request.getUserPrincipal().getName(), key);
     KeptRequest kept = new KeptRequest(request, body);
     return TenantContext.<@Nullable ModelAndView, Exception>call(
-        tenant, () -> inOneTransaction(caller, hash(request, body), kept, response, handling));
+        tenant,
+        () -> inOneTransaction(caller, seal.apply(hash(request, body)), kept, response, handling));
   }
 
   static byte[] read(InputStream content, int most, Clock clock) throws IOException {
