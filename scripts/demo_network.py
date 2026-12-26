@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import collections
 import csv
+import pathlib
 import random
 import sys
 
@@ -52,14 +53,15 @@ CUSTOMERS = ["Halden Freight", "Norrvik Dental", "Brisk Ferries", "Osterby Schoo
 
 
 class Network:
-    def __init__(self, operator):
+    def __init__(self, operator, seed):
         self.operator = operator
-        self.chance = random.Random(f"{SEED} {operator.address}")
+        self.chance = random.Random(f"{seed} {operator.address}")
         self.next_port = operator.first_port
         self.rows = []
         self.named = {}
         self.ports = {}
         self.lines = []
+        self.links = []
         self.services = []
 
     def add(self, parent, kind, in_name, name, **more):
@@ -125,6 +127,8 @@ class Network:
 
     def line(self, fibre, *ends):
         self.lines.extend((self.named[fibre], self.ports[end]) for end in ends)
+        if len(ends) == 2:
+            self.links.append((fibre, *ends[0], *ends[1]))
 
     def serve(self):
         regions = self.operator.regions
@@ -233,22 +237,37 @@ class Network:
         return {"mgmt_address": self.operator.address, "mgmt_port": self.next_port - 1}
 
 
-def network(slug):
+def network(slug, seed=SEED):
     operator = OPERATORS[slug]
-    made = Network(operator)
+    made = Network(operator, seed)
     for region in operator.regions:
         made.region(region)
     made.serve()
     return made
 
 
-def write(slug, target):
+def write(slug, target, seed=SEED):
     lines = csv.DictWriter(target, COLUMNS, restval="", lineterminator="\n")
     lines.writeheader()
-    lines.writerows(network(slug).rows)
+    lines.writerows(network(slug, seed).rows)
+
+
+def files(folder, seed):
+    folder = pathlib.Path(folder)
+    for slug in OPERATORS:
+        with open(folder / f"{slug}.csv", "w", encoding="utf-8") as target:
+            write(slug, target, seed)
+        with open(folder / f"{slug}-links.csv", "w", encoding="utf-8") as target:
+            csv.writer(target, lineterminator="\n").writerows([("fibre", "one", "one_port", "other", "other_port"), *network(slug, seed).links])
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2 or sys.argv[1] not in OPERATORS:
-        sys.exit(f"usage: scripts/demo_network.py {'|'.join(OPERATORS)}")
-    write(sys.argv[1], sys.stdout)
+    match sys.argv[1:]:
+        case [slug] if slug in OPERATORS:
+            write(slug, sys.stdout)
+        case ["files", folder]:
+            files(folder, SEED)
+        case ["files", folder, seed]:
+            files(folder, int(seed))
+        case _:
+            sys.exit(f"usage: scripts/demo_network.py {'|'.join(OPERATORS)}, or scripts/demo_network.py files <folder> [<seed>]")
