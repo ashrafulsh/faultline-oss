@@ -14,8 +14,7 @@ final class Networks {
 
   static Path made(Path folder, String seed) throws IOException, InterruptedException {
     String script = PinnedImages.REPOSITORY.resolve("scripts/demo_network.py").toString();
-    Process made =
-        new ProcessBuilder("python3", script, "files", folder.toString(), seed).inheritIO().start();
+    Process made = new ProcessBuilder(script, "files", folder.toString(), seed).inheritIO().start();
     assertThat(made.waitFor()).isZero();
     return folder;
   }
