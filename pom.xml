@@ -29,6 +29,7 @@
     <module>services/intake</module>
     <module>services/inventory</module>
     <module>services/fault</module>
+    <module>tools/simnet</module>
     <module>load/spikes</module>
   </modules>
 

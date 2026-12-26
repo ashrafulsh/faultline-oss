@@ -12,7 +12,7 @@ public final class PinnedImages {
 
   private PinnedImages() {}
 
-  static DockerImageName named(String name, String substituteFor) {
+  public static DockerImageName named(String name, String substituteFor) {
     String key = name + "_IMAGE=";
     try (var lines = Files.lines(REPOSITORY.resolve("deploy/compose/images.txt"))) {
       return DockerImageName.parse(

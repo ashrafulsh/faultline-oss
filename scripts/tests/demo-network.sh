@@ -55,6 +55,11 @@ needs = {row["name"]: [dn.rpartition("=")[2] for dn in row["depends_on"].split("
 check("NR-AGG-03 hangs on one fibre", needs["NR-AGG-03"], ["NR-FIB-12"])
 ends = [port for fibre, port in MADE["veldmark"].lines if fibre == "Fibre=NR-FIB-12"]
 check("NR-FIB-12 joins port 7 of the core and port 1", [(port.split("/")[2], port.rpartition("=")[2]) for port in ends], [("ManagedElement=NR-CORE-01", "7"), ("ManagedElement=NR-AGG-03", "1")])
+for slug, made in MADE.items():
+    stands = {row["dn"].split("ManagedElement=")[1].split("/")[0] + " " + row["name"] for row in ROWS[slug] if row["kind"] == "PORT"}
+    check(f"every fibre of {slug} joins two ports that exist", [link for link in made.links if not {f"{link[1]} {link[2]}", f"{link[3]} {link[4]}"} <= stands], [])
+check("NR-FIB-12 is told as a link", ("NR-FIB-12", "NR-CORE-01", 7, "NR-AGG-03", 1) in MADE["veldmark"].links, True)
+check("another seed, another network", demo_network.network("veldmark", 7).rows == ROWS["veldmark"], False)
 check("what hangs on NR-AGG-03", sorted(name for name, others in needs.items() if "NR-AGG-03" in others), [f"NR-GNB-{number:03d}" for number in range(31, 38)])
 check("NR-GNB-037 has two ways", needs["NR-GNB-037"], ["NR-AGG-03", "NR-AGG-04"])
 for slug, count in (("veldmark", 600), ("ostrel", 40)):
