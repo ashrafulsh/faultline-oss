@@ -9,6 +9,7 @@ import static org.awaitility.Awaitility.await;
 
 import dev.faultline.inventory.Calls.Answer;
 import dev.faultline.inventory.application.ResourceStore;
+import dev.faultline.platform.tenancy.TenantContext;
 import dev.faultline.platformtest.PinnedImages;
 import dev.faultline.platformtest.TestIdentity;
 import java.time.Duration;
@@ -413,8 +414,8 @@ class ResourcesIT {
     JsonNode theirs = stranger.made(Map.of("kind", "REGION", "name", fresh("R")));
 
     Answer wrong = join("POWERED_BY", text(element, "id"), text(site, "id"));
-    Answer foreign = join("DEPENDS_ON", text(element, "id"), text(theirs, "id"));
-    Answer itself = join("DEPENDS_ON", text(element, "id"), text(element, "id"));
+    Answer foreign = join("POWERED_BY", text(element, "id"), text(theirs, "id"));
+    Answer itself = join("POWERED_BY", text(element, "id"), text(element, "id"));
 
     assertThat(wrong.code()).isEqualTo("invalid-relation");
     assertThat(foreign.code()).isEqualTo("unknown-resource");
@@ -461,9 +462,12 @@ class ResourcesIT {
     JsonNode site = site();
     JsonNode element = engineer.made(element(site, fresh("AGG")));
     String from = text(element, "id");
-    String to = text(site, "id");
+    JsonNode unit =
+        engineer.made(
+            Map.of("kind", "POWER_UNIT", "name", fresh("PSU"), "parentId", text(site, "id")));
+    String to = text(unit, "id");
     Instant before = Instant.now();
-    JsonNode relation = join("DEPENDS_ON", from, to).body();
+    JsonNode relation = join("POWERED_BY", from, to).body();
     Instant during = Instant.now();
 
     Answer gone = engineer.delete(RELATIONS + "/" + text(relation, "id"), "\"1\"");
@@ -471,12 +475,12 @@ class ResourcesIT {
     assertThat(gone.status()).as(gone.body().toString()).isEqualTo(204);
     String relations = path(element) + "/relations";
     assertThat(operator.get(relations).body().get("items")).isEmpty();
-    engineer.patch(path(site), "\"1\"", Map.of("name", fresh("S")));
+    engineer.patch(path(unit), "\"1\"", Map.of("name", fresh("PSU")));
     JsonNode past = operator.get(relations + "?asOf=" + during).body().get("items");
     assertThat(past).hasSize(1);
-    assertThat(past.get(0).get("other").get("dn")).isEqualTo(site.get("dn"));
+    assertThat(past.get(0).get("other").get("dn")).isEqualTo(unit.get("dn"));
     assertThat(operator.get(relations + "?asOf=" + before).body().get("items")).isEmpty();
-    assertThat(join("DEPENDS_ON", from, to).status()).isEqualTo(201);
+    assertThat(join("POWERED_BY", from, to).status()).isEqualTo(201);
     assertThat(engineer.delete(RELATIONS + "/" + text(relation, "id"), "\"1\"").status())
         .isEqualTo(404);
   }
@@ -527,11 +531,14 @@ class ResourcesIT {
   @Test
   void whoWaitsTooLongForAnotherChangeIsAskedToTryAgain() {
     Answer refused =
-        transaction.execute(
-            begun -> {
-              resources.lockTree(OSTREL);
-              return stranger.post(RESOURCES, Map.of("kind", "REGION", "name", fresh("R")));
-            });
+        TenantContext.call(
+            OSTREL,
+            () ->
+                transaction.execute(
+                    begun -> {
+                      resources.lockTree(OSTREL);
+                      return stranger.post(RESOURCES, Map.of("kind", "REGION", "name", fresh("R")));
+                    }));
 
     assertThat(refused.status()).isEqualTo(503);
     assertThat(refused.code()).isEqualTo("busy");

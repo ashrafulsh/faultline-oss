@@ -2,9 +2,9 @@ package dev.faultline.inventory.application;
 
 import dev.faultline.inventory.application.ResourceStore.Filter;
 import dev.faultline.inventory.application.ResourceStore.Known;
-import dev.faultline.inventory.application.ResourceStore.Named;
 import dev.faultline.inventory.application.ResourceStore.Past;
 import dev.faultline.inventory.application.ResourceStore.Position;
+import dev.faultline.inventory.application.ResourceStore.User;
 import dev.faultline.inventory.domain.Endpoint;
 import dev.faultline.inventory.domain.Kind;
 import dev.faultline.inventory.domain.Lifecycle;
@@ -159,7 +159,7 @@ public class Resources {
     UUID tenant = lockTree();
     Instant now = now();
     Resource before = expected(id, version);
-    List<Named> users = store.usersOf(id, before.plan().kind() == Kind.PORT, USERS_NAMED);
+    List<User> users = store.usersOf(id, before.plan().kind() == Kind.PORT, USERS_NAMED);
     if (!users.isEmpty()) {
       throw inUse(users);
     }
@@ -297,12 +297,12 @@ public class Resources {
         HttpStatus.UNPROCESSABLE_CONTENT, code, detail, List.of(new FieldError(pointer, detail)));
   }
 
-  private static ErrorResponseException inUse(List<Named> users) {
+  private static ErrorResponseException inUse(List<User> users) {
     ProblemDetail problem =
         Problems.of(
             HttpStatus.CONFLICT,
             "in-use",
-            "Other resources stand in it or are joined to it. Remove or move them first.");
+            "Others stand in it, are joined to it or need it. Remove or move them first.");
     problem.setProperty("users", users);
     return new ErrorResponseException(HttpStatus.CONFLICT, problem, null);
   }

@@ -2,6 +2,7 @@ package dev.faultline.inventory.adapter.in.web;
 
 import dev.faultline.inventory.application.ResourceStore.Position;
 import dev.faultline.inventory.domain.Plan;
+import dev.faultline.inventory.domain.ServicePlan;
 import dev.faultline.platform.web.Problems;
 import dev.faultline.platform.web.Problems.FieldError;
 import java.nio.charset.StandardCharsets;
@@ -58,7 +59,7 @@ record Pages<T>(List<T> items, @Nullable String nextCursor) {
 
   static Position position(String place) {
     String name = place.substring(LENGTH_OF_AN_ID);
-    if (!Plan.isName(name)) {
+    if (!Plan.isName(name) && !ServicePlan.isName(name)) {
       throw new IllegalArgumentException();
     }
     return new Position(name, UUID.fromString(place.substring(0, LENGTH_OF_AN_ID)));

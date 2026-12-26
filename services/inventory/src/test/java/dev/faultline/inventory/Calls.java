@@ -19,6 +19,7 @@ record Calls(RestTestClient client, String token) {
   static final String SETTINGS = "/api/inventory/v1/tenant-settings";
   static final String RESOURCES = "/api/inventory/v1/resources";
   static final String RELATIONS = "/api/inventory/v1/relations";
+  static final String SERVICES = "/api/inventory/v1/services";
   static final JsonMapper JSON = JsonMapper.shared();
 
   record Answer(int status, @Nullable String tag, JsonNode body) {
@@ -57,6 +58,10 @@ record Calls(RestTestClient client, String token) {
 
   Answer patch(String path, String tag, Object body) {
     return change(HttpMethod.PATCH, path, tag, body);
+  }
+
+  Answer put(String path, String tag, Object body) {
+    return change(HttpMethod.PUT, path, tag, body);
   }
 
   Answer delete(String path, String tag) {

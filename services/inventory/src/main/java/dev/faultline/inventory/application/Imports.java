@@ -130,7 +130,7 @@ public class Imports {
     if (isWritten) {
       write(tenant, batch, unfinished, now);
     } else {
-      news.imported(tenant, List.of(), List.of(), List.of(), unfinished, now);
+      news.network(tenant, List.of(), List.of(), List.of(), unfinished, now);
     }
     store.report(file.id(), batch.reports(), state, isWritten, now);
     if (!state.isOver()) {
@@ -183,7 +183,7 @@ public class Imports {
     if (!batch.made().isEmpty() || !batch.gone().isEmpty()) {
       relations.exchange(tenant, batch.gone(), batch.made(), now);
     }
-    news.imported(tenant, changed, batch.gone(), batch.made(), unfinished, now);
+    news.network(tenant, changed, batch.gone(), batch.made(), unfinished, now);
   }
 
   public int forget(int most) {

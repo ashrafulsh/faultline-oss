@@ -175,10 +175,13 @@ class JdbcResourceStore implements ResourceStore {
   @Override
   public void lockTree(UUID tenant) {
     database
-        .sql("select pg_advisory_xact_lock(hashtextextended('inventory ' || ?, 0))")
-        .param(tenant.toString())
-        .query((row, number) -> number)
-        .single();
+        .sql(
+            """
+            insert into topology_version (tenant_id, version) values (?, 1)
+            on conflict (tenant_id) do update set version = topology_version.version + 1
+            """)
+        .param(tenant)
+        .update();
   }
 
   @Override
@@ -236,7 +239,7 @@ class JdbcResourceStore implements ResourceStore {
   }
 
   @Override
-  public List<Named> usersOf(UUID id, boolean countsCables, int most) {
+  public List<User> usersOf(UUID id, boolean countsCables, int most) {
     return database
         .sql(
             """
@@ -248,13 +251,25 @@ class JdbcResourceStore implements ResourceStore {
                     select f.to_id from resource_relation f
                      where f.from_id = :id and f.type = 'CONNECTS' and :cables) used
               join resource r on r.id = used.id
-             order by r.dn
+            union
+            select s.id, 'SERVICE', s.name, s.code
+              from service_dependency d
+              join redundancy_group g on g.id = d.group_id
+              join service s on s.id = g.service_id
+             where d.provider_resource = :id
+             order by 4, 1
              limit :most
             """)
         .param("id", id)
         .param("cables", countsCables)
         .param("most", most)
-        .query(JdbcResourceStore::named)
+        .query(
+            (row, number) ->
+                new User(
+                    row.getObject("id", UUID.class),
+                    row.getString("kind"),
+                    row.getString("name"),
+                    row.getString("dn")))
         .list();
   }
 

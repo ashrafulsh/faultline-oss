@@ -117,6 +117,28 @@ class JdbcRelationStore implements RelationStore {
   }
 
   @Override
+  public List<Seen> needsOf(UUID dependent) {
+    return database
+        .sql(
+            """
+            select r.id as relation_id, r.type, r.from_id, r.to_id, r.attrs, r.version,
+                   o.id, o.kind, o.name, o.dn
+              from resource_relation r
+              join resource o on o.id = r.to_id
+             where r.from_id = ? and r.type = 'DEPENDS_ON'
+             order by r.attrs ->> 'group', o.dn
+             limit 2000
+            """)
+        .param(dependent)
+        .query(
+            (row, number) ->
+                new Seen(
+                    relation(row, row.getObject("relation_id", UUID.class)),
+                    JdbcResourceStore.named(row, number)))
+        .list();
+  }
+
+  @Override
   public void remove(UUID id, Instant now) {
     database
         .sql(
@@ -142,10 +164,10 @@ class JdbcRelationStore implements RelationStore {
                 from gone where h.relation_id = gone.id and h.valid_to is null),
             made as (
               insert into resource_relation
-                (id, tenant_id, type, from_id, to_id, version, created_at)
-              select n.id, :tenant, n.type, n.from_id, n.to_id, 1, :now
-                from unnest(:ids::uuid[], :types::text[], :from::uuid[], :to::uuid[])
-                     as n (id, type, from_id, to_id)
+                (id, tenant_id, type, from_id, to_id, attrs, version, created_at)
+              select n.id, :tenant, n.type, n.from_id, n.to_id, n.attrs::jsonb, 1, :now
+                from unnest(:ids::uuid[], :types::text[], :from::uuid[], :to::uuid[],
+                            :attrs::text[]) as n (id, type, from_id, to_id, attrs)
               returning *)
             insert into relation_history
               (relation_id, tenant_id, version, valid_from, type, from_id, to_id, attrs,
@@ -160,6 +182,9 @@ class JdbcRelationStore implements RelationStore {
         .param("types", made.stream().map(one -> one.type().name()).toArray(String[]::new))
         .param("from", all(made, Relation::fromId))
         .param("to", all(made, Relation::toId))
+        .param(
+            "attrs",
+            made.stream().map(one -> json.writeValueAsString(one.attrs())).toArray(String[]::new))
         .param("actor", caller.id())
         .param("name", caller.name())
         .update();

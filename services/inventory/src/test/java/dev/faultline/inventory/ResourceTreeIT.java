@@ -296,7 +296,7 @@ class ResourceTreeIT {
 
   private boolean somebodyWaits() {
     return database
-        .sql("select count(*) > 0 from pg_locks where locktype = 'advisory' and not granted")
+        .sql("select count(*) > 0 from pg_locks where locktype = 'transactionid' and not granted")
         .query(Boolean.class)
         .single();
   }

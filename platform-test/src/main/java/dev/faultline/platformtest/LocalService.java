@@ -99,6 +99,7 @@ public enum LocalService {
 
   private static final class RedisPassword {
     static final String GATEWAY = UUID.randomUUID().toString();
+    static final String INVENTORY = UUID.randomUUID().toString();
   }
 
   private static GenericContainer<?> redis() {
@@ -111,7 +112,7 @@ public enum LocalService {
             .withCopyToContainer(
                 Transferable.of(RedisPassword.GATEWAY), "/run/secrets/redis_gateway")
             .withCopyToContainer(
-                Transferable.of(UUID.randomUUID().toString()), "/run/secrets/redis_inventory")
+                Transferable.of(RedisPassword.INVENTORY), "/run/secrets/redis_inventory")
             .withCopyToContainer(
                 Transferable.of(UUID.randomUUID().toString()), "/run/secrets/redis_operator")
             .withCommand("sh", "/start.sh");
@@ -125,6 +126,8 @@ public enum LocalService {
         "REDIS_ADDRESS",
         container.getHost() + ":" + container.getMappedPort(6379),
         "redis_gateway",
-        RedisPassword.GATEWAY);
+        RedisPassword.GATEWAY,
+        "redis_inventory",
+        RedisPassword.INVENTORY);
   }
 }

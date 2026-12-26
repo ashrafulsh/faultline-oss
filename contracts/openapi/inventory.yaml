@@ -12,6 +12,9 @@ tags:
   - name: TenantSettings
   - name: Resources
   - name: Relations
+  - name: Services
+  - name: Dependencies
+  - name: Topology
 paths:
   /api/inventory/v1/tenants:
     get:
@@ -672,6 +675,252 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/NothingToFind" }
         "503": { $ref: "#/components/responses/Away" }
+  /api/inventory/v1/services:
+    get:
+      operationId: listServices
+      tags: [Services]
+      summary: The services of the operator, by name
+      x-permission: service:read
+      parameters:
+        - { name: kind, in: query, schema: { type: string, enum: [CUSTOMER, RESOURCE_FACING] } }
+        - { name: criticality, in: query, schema: { type: string, enum: [emergency, high, normal] } }
+        - { name: state, in: query, schema: { type: string, enum: [designed, active, suspended, terminated] } }
+        - { name: search, in: query, description: How the name or the code begins, schema: { type: string, minLength: 1, maxLength: 120, pattern: "^[^\\x00-\\x1F\\x7F]+$" } }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServicePage" }
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "422": { $ref: "#/components/responses/NothingToFind" }
+        "503": { $ref: "#/components/responses/Away" }
+    post:
+      operationId: createService
+      tags: [Services]
+      summary: Design a service
+      x-permission: inventory:write
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewService" }
+      responses:
+        "201":
+          description: The new service
+          headers:
+            ETag: { description: The version of this state, schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Service" }
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/NotJson" }
+        "422": { $ref: "#/components/responses/NotPossible" }
+        "503": { $ref: "#/components/responses/Away" }
+  /api/inventory/v1/services/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      operationId: getService
+      tags: [Services]
+      summary: One service
+      x-permission: service:read
+      responses:
+        "200":
+          description: The service
+          headers:
+            ETag: { description: The version of this state, schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Service" }
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Away" }
+    patch:
+      operationId: changeService
+      tags: [Services]
+      summary: Change a service
+      x-permission: inventory:write
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServiceChange" }
+      responses:
+        "200":
+          description: The new state
+          headers:
+            ETag: { description: The version of this state, schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Service" }
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/ChangedMeanwhile" }
+        "415": { $ref: "#/components/responses/NotJson" }
+        "422": { $ref: "#/components/responses/NotPossible" }
+        "428": { $ref: "#/components/responses/IfMatchMissing" }
+        "503": { $ref: "#/components/responses/Away" }
+    delete:
+      operationId: removeService
+      tags: [Services]
+      summary: Remove a service that was only designed or is terminated
+      x-permission: inventory:write
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      responses:
+        "204":
+          description: It is gone, its history stays
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/ChangedMeanwhile" }
+        "428": { $ref: "#/components/responses/IfMatchMissing" }
+        "503": { $ref: "#/components/responses/Away" }
+  /api/inventory/v1/services/{id}/dependencies:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      operationId: getServiceDependencies
+      tags: [Dependencies]
+      summary: What it needs, in groups of which some must work
+      x-permission: service:read
+      responses:
+        "200":
+          description: The groups
+          headers:
+            ETag: { description: The version of this state, schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Dependencies" }
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Away" }
+    put:
+      operationId: setServiceDependencies
+      tags: [Dependencies]
+      summary: Replace all groups
+      x-permission: inventory:write
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WantedDependencies" }
+      responses:
+        "200":
+          description: The new groups
+          headers:
+            ETag: { description: The version of this state, schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Dependencies" }
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/ChangedMeanwhile" }
+        "415": { $ref: "#/components/responses/NotJson" }
+        "422": { $ref: "#/components/responses/NotPossible" }
+        "428": { $ref: "#/components/responses/IfMatchMissing" }
+        "503": { $ref: "#/components/responses/Away" }
+  /api/inventory/v1/resources/{id}/dependencies:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      operationId: getResourceDependencies
+      tags: [Dependencies]
+      summary: What it needs, in groups of which some must work
+      x-permission: inventory:read
+      responses:
+        "200":
+          description: The groups
+          headers:
+            ETag: { description: The version of this state, schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Dependencies" }
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Away" }
+    put:
+      operationId: setResourceDependencies
+      tags: [Dependencies]
+      summary: Replace all groups
+      x-permission: inventory:write
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WantedDependencies" }
+      responses:
+        "200":
+          description: The new groups
+          headers:
+            ETag: { description: The version of this state, schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Dependencies" }
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/ChangedMeanwhile" }
+        "415": { $ref: "#/components/responses/NotJson" }
+        "422": { $ref: "#/components/responses/NotPossible" }
+        "428": { $ref: "#/components/responses/IfMatchMissing" }
+        "503": { $ref: "#/components/responses/Away" }
+  /api/inventory/v1/topology/{type}/{id}:
+    parameters:
+      - { name: type, in: path, required: true, schema: { $ref: "#/components/schemas/NodeType" } }
+      - $ref: "#/components/parameters/Id"
+    get:
+      operationId: getTopology
+      tags: [Topology]
+      summary: What it needs (upstream) or what needs it (downstream), step by step
+      x-permission: inventory:read
+      parameters:
+        - { name: direction, in: query, required: true, schema: { type: string, enum: [upstream, downstream] } }
+        - { name: depth, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 8, default: 4 } }
+      responses:
+        "200":
+          description: At most 5,000 parts, each one once
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TopologyGraph" }
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Away" }
 components:
   securitySchemes:
     accessToken:
@@ -949,6 +1198,137 @@ components:
           type: array
           items: { $ref: "#/components/schemas/RelationView" }
         nextCursor: { type: [string, "null"] }
+    ServiceKind: { type: string, enum: [CUSTOMER, RESOURCE_FACING] }
+    Criticality: { type: string, enum: [emergency, high, normal] }
+    ServiceState: { type: string, enum: [designed, active, suspended, terminated] }
+    NodeType: { type: string, enum: [SERVICE, RESOURCE] }
+    Service:
+      type: object
+      required: [id, name, code, kind, criticality, state, customerRef, version, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        code: { type: string }
+        kind: { $ref: "#/components/schemas/ServiceKind" }
+        criticality: { $ref: "#/components/schemas/Criticality" }
+        state: { $ref: "#/components/schemas/ServiceState" }
+        customerRef: { type: [string, "null"] }
+        version: { type: integer, format: int32 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    ServicePage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Service" }
+        nextCursor: { type: [string, "null"] }
+    NewService:
+      type: object
+      required: [name, code, kind, criticality]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120, pattern: "^[^\\x00-\\x1F\\x7F]+$" }
+        code: { type: string, pattern: "^[A-Z0-9][A-Z0-9-]{2,39}$" }
+        kind: { $ref: "#/components/schemas/ServiceKind" }
+        criticality: { $ref: "#/components/schemas/Criticality" }
+        state: { type: string, enum: [designed, active], default: designed }
+        customerRef: { type: [string, "null"], maxLength: 120, description: "How the operator calls the customer, without data of a person" }
+    ServiceChange:
+      type: object
+      description: A field that is missing stays as it is, null empties the reference
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120, pattern: "^[^\\x00-\\x1F\\x7F]+$" }
+        code: { type: string, pattern: "^[A-Z0-9][A-Z0-9-]{2,39}$" }
+        kind: { $ref: "#/components/schemas/ServiceKind" }
+        criticality: { $ref: "#/components/schemas/Criticality" }
+        state: { $ref: "#/components/schemas/ServiceState" }
+        customerRef: { type: [string, "null"], maxLength: 120 }
+    Dependencies:
+      type: object
+      required: [groups, version]
+      properties:
+        groups:
+          type: array
+          items: { $ref: "#/components/schemas/DependencyGroup" }
+        version: { type: integer, format: int32, description: The version of the service or resource that needs them }
+    DependencyGroup:
+      type: object
+      required: [id, name, minUp, providers]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        minUp: { type: integer, format: int32, description: So many of the providers must work }
+        providers:
+          type: array
+          items: { $ref: "#/components/schemas/NetworkNode" }
+    NetworkNode:
+      type: object
+      required: [type, id, name, kind]
+      properties:
+        type: { $ref: "#/components/schemas/NodeType" }
+        id: { type: string, format: uuid }
+        name: { type: string }
+        kind: { type: string, description: The kind of the resource or of the service }
+    WantedDependencies:
+      type: object
+      required: [groups]
+      properties:
+        groups:
+          type: array
+          maxItems: 20
+          items: { $ref: "#/components/schemas/WantedGroup" }
+    WantedGroup:
+      type: object
+      required: [name, minUp, providers]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80, pattern: "^[^\\x00-\\x1F\\x7F]+$" }
+        minUp: { type: integer, format: int32, minimum: 1, maximum: 100 }
+        providers:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { $ref: "#/components/schemas/WantedProvider" }
+    WantedProvider:
+      type: object
+      required: [type, id]
+      properties:
+        type: { $ref: "#/components/schemas/NodeType" }
+        id: { type: string, format: uuid }
+    TopologyGraph:
+      type: object
+      required: [start, nodes, edges, depth, truncated, reason, topoVersion]
+      properties:
+        start: { $ref: "#/components/schemas/NetworkNode" }
+        nodes:
+          type: array
+          description: What was reached; the start is among them when a ring leads back to it
+          items: { $ref: "#/components/schemas/TopologyNode" }
+        edges:
+          type: array
+          items: { $ref: "#/components/schemas/TopologyEdge" }
+        depth: { type: integer, format: int32, description: So many steps were made; 4 at most while the cache is away }
+        truncated: { type: boolean, description: There is more than this answer shows }
+        reason: { type: [string, "null"], enum: [DEPTH, NODES, EDGES, null] }
+        topoVersion: { type: integer, format: int64, description: Rises with every change of the network }
+    TopologyNode:
+      type: object
+      required: [type, id, name, kind, level]
+      properties:
+        type: { $ref: "#/components/schemas/NodeType" }
+        id: { type: string, format: uuid }
+        name: { type: string }
+        kind: { type: string }
+        level: { type: integer, format: int32, description: Steps from the start }
+    TopologyEdge:
+      type: object
+      required: [dependent, provider, reason, groupId, minUp]
+      properties:
+        dependent: { type: string, format: uuid }
+        provider: { type: string, format: uuid }
+        reason: { type: string, enum: [CONTAINED_IN, DEPENDS_ON, CARRIED_BY, POWERED_BY, CONNECTS] }
+        groupId: { type: [string, "null"], format: uuid, description: Edges of one group can stand in for each other }
+        minUp: { type: integer, format: int32, description: So many of the group must work }
     TenantPage:
       type: object
       required: [items, nextCursor]

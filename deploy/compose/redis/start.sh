@@ -12,4 +12,4 @@ account() {
   account inventory '~fl:*:inv:* +@read +@write +@connection -@dangerous -@admin -scan -randomkey'
   account operator '~fl:* +@read +@connection +info -keys -@admin'
 } >/tmp/users.acl
-exec redis-server --aclfile /tmp/users.acl --save '' --appendonly no --maxmemory 64mb --maxmemory-policy noeviction
+exec redis-server --aclfile /tmp/users.acl --save '' --appendonly no --maxmemory 64mb --maxmemory-policy volatile-ttl
