@@ -1,0 +1,142 @@
+package dev.faultline.intake.adapter.in.web;
+
+import dev.faultline.intake.adapter.in.web.generated.EventSource;
+import dev.faultline.intake.adapter.in.web.generated.EventSourceChange;
+import dev.faultline.intake.adapter.in.web.generated.EventSourcePage;
+import dev.faultline.intake.adapter.in.web.generated.NewEventSource;
+import dev.faultline.intake.adapter.in.web.generated.SourceChannel;
+import dev.faultline.intake.adapter.in.web.generated.SourcesApi;
+import dev.faultline.intake.adapter.in.web.generated.Trust;
+import dev.faultline.intake.application.Position;
+import dev.faultline.intake.application.Sources;
+import dev.faultline.intake.domain.EngineId;
+import dev.faultline.intake.domain.SourcePlan;
+import dev.faultline.platform.identity.Permission;
+import dev.faultline.platform.identity.RequiresPermission;
+import dev.faultline.platform.web.Pages;
+import dev.faultline.platform.web.Problems;
+import dev.faultline.platform.web.Versions;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+class EventSourceController implements SourcesApi {
+
+  private final Sources sources;
+
+  EventSourceController(Sources sources) {
+    this.sources = sources;
+  }
+
+  @Override
+  @RequiresPermission(Permission.SOURCE_MANAGE)
+  public ResponseEntity<EventSourcePage> listEventSources(Integer limit, @Nullable String cursor) {
+    Pages<dev.faultline.intake.domain.EventSource> page =
+        Pages.of(
+            sources.page(
+                Pages.after(cursor, Position.START, Fields::position), Pages.oneMoreThan(limit)),
+            limit,
+            last -> Pages.placeOf(last.plan().name(), last.id()));
+    return ResponseEntity.ok(
+        new EventSourcePage(
+            page.items().stream().map(EventSourceController::shown).toList(), page.nextCursor()));
+  }
+
+  @Override
+  @RequiresPermission(Permission.SOURCE_MANAGE)
+  public ResponseEntity<EventSource> createEventSource(String idempotencyKey, NewEventSource body) {
+    return answer(
+        HttpStatus.CREATED,
+        sources.create(
+            new SourcePlan(
+                body.getName(),
+                channel(body.getChannel()),
+                body.getProfileId(),
+                body.getPollProfileId(),
+                body.getElementId(),
+                engine(body.getEngineId()),
+                body.getV2cAddress(),
+                body.getV2cCommunity(),
+                enabled(body.getEnabled()),
+                body.getExpectedIntervalSeconds())));
+  }
+
+  @Override
+  @RequiresPermission(Permission.SOURCE_MANAGE)
+  public ResponseEntity<EventSource> getEventSource(UUID id) {
+    return answer(HttpStatus.OK, sources.get(id));
+  }
+
+  @Override
+  @RequiresPermission(Permission.SOURCE_MANAGE)
+  public ResponseEntity<EventSource> replaceEventSource(
+      String ifMatch, UUID id, EventSourceChange body) {
+    return answer(
+        HttpStatus.OK,
+        sources.change(
+            id,
+            Versions.wanted(ifMatch),
+            new SourcePlan(
+                body.getName(),
+                channel(body.getChannel()),
+                body.getProfileId(),
+                body.getPollProfileId(),
+                body.getElementId(),
+                engine(body.getEngineId()),
+                body.getV2cAddress(),
+                body.getV2cCommunity(),
+                enabled(body.getEnabled()),
+                body.getExpectedIntervalSeconds())));
+  }
+
+  @Override
+  @RequiresPermission(Permission.SOURCE_MANAGE)
+  public ResponseEntity<Void> removeEventSource(String ifMatch, UUID id) {
+    sources.remove(id, Versions.wanted(ifMatch));
+    return ResponseEntity.noContent().build();
+  }
+
+  private static dev.faultline.intake.domain.@Nullable SourceChannel channel(
+      @Nullable SourceChannel channel) {
+    return Fields.same(dev.faultline.intake.domain.SourceChannel.class, channel);
+  }
+
+  private static @Nullable EngineId engine(@Nullable String hex) {
+    return hex == null ? null : new EngineId(hex);
+  }
+
+  private static boolean enabled(@Nullable Boolean wanted) {
+    if (wanted == null) {
+      throw Problems.invalid("/enabled", "enabled must be true or false");
+    }
+    return wanted;
+  }
+
+  private static ResponseEntity<EventSource> answer(
+      HttpStatus status, dev.faultline.intake.domain.EventSource source) {
+    return ResponseEntity.status(status).eTag(Versions.tag(source.version())).body(shown(source));
+  }
+
+  private static EventSource shown(dev.faultline.intake.domain.EventSource source) {
+    SourcePlan plan = source.plan();
+    return new EventSource(
+        source.id(),
+        plan.name(),
+        SourceChannel.valueOf(plan.channel().name()),
+        plan.profileId(),
+        plan.pollProfileId(),
+        plan.elementId(),
+        plan.engineId() == null ? null : plan.engineId().hex(),
+        source.informUser(),
+        plan.v2cAddress(),
+        Trust.valueOf(source.trust().name()),
+        plan.enabled(),
+        plan.expectedIntervalSeconds(),
+        source.version(),
+        source.createdAt(),
+        source.updatedAt());
+  }
+}

@@ -7,7 +7,7 @@ A use case that changes something calls `Audit.record(...)` in its own transacti
 
 - `403` for a missing permission is written too, for every request that would change something and for reading the audit entries. The same person at the same endpoint leaves one such entry a minute. It has a transaction of its own; when it fails the request is refused all the same and the log says so.
 - Changes that a service makes on its own at the first start are not entries.
-- A service without a database (`intake` for now) writes none. What it sends again from its dead letters stands only in its log.
+- Address ranges that a platform administrator gives to an operator, and an engine ID that they take away, are entries of that operator.
 - Entries belong to the operator of the person. What platform administrators do belongs to the platform, `00000000-0000-0000-0000-000000000000`.
 
 A field marked `@Sensitive`, and every field whose name contains password, passphrase, secret, token, community, credential or a private, auth or API key, is written as `"***"`.

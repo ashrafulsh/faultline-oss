@@ -9,7 +9,7 @@ import sys
 sys.dont_write_bytecode = True
 from people import token
 
-PORTS = {"intake": 21107, "inventory": 21103, "fault": 21104}
+PLACES = {"intake": ("10.211.6.20", 21107), "inventory": ("127.0.0.1", 21103), "fault": ("127.0.0.1", 21104)}
 
 def moment(text):
     try:
@@ -20,8 +20,8 @@ def moment(text):
 
 
 def topic(text):
-    if not re.fullmatch(r"([a-z]+)\.[a-z-]+\.v\d+\.dlt\.[a-z-]+", text) or text.split(".")[0] not in PORTS:
-        raise argparse.ArgumentTypeError(f"is no dead letter topic of {', '.join(PORTS)}: {text}")
+    if not re.fullmatch(r"([a-z]+)\.[a-z-]+\.v\d+\.dlt\.[a-z-]+", text) or text.split(".")[0] not in PLACES:
+        raise argparse.ArgumentTypeError(f"is no dead letter topic of {', '.join(PLACES)}: {text}")
     return text
 
 
@@ -34,17 +34,18 @@ wanted.add_argument("--tenant", help="only the letters of this operator (id)")
 given = wanted.parse_args()
 
 service = given.topic.split(".")[0]
+address, port = PLACES[service]
 wish = {"topic": given.topic, "from": given.start, "to": given.end, "limit": given.limit, "tenantId": given.tenant}
 body = json.dumps(wish)
 request = f"""POST /internal/v1/dead-letters/replay HTTP/1.0
-Host: 127.0.0.1
+Host: {address}
 Authorization: Bearer {token("faultline-replay", "keycloak_replay_client")}
 Content-Type: application/json
 Content-Length: {len(body)}
 
 {body}"""
 call = subprocess.run(
-    ["docker", "exec", "-i", f"faultline-oss-{service}-1", "nc", "-w", "60", "127.0.0.1", str(PORTS[service])],
+    ["docker", "exec", "-i", f"faultline-oss-{service}-1", "nc", "-w", "60", address, str(port)],
     input=request.replace("\n", "\r\n"),
     text=True,
     capture_output=True,

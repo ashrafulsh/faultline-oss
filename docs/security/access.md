@@ -26,7 +26,7 @@ Partitions have no policy of their own; they are safe because nobody but the own
 | Record from Kafka | the header `tenant_id`. It must stand in `tenant_ref` and at the start of the key; otherwise the record goes to the dead letter topic with the reason `bad-tenant` |
 | Page and API | the claim `tenant_id` of the token |
 
-The relay that sends messages works for all tenants, so it has a login of its own (`<service>_relay`). It may read `outbox_event` and write the time of sending there, and nothing else. The login that seals audit entries (`<service>_seal`) is of the same kind: [Audit](audit.md).
+The relay that sends messages works for all tenants, so it has a login of its own (`<service>_relay`). It may read `outbox_event` and write the time of sending there, and nothing else. The login that seals audit entries (`<service>_seal`) is of the same kind: [Audit](audit.md). `intake_platform` may read `engine_owner` for all tenants and nothing else: a platform administrator has to find out who holds an engine ID.
 
 `tenant_ref` is the list of tenants that each service keeps for itself.
 
@@ -85,7 +85,9 @@ A new topic: add it to the file, start again with `scripts/up.sh`, and give it a
 `deploy/compose/redis/start.sh` makes a login for each service that uses Redis, each with its own keys. The gateway reaches `fl:sess:*` and `fl:rl:*`, `inventory` reaches `fl:<tenant>:inv:*`. Nobody may list keys, empty the store or read its settings.
 
 ## The network of the devices
-The network `devices` is internal: a container in it reaches the syslog port of `intake` and nothing else; the HTTP port of `intake` listens on 127.0.0.1 inside its container only. Without that, Docker would let it reach every port that another container publishes on this computer.
+The networks `devices` and `devices-ostrel` are internal: a container in them reaches the syslog port of `intake` and nothing else. Without that, Docker would let it reach every port that another container publishes on this computer.
+
+The HTTP port of `intake` listens on its address in the network of the services (10.211.6.20) and on no address of the devices. A container in the network of the devices that has the right to change its own routes could still send to that address through `intake`. It would meet the same check of the token as everybody else; the containers of the simulator do not have that right.
 
 ## People and roles
 Keycloak keeps the logins in the realm `faultline` (`deploy/compose/keycloak/realm.json`). A person belongs to one tenant and has one role; platform administrators have no tenant.

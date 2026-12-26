@@ -18,10 +18,11 @@ first=$(fingerprint)
 [ "$first" = "$(fingerprint)" ] || { echo "FAIL a second run changed a secret"; exit 1; }
 echo "PASS a second run changes nothing"
 
-for name in postgres_superuser postgres_{inventory,fault}_{owner,app,relay,seal} postgres_keycloak_owner keycloak_{admin,gateway_client,scripts_client,replay_client} kafka_{intake,inventory,fault} rabbitmq_{intake,inventory,fault,operator} redis_{gateway,inventory,operator} gateway_session_key grafana_admin; do
+for name in postgres_superuser postgres_{inventory,fault,intake}_{owner,app,relay,seal} postgres_intake_platform postgres_keycloak_owner keycloak_{admin,gateway_client,scripts_client,replay_client} kafka_{intake,inventory,fault} rabbitmq_{intake,inventory,fault,operator} redis_{gateway,inventory,operator} gateway_session_key grafana_admin; do
   length=$(wc -c <"$FAULTLINE_SECRETS_DIR/$name")
   [ "$length" -eq 48 ] || { echo "FAIL $name has $length characters, expected 48"; exit 1; }
 done
+[ "$(wc -c <"$FAULTLINE_SECRETS_DIR/intake_kek_1")" -eq 64 ] || { echo "FAIL the key of the vault has not 32 bytes"; exit 1; }
 [ "$(sort -u "$FAULTLINE_SECRETS_DIR"/* | wc -c)" -ge 480 ] || { echo "FAIL two passwords are the same"; exit 1; }
 [ "$(stat -c %a "$FAULTLINE_SECRETS_DIR")" = 700 ] || { echo "FAIL the folder is open to others"; exit 1; }
 echo "PASS passwords are long, different and in a private folder"

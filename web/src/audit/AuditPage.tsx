@@ -19,11 +19,19 @@ const FIRST: Service = 'inventory'
 const SERVICES = [
   { value: 'inventory', label: 'Inventory' },
   { value: 'fault', label: 'Fault' },
+  { value: 'intake', label: 'Intake' },
 ] satisfies { value: Service; label: string }[]
 
 const ACTIONS: Record<string, string> = {
   'access.denied': 'Access refused',
+  'credential-profile.changed': 'Credential profile changed',
+  'credential-profile.created': 'Credential profile added',
+  'credential-profile.removed': 'Credential profile removed',
   'dead-letters.replay-asked': 'Asked to send messages again',
+  'engine-owner.removed': 'Engine ID taken from a source',
+  'event-source.changed': 'Event source changed',
+  'event-source.created': 'Event source added',
+  'event-source.removed': 'Event source removed',
   'inventory.imported': 'File imported',
   'relation.created': 'Two resources joined',
   'relation.removed': 'Two resources parted',
@@ -35,6 +43,7 @@ const ACTIONS: Record<string, string> = {
   'service.created': 'Service added',
   'service.dependencies-set': 'Needs of a service set',
   'service.removed': 'Service removed',
+  'tenant.address-ranges-set': 'Address ranges of an operator set',
   'tenant.created': 'Operator added',
   'tenant.settings-changed': 'Settings changed',
   'tenant.status-changed': 'Operator status changed',
