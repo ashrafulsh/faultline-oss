@@ -1,0 +1,5 @@
+story: The network delivers the end of a fault 4 seconds before its begin.
+truth:
+  - { root: NR-ACC-014/if3, alarm: linkDown NR-ACC-014/if3, members: [NR-ACC-014/if3] }
+steps:
+  - { at: 0s, element: NR-ACC-014, emit: linkDown, resource: if3, port: 3, late: { share: 100, from: 24s, to: 24s }, clearAfter: 20s }

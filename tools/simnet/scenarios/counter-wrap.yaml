@@ -1,0 +1,6 @@
+story: The 32-bit octet counter of port 2 of NR-ACC-010 passes its end within minutes. All counters of port 3 begin at 0 again.
+truth:
+  - { root: NR-ACC-010, alarm: none, members: [] }
+steps:
+  - { at: 0s, element: NR-ACC-010, emit: counterWrap, port: 2 }
+  - { at: 10m, element: NR-ACC-010, emit: counterReset, port: 3 }

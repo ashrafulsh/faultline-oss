@@ -33,7 +33,7 @@ build_images() {
   local name jar
   for name in "${images[@]}"; do
     jar=services/$name/target/$name.jar
-    [ "$name" != brokers ] || jar=tools/brokers/target/brokers-image.jar
+    [ -d "services/$name" ] || jar=tools/$name/target/$name-image.jar
     docker build --quiet --build-arg "JRE_IMAGE=$(image JRE)" --build-arg "JAR=$jar" \
       --tag "faultline/$name:local" --file deploy/Dockerfile . >/dev/null
   done

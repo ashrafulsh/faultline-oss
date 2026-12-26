@@ -58,7 +58,11 @@ services:
     secrets: [kafka_intake]
     mem_limit: 512m
     ports: ["127.0.0.1:21131:5514/udp"]
-    networks: [devices, backend, telemetry]
+    networks:
+      devices: { ipv4_address: 10.211.7.20 }
+      devices-ostrel: { ipv4_address: 10.211.7.148 }
+      backend:
+      telemetry:
     healthcheck:
       <<: *service-health
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:21107/actuator/health/readiness"]
@@ -93,6 +97,32 @@ services:
     healthcheck:
       <<: *service-health
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:21104/actuator/health/readiness"]
+
+  simnet:
+    <<: *service
+    image: faultline/simnet:local
+    command:
+      - network=/network
+      - scenarios=/scenarios
+      - secrets=/run/secrets
+      - data=/data
+      - operators=veldmark@10.211.7.10>10.211.7.20,ostrel@10.211.7.138>10.211.7.148
+      - agents=${SIMNET_AGENTS:-220}
+      - drift=${SIMNET_DRIFT:-false}
+    secrets: [snmp_poller_auth, snmp_poller_privacy, snmp_trap_auth, snmp_trap_privacy, simnet_token]
+    mem_limit: 320m
+    ports: ["127.0.0.1:21140:21140"]
+    networks:
+      devices: { ipv4_address: 10.211.7.10 }
+      devices-ostrel: { ipv4_address: 10.211.7.138 }
+      simnet-control:
+    tmpfs: ["/tmp:size=16m,mode=1777", "/data:size=48m,uid=10001,gid=10001"]
+    volumes:
+      - ../../.local/network:/network:ro
+      - ../../tools/simnet/scenarios:/scenarios:ro
+    healthcheck:
+      <<: *service-health
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:21140/health"]
 
   postgres:
     <<: *confined
@@ -277,6 +307,10 @@ networks:
   devices:
     internal: true
     ipam: { config: [{ subnet: 10.211.7.0/25 }] }
+  devices-ostrel:
+    internal: true
+    ipam: { config: [{ subnet: 10.211.7.128/25 }] }
+  simnet-control:
   backend:
   telemetry:
 
@@ -314,3 +348,8 @@ secrets:
   redis_operator: { file: ../../secrets/redis_operator }
   grafana_admin: { file: ../../secrets/grafana_admin }
   gateway_session_key: { file: ../../secrets/gateway_session_key }
+  snmp_poller_auth: { file: ../../secrets/snmp_poller_auth }
+  snmp_poller_privacy: { file: ../../secrets/snmp_poller_privacy }
+  snmp_trap_auth: { file: ../../secrets/snmp_trap_auth }
+  snmp_trap_privacy: { file: ../../secrets/snmp_trap_privacy }
+  simnet_token: { file: ../../secrets/simnet_token }

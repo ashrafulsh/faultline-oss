@@ -1,0 +1,22 @@
+story: The core site NR-S001 fails. 50,000 alarms come in 10 seconds, 10,000 more in the next 110.
+truth:
+  - { root: NR-CORE-01, alarm: equipmentMalfunction NR-CORE-01, members: [NR-CORE-01] }
+steps:
+  - { at: 0s, element: NR-CORE-01, emit: raise, code: equipmentMalfunction, severity: critical, text: Chassis failure }
+  - at: 0s
+    element: "NR-*"
+    emit: raise
+    code: lossOfSignal
+    severity: major
+    resource: if*
+    port: 1
+    ports: 8
+    text: No light on the port
+    repeat: { times: 49999, over: 10s }
+  - at: 10s
+    element: "NR-*"
+    emit: raise
+    code: unavailable
+    severity: minor
+    text: Element does not answer
+    repeat: { times: 10000, over: 110s }

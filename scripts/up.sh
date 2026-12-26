@@ -2,7 +2,7 @@
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-declare -A profile_mib=([core]=4480 [full]=5504)
+declare -A profile_mib=([core]=4800 [full]=5824)
 first_port=21100
 last_port=21199
 spare_mib=512
@@ -36,8 +36,8 @@ needed=$((${profile_mib[$profile]} + spare_mib))
 
 check_files() {
   docker info >/dev/null 2>&1 || refuse "cannot start: Docker does not answer"
-  python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null ||
-    refuse "cannot start: Python 3.9 or newer is missing"
+  python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null ||
+    refuse "cannot start: Python 3.10 or newer is missing"
   [ -s "$secrets_dir/postgres_superuser" ] || ! docker volume inspect "${project}_postgres-data" >/dev/null 2>&1 ||
     refuse "cannot start: data of an earlier start exists but its passwords are gone; it may belong to another copy of this repository: start it there, or restore secrets/, or delete that data for good: scripts/down.sh --delete-data"
 }
@@ -124,6 +124,8 @@ mkdir -p "$root/.local"
 exec 9>"$root/.local/start.lock"
 flock --nonblock 9 || refuse "cannot start: another start is running"
 "$root/scripts/secrets.sh"
+"$root/scripts/demo_network.py" files "$root/.local/network"
+chmod -R a+rX "$root/.local/network"
 "$root/scripts/pull.sh" JRE POSTGRES KAFKA RABBITMQ KEYCLOAK REDIS
 if [ "$profile" = full ]; then
   "$root/scripts/pull.sh" OTEL_LGTM

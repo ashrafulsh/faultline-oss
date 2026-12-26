@@ -1,0 +1,5 @@
+story: The device marks its own counters as suspect.
+truth:
+  - { root: NR-GNB-031, alarm: none, members: [] }
+steps:
+  - { at: 0s, element: NR-GNB-031, emit: pmFile, code: suspect, repeat: { times: 4, over: 1h } }

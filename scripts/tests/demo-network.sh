@@ -5,6 +5,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=scripts python3 - <<'PYTHON'
 import collections
 import io
+import pathlib
+import tempfile
 
 import demo_network
 
@@ -74,4 +76,8 @@ check("the bakery needs NR-AGG-03", [services["VLD-BIZ-0042"].customer, services
 large = [name for name, place in places.items() if place == "Region=EH/Site=EH-S020"]
 fed = {row["powered_by"] for row in veldmark if row["name"] in large}
 check("one power unit feeds a site with 9 elements", [len(large), len(fed), ";" in next(iter(fed))], [9, 1, False])
+with tempfile.TemporaryDirectory() as empty:
+    target = pathlib.Path(empty, "not", "there")
+    demo_network.files(target, demo_network.SEED)
+    check("the files get their folder", sorted(file.name for file in target.iterdir()), ["ostrel-links.csv", "ostrel.csv", "veldmark-links.csv", "veldmark.csv"])
 PYTHON

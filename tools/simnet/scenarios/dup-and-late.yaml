@@ -1,0 +1,13 @@
+story: A port tells 40 times that it is down. One in five messages comes twice, one in ten is 1 to 90 seconds late.
+truth:
+  - { root: NR-ACC-016/if4, alarm: linkDown NR-ACC-016/if4, members: [NR-ACC-016/if4] }
+steps:
+  - at: 0s
+    element: NR-ACC-016
+    emit: linkDown
+    resource: if4
+    port: 4
+    repeat: { times: 40, over: 2m }
+    duplicate: 20
+    late: { share: 10, from: 1s, to: 90s }
+  - { at: 4m, element: NR-ACC-016, emit: linkUp, resource: if4, port: 4 }

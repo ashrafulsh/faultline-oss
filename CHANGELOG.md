@@ -35,3 +35,4 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - An import can say what a row needs, in the additional column `depends_on`.
 - `scripts/seed.sh` loads the invented networks of Veldmark Telecom and Ostrel Fiber through the same import.
 - Each change of the inventory is a message on Kafka that keeps only the newest state; a resource removed seven days ago leaves an empty message.
+- `scripts/sim.sh` breaks the invented network on purpose: 19 stories with recorded truth, from one cut fibre to a storm of 60,000 alarms. The simulator answers SNMP polls for 220 devices and sends traps, informs, syslog, VES events and performance files.

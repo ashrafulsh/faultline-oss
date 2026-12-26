@@ -1,0 +1,6 @@
+story: Port 5 of NR-ACC-020 is 90% full for an hour, then normal again.
+truth:
+  - { root: NR-ACC-020/if5, alarm: portUseIn NR-ACC-020/if5, members: [NR-ACC-020/if5] }
+steps:
+  - { at: 0s, element: NR-ACC-020, emit: load, port: 5, percent: 90 }
+  - { at: 1h, element: NR-ACC-020, emit: load, port: 5, percent: 30 }

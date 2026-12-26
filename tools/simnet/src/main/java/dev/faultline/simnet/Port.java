@@ -21,11 +21,15 @@ record Port(int number, long megabits, long firstOctets, long inPerSecond, long 
     return "if" + number;
   }
 
-  long octetsIn(long seconds) {
-    return firstOctets + inPerSecond * seconds;
+  boolean is(Integer wanted) {
+    return wanted != null && wanted == number;
   }
 
-  long octetsOut(long seconds) {
-    return firstOctets + outPerSecond * seconds;
+  Port withSpeed(long changed) {
+    return new Port(number, changed, firstOctets, inPerSecond, outPerSecond);
+  }
+
+  long perSecond(int percent) {
+    return megabits * OCTETS_PER_MEGABIT / 100 * percent;
   }
 }

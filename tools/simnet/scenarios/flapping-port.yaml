@@ -1,0 +1,5 @@
+story: Port 2 of NR-ACC-012 goes down and up 12 times in 6 minutes.
+truth:
+  - { root: NR-ACC-012/if2, alarm: linkDown NR-ACC-012/if2, members: [NR-ACC-012/if2] }
+steps:
+  - { at: 0s, element: NR-ACC-012, emit: linkDown, resource: if2, port: 2, repeat: { times: 12, over: 6m }, clearAfter: 15s }

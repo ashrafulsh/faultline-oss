@@ -1,0 +1,5 @@
+story: NR-GNB-031 writes a performance file every 15 minutes.
+truth:
+  - { root: NR-GNB-031, alarm: none, members: [] }
+steps:
+  - { at: 0s, element: NR-GNB-031, emit: pmFile, code: normal, repeat: { times: 4, over: 1h } }

@@ -1,7 +1,6 @@
 package dev.faultline.simnet;
 
 import java.io.IOException;
-import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
@@ -10,55 +9,45 @@ import org.snmp4j.CommandResponderEvent;
 import org.snmp4j.MessageDispatcherImpl;
 import org.snmp4j.MessageException;
 import org.snmp4j.PDU;
-import org.snmp4j.mp.MPv3;
 import org.snmp4j.mp.StatusInformation;
-import org.snmp4j.security.AuthHMAC192SHA256;
-import org.snmp4j.security.PrivAES128;
 import org.snmp4j.security.SecurityLevel;
 import org.snmp4j.security.SecurityModel;
-import org.snmp4j.security.SecurityProtocols;
-import org.snmp4j.security.USM;
-import org.snmp4j.security.UsmUser;
 import org.snmp4j.smi.Address;
 import org.snmp4j.smi.Null;
 import org.snmp4j.smi.OID;
-import org.snmp4j.smi.OctetString;
 import org.snmp4j.smi.UdpAddress;
 import org.snmp4j.smi.VariableBinding;
 import org.snmp4j.transport.DefaultUdpTransportMapping;
 
 final class Agent implements CommandResponder, AutoCloseable {
 
-  record Poller(String user, String authentication, String privacy) {}
-
-  private static final long START_OF_2020 = 1_577_836_800;
   private static final int MOST_REPETITIONS = 100;
   private static final int MOST_VALUES = 2_000;
   private static final int FRAME = 256;
 
-  private final DeviceTables tables;
+  private final Device device;
+  private final Element element;
+  private volatile DeviceTables tables;
   private final DefaultUdpTransportMapping transport;
 
-  Agent(Element element, UdpAddress address, Poller poller, Clock clock) throws IOException {
-    tables = new DeviceTables(element, clock);
-    OctetString engine = new OctetString(element.engineId());
-    int boots = Math.toIntExact(clock.instant().getEpochSecond() - START_OF_2020);
-    USM users = new USM(SecurityProtocols.getInstance().addDefaultProtocols(), engine, boots);
-    users.addUser(
-        new UsmUser(
-            new OctetString(poller.user()),
-            AuthHMAC192SHA256.ID,
-            new OctetString(poller.authentication()),
-            PrivAES128.ID,
-            new OctetString(poller.privacy())),
-        engine);
-    MessageDispatcherImpl dispatcher = new MessageDispatcherImpl();
-    dispatcher.addMessageProcessingModel(new MPv3(users));
+  Agent(Element element, Device device, UdpAddress address) throws IOException {
+    this.device = device;
+    this.element = element;
+    tables = new DeviceTables(element, device);
+    MessageDispatcherImpl dispatcher = device.dispatcher();
     dispatcher.addCommandResponder(this);
     transport = new DefaultUdpTransportMapping(address);
     transport.addTransportListener(dispatcher);
     dispatcher.addTransportMapping(transport);
     transport.listen();
+  }
+
+  DeviceTables tables() {
+    return tables;
+  }
+
+  void renew() {
+    tables = new DeviceTables(element, device);
   }
 
   @Override
@@ -69,7 +58,10 @@ final class Agent implements CommandResponder, AutoCloseable {
   @Override
   public <A extends Address> void processPdu(CommandResponderEvent<A> request) {
     PDU asked = request.getPDU();
-    if (asked == null || !asked.isConfirmedPdu() || asked.getType() == PDU.INFORM) {
+    if (device.isMuted()
+        || asked == null
+        || !asked.isConfirmedPdu()
+        || asked.getType() == PDU.INFORM) {
       return;
     }
     request.setProcessed(true);
@@ -92,8 +84,8 @@ final class Agent implements CommandResponder, AutoCloseable {
   private List<VariableBinding> answers(PDU asked, int room) {
     List<? extends VariableBinding> names = asked.getVariableBindings();
     return switch (asked.getType()) {
-      case PDU.GET -> each(names, tables::at);
-      case PDU.GETNEXT -> each(names, tables::after);
+      case PDU.GET -> each(names, name -> tables.at(name));
+      case PDU.GETNEXT -> each(names, name -> tables.after(name));
       default -> bulk(asked, room);
     };
   }
@@ -106,11 +98,12 @@ final class Agent implements CommandResponder, AutoCloseable {
   private List<VariableBinding> bulk(PDU asked, int room) {
     List<? extends VariableBinding> names = asked.getVariableBindings();
     int once = Math.clamp(asked.getNonRepeaters(), 0, names.size());
-    List<VariableBinding> found = new ArrayList<>(each(names.subList(0, once), tables::after));
+    List<VariableBinding> found =
+        new ArrayList<>(each(names.subList(0, once), name -> tables.after(name)));
     List<VariableBinding> row = new ArrayList<>(names.subList(once, names.size()));
     int repetitions = Math.clamp(asked.getMaxRepetitions(), 0, MOST_REPETITIONS);
     for (int turn = 0; turn < repetitions && !hasEnded(row); turn++) {
-      row = each(row, tables::after);
+      row = each(row, name -> tables.after(name));
       found.addAll(row);
     }
     int size = 0;

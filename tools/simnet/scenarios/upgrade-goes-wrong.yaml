@@ -1,0 +1,37 @@
+story: Planned work at NR-AGG-06. Fourteen of its ports go down as planned, two of them stay down. NR-AGG-07 at the same site was not part of the work and fails too.
+truth:
+  - root: NR-AGG-06/if5
+    alarm: lossOfSignal NR-AGG-06/if5
+    members: [NR-AGG-06/if5]
+    notMembers: [NR-AGG-06/if6, NR-AGG-07]
+  - root: NR-AGG-06/if6
+    alarm: lossOfSignal NR-AGG-06/if6
+    members: [NR-AGG-06/if6]
+    notMembers: [NR-AGG-06/if5, NR-AGG-07]
+  - root: NR-AGG-07
+    alarm: equipmentMalfunction NR-AGG-07
+    members: [NR-AGG-07]
+    notMembers: [NR-AGG-06/if5, NR-AGG-06/if6]
+steps:
+  - at: 0s
+    element: NR-AGG-06
+    emit: raise
+    code: lossOfSignal
+    severity: major
+    resource: if*
+    port: 7
+    ports: 12
+    text: No light on the port
+    repeat: { times: 12, over: 30s }
+    clearAfter: 6m
+  - at: 35s
+    element: NR-AGG-06
+    emit: raise
+    code: lossOfSignal
+    severity: critical
+    resource: if*
+    port: 5
+    ports: 2
+    text: No light on the port
+    repeat: { times: 2, over: 5s }
+  - { at: 3m, element: NR-AGG-07, emit: raise, code: equipmentMalfunction, severity: critical, text: Fan tray failed and the element shut down }

@@ -8,7 +8,7 @@ Faultline is an operations support system for telecom networks: it takes what ne
 
 ## Quick start
 
-You need Linux with Python 3.9 or newer, and Docker with 5 GiB of memory free.
+You need Linux with Python 3.10 or newer, and Docker with 5.5 GiB of memory free.
 
 ```
 git clone https://github.com/ashrafulsh/faultline-oss.git && cd faultline-oss
@@ -33,6 +33,7 @@ It is on the page within a few seconds.
 | intake | 21131/udp | listens to the network |
 | inventory | none | knows the operators and their settings |
 | fault | none | keeps what arrived |
+| simnet | 21140 | a test tool, no part of the product: plays the network of two invented operators |
 
 Two more follow. Why they are separate: [ADR-002](docs/adr/002-services.md). Who may see what: [access](docs/security/access.md). What travels between them: [events](docs/events.md). What each container uses: [memory](docs/memory.md). Traces, logs, dashboards and alerts: [observability](docs/observability.md). What was measured before the design: [spikes](docs/spikes.md).
 
@@ -45,6 +46,16 @@ scripts/topic.sh intake.raw-event.v1.dlt.fault-normaliser 5
 scripts/queue.sh list
 scripts/redis.sh --scan --pattern 'fl:sess:*'
 ```
+
+## Break the network
+
+```
+scripts/sim.sh run fibre-cut-nr12
+scripts/sim.sh truth <run>
+scripts/sim.sh counters
+```
+
+The simulator tells 19 stories, from one cut fibre to a storm of 60,000 alarms, and writes down what truly happened: [the simulator](docs/simulator.md).
 
 ## Checks
 
