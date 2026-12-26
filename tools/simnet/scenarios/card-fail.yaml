@@ -1,0 +1,27 @@
+story: Card 1 of NR-CORE-01 fails and takes its eight ports. Five of them lead to neighbours, which lose light. The far ends of the other three belong to nobody we know, so the ports themselves tell it.
+truth:
+  - root: NR-CORE-01/card1
+    alarm: lineCardProblem NR-CORE-01/card1
+    members: [NR-CORE-01/card1, NR-CORE-02/if1, NR-AGG-01/if1, NR-AGG-02/if1, NR-AGG-03/if1, NR-AGG-04/if1, NR-CORE-01/if2, NR-CORE-01/if3, NR-CORE-01/if4]
+steps:
+  - { at: 0s, element: NR-CORE-01, emit: raise, code: lineCardProblem, severity: critical, resource: card1, text: Card 1 does not answer, clearAfter: 12m }
+  - at: 2s
+    elements: [NR-CORE-02, NR-AGG-01, NR-AGG-02, NR-AGG-03, NR-AGG-04]
+    emit: raise
+    code: lossOfSignal
+    severity: critical
+    resource: if1
+    text: No light on port 1
+    repeat: { times: 5, over: 5s }
+    clearAfter: 12m
+  - at: 3s
+    element: NR-CORE-01
+    emit: raise
+    code: lossOfSignal
+    severity: major
+    resource: if*
+    port: 2
+    ports: 3
+    text: No light on the port
+    repeat: { times: 3, over: 3s }
+    clearAfter: 12m

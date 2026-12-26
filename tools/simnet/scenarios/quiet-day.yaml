@@ -1,0 +1,5 @@
+story: An ordinary day. One event in a second on average, with ends of six in ten faults within 15 minutes.
+steps:
+  - { at: 0s, element: "*-ONT-*", emit: raise, code: temperatureUnacceptable, severity: warning, text: Cabinet is warm, repeat: { times: 18000, over: 24h }, clearAfter: 15m, clearedShare: 60 }
+  - { at: 1s, element: "*-OLT-*", emit: raise, code: batteryDischarging, severity: minor, text: Battery gives power, repeat: { times: 18000, over: 24h }, clearAfter: 15m, clearedShare: 60 }
+  - { at: 2s, element: "*-GNB-*", emit: raise, code: receiverFailure, severity: minor, text: Receiver is weak, repeat: { times: 18000, over: 24h }, clearAfter: 15m, clearedShare: 60 }

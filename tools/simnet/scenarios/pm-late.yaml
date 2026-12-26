@@ -1,0 +1,7 @@
+story: The third of four performance files comes 40 minutes late.
+truth:
+  - { root: NR-GNB-031, alarm: none, members: [] }
+steps:
+  - { at: 0s, element: NR-GNB-031, emit: pmFile, code: normal, repeat: { times: 2, over: 30m } }
+  - { at: 30m, element: NR-GNB-031, emit: pmFile, code: normal, late: { share: 100, from: 40m, to: 40m } }
+  - { at: 45m, element: NR-GNB-031, emit: pmFile, code: normal }

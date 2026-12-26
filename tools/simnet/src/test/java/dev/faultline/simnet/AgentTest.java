@@ -2,10 +2,8 @@ package dev.faultline.simnet;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import dev.faultline.simnet.Agent.Poller;
 import dev.faultline.simnet.Element.Neighbour;
 import java.io.IOException;
-import java.net.DatagramSocket;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -13,7 +11,6 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,12 +21,9 @@ import org.snmp4j.Snmp;
 import org.snmp4j.UserTarget;
 import org.snmp4j.mp.MPv3;
 import org.snmp4j.mp.SnmpConstants;
-import org.snmp4j.security.AuthHMAC192SHA256;
-import org.snmp4j.security.PrivAES128;
 import org.snmp4j.security.SecurityLevel;
 import org.snmp4j.security.SecurityProtocols;
 import org.snmp4j.security.USM;
-import org.snmp4j.security.UsmUser;
 import org.snmp4j.smi.Integer32;
 import org.snmp4j.smi.Null;
 import org.snmp4j.smi.OID;
@@ -47,16 +41,17 @@ class AgentTest {
   private static final String OCTETS_IN = "1.3.6.1.2.1.31.1.1.1.6.1";
   private static final String LAST = "1.3.6.1.2.1.47.1.1.1.1.13.1";
 
-  private final Poller poller =
-      new Poller(Simnet.POLLER, UUID.randomUUID().toString(), UUID.randomUUID().toString());
+  private final SnmpUser poller =
+      new SnmpUser(Simnet.POLLER, UUID.randomUUID().toString(), UUID.randomUUID().toString());
   private final Element element =
       new Element(
+          "NR-ACC-900",
           "NR-ACC-900",
           "NR-S900",
           "Kvitholm Networks",
           "KN-1200",
           "ACC-900",
-          freePort(),
+          Networks.freePort(),
           List.of(
               Port.of(Role.ACCESS_ROUTER, "ACC-900", 1), Port.of(Role.ACCESS_ROUTER, "ACC-900", 2)),
           Map.of(1, new Neighbour("NR-AGG-01", 3)));
@@ -140,9 +135,8 @@ class AgentTest {
   private Agent agentAt(Instant time) throws IOException {
     return new Agent(
         element,
-        new UdpAddress("127.0.0.1/" + element.agentPort()),
-        poller,
-        Clock.fixed(time, ZoneOffset.UTC));
+        new Device(element.name(), element.serial(), Clock.fixed(time, ZoneOffset.UTC), poller),
+        new UdpAddress("127.0.0.1/" + element.agentPort()));
   }
 
   private Snmp client(int largestMessage) throws IOException {
@@ -151,13 +145,7 @@ class AgentTest {
             SecurityProtocols.getInstance().addDefaultProtocols(),
             new OctetString(MPv3.createLocalEngineID()),
             1);
-    users.addUser(
-        new UsmUser(
-            new OctetString(poller.user()),
-            AuthHMAC192SHA256.ID,
-            new OctetString(poller.authentication()),
-            PrivAES128.ID,
-            new OctetString(poller.privacy())));
+    users.addUser(poller.keys());
     MessageDispatcherImpl dispatcher = new MessageDispatcherImpl();
     dispatcher.addMessageProcessingModel(new MPv3(users));
     DefaultUdpTransportMapping transport =
@@ -172,7 +160,7 @@ class AgentTest {
     UserTarget<UdpAddress> target =
         new UserTarget<>(
             new UdpAddress("127.0.0.1/" + element.agentPort()),
-            new OctetString(poller.user()),
+            new OctetString(poller.name()),
             element.engineId(),
             level);
     target.setVersion(SnmpConstants.version3);
@@ -200,16 +188,5 @@ class AgentTest {
 
   private static Variable value(PDU answer, int place) {
     return answer.get(place).getVariable();
-  }
-
-  private static int freePort() {
-    while (true) {
-      int port = ThreadLocalRandom.current().nextInt(22_000, 32_000);
-      try (DatagramSocket taken = new DatagramSocket(port)) {
-        return taken.getLocalPort();
-      } catch (IOException inUse) {
-        Thread.onSpinWait();
-      }
-    }
   }
 }

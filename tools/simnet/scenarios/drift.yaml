@@ -1,0 +1,13 @@
+missing: [NR-ACC-030, EH-ACC-010, SM-ACC-010]
+unexpected:
+  - { like: NR-ACC-001, name: NR-LAB-001, port: 10201 }
+  - { like: NR-ACC-001, name: NR-LAB-002, port: 10202 }
+mismatches:
+  - { element: NR-ACC-021, serial: ACC-SWAPPED021 }
+  - { element: NR-ACC-022, model: LS-360 }
+  - { element: EH-ACC-005, vendor: Kvitholm Networks }
+  - { element: SM-ACC-005, systemName: SM-ACC-005-OLD }
+  - { element: WM-ACC-005, port: 2, megabits: 100 }
+links:
+  - { one: NR-AGG-05, onePort: 1, other: NR-CORE-02, otherPort: 10 }
+  - { one: NR-AGG-06, onePort: 2, other: NR-CORE-01, otherPort: 9 }

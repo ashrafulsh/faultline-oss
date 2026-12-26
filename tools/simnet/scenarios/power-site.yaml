@@ -1,0 +1,15 @@
+story: The only power unit of EH-S020 fails. Nine elements go down, the alarm of the power unit comes last.
+truth:
+  - root: EH-S020-PSU-1
+    alarm: powerSupplyFailure EH-S020-PSU-1
+    members: [EH-S020-PSU-1, EH-ACC-001, EH-GNB-001, EH-GNB-002, EH-ONT-001, EH-ONT-002, EH-ONT-003, EH-ONT-004, EH-ONT-005, EH-ONT-006]
+steps:
+  - at: 0s
+    elements: [EH-ACC-001, EH-GNB-001, EH-GNB-002, EH-ONT-001, EH-ONT-002, EH-ONT-003, EH-ONT-004, EH-ONT-005, EH-ONT-006]
+    emit: raise
+    code: unavailable
+    severity: major
+    text: Element does not answer
+    repeat: { times: 9, over: 16s }
+    clearAfter: 10m
+  - { at: 20s, element: EH-ACC-001, emit: raise, code: powerSupplyFailure, severity: critical, resource: EH-S020-PSU-1, text: Rectifier has no output, clearAfter: 9m }

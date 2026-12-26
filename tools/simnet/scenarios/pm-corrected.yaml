@@ -1,0 +1,6 @@
+story: A performance file is followed by a corrected one for the same period.
+truth:
+  - { root: NR-GNB-031, alarm: none, members: [] }
+steps:
+  - { at: 0s, element: NR-GNB-031, emit: pmFile, code: normal }
+  - { at: 0s, element: NR-GNB-031, emit: pmFile, code: corrected, late: { share: 100, from: 5m, to: 5m } }

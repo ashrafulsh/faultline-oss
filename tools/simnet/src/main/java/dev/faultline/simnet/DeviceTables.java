@@ -1,11 +1,12 @@
 package dev.faultline.simnet;
 
+import dev.faultline.simnet.ActiveAlarms.Alarm;
+import dev.faultline.simnet.Plan.Event;
 import java.nio.ByteBuffer;
-import java.time.Clock;
-import java.time.Instant;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.NavigableMap;
-import java.util.TreeMap;
+import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.function.LongUnaryOperator;
 import java.util.function.Supplier;
 import org.snmp4j.smi.Counter32;
@@ -21,10 +22,9 @@ import org.snmp4j.smi.VariableBinding;
 
 final class DeviceTables {
 
-  private static final Instant FIRST_DAY = Instant.parse("2026-06-01T00:00:00Z");
-  private static final long HUNDRED_DAYS = 8_640_000;
   private static final long LARGEST_32 = 0xffffffffL;
   private static final int OCTETS_IN_A_PACKET = 800;
+  private static final long FIVE_MINUTES = 300;
 
   private static final String SYSTEM = "1.3.6.1.2.1.1.";
   private static final String INTERFACES = "1.3.6.1.2.1.2.";
@@ -35,18 +35,22 @@ final class DeviceTables {
 
   private static final Integer32 ETHERNET = new Integer32(6);
   private static final Integer32 UP = new Integer32(1);
+  private static final Integer32 DOWN = new Integer32(2);
   private static final Integer32 YES = new Integer32(1);
   private static final Integer32 CHASSIS = new Integer32(3);
   private static final Integer32 CHASSIS_LOCAL = new Integer32(7);
   private static final Integer32 PORT_BY_NAME = new Integer32(5);
 
-  private final NavigableMap<OID, Supplier<Variable>> values = new TreeMap<>();
-  private final Clock clock;
-  private final Instant started;
+  private final NavigableMap<OID, Supplier<Variable>> values = new ConcurrentSkipListMap<>();
+  private final Map<Integer, Flows> flows = new HashMap<>();
+  private final Device device;
+  private final ActiveAlarms alarms;
 
-  DeviceTables(Element element, Clock clock) {
-    this.clock = clock;
-    started = FIRST_DAY.minusSeconds(new Lot(element.serial()).below("up", HUNDRED_DAYS));
+  private record Flows(Port port, Flow in, Flow out) {}
+
+  DeviceTables(Element element, Device device) {
+    this.device = device;
+    alarms = new ActiveAlarms(values, device.engine());
     system(element);
     physical(element);
     value(INTERFACES + "1.0", new Integer32(element.ports().size()));
@@ -65,14 +69,57 @@ final class DeviceTables {
         : new VariableBinding(next.getKey(), next.getValue().get());
   }
 
+  void happen(Event event, Alarm alarm) {
+    boolean isLink = event.kind() == Kind.LINK_DOWN || event.kind() == Kind.LINK_UP;
+    String key = isLink ? "link " + event.port() : event.code() + " " + event.resource();
+    switch (event.kind()) {
+      case RAISE, LINK_DOWN -> alarms.raise(key, alarm, device.ticks());
+      case CLEAR, LINK_UP -> alarms.clear(key);
+      default -> flows.keySet().forEach(this::reset);
+    }
+    if (isLink) {
+      link(event.port(), event.kind() == Kind.LINK_UP);
+    }
+  }
+
+  void load(int port, int percent) {
+    Flows changed = flows(port);
+    long perSecond = changed.port().perSecond(percent);
+    changed.in().run(perSecond, device.seconds());
+    changed.out().run(perSecond, device.seconds());
+  }
+
+  void reset(int port) {
+    flows(port).in().reset(device.seconds());
+    flows(port).out().reset(device.seconds());
+  }
+
+  void endWithinFiveMinutes(int port) {
+    flows(port).in().endWithin(FIVE_MINUTES, device.seconds());
+    flows(port).out().endWithin(FIVE_MINUTES, device.seconds());
+  }
+
+  private void link(int port, boolean isUp) {
+    flows(port);
+    value(INTERFACES + "2.1.8." + port, isUp ? UP : DOWN);
+    TimeTicks now = device.ticks();
+    value(INTERFACES + "2.1.9." + port, now);
+  }
+
+  private Flows flows(int port) {
+    Flows found = flows.get(port);
+    if (found == null) {
+      throw new IllegalArgumentException(device.name() + " has no port " + port);
+    }
+    return found;
+  }
+
   private void system(Element element) {
     value(SYSTEM + "1.0", text(element.model() + " by " + element.vendor()));
     value(SYSTEM + "2.0", new OID(PRODUCT));
-    values.put(
-        new OID(SYSTEM + "3.0"),
-        () -> new TimeTicks((clock.millis() - started.toEpochMilli()) / 10 & LARGEST_32));
+    values.put(new OID(SYSTEM + "3.0"), device::ticks);
     value(SYSTEM + "4.0", text("noc"));
-    value(SYSTEM + "5.0", text(element.name()));
+    value(SYSTEM + "5.0", text(element.systemName()));
     value(SYSTEM + "6.0", text(element.site()));
     value(SYSTEM + "7.0", new Integer32(6));
   }
@@ -89,6 +136,9 @@ final class DeviceTables {
 
   private void port(Element element, Port port) {
     String index = "." + port.number();
+    Flow in = new Flow(port.firstOctets(), port.inPerSecond());
+    Flow out = new Flow(port.firstOctets(), port.outPerSecond());
+    flows.put(port.number(), new Flows(port, in, out));
     String basic = INTERFACES + "2.1.";
     value(basic + 1 + index, new Integer32(port.number()));
     value(basic + 2 + index, text("Port " + port.number()));
@@ -99,21 +149,20 @@ final class DeviceTables {
     value(basic + 7 + index, UP);
     value(basic + 8 + index, UP);
     value(basic + 9 + index, new TimeTicks(0));
-    counter32(basic + 10 + index, port::octetsIn);
-    counter32(basic + 11 + index, seconds -> port.octetsIn(seconds) / OCTETS_IN_A_PACKET);
+    counter32(basic + 10 + index, in::at);
+    counter32(basic + 11 + index, seconds -> in.at(seconds) / OCTETS_IN_A_PACKET);
     value(basic + 13 + index, new Counter32(0));
     value(basic + 14 + index, new Counter32(0));
-    counter32(basic + 16 + index, port::octetsOut);
-    counter32(basic + 17 + index, seconds -> port.octetsOut(seconds) / OCTETS_IN_A_PACKET);
+    counter32(basic + 16 + index, out::at);
+    counter32(basic + 17 + index, seconds -> out.at(seconds) / OCTETS_IN_A_PACKET);
     value(basic + 19 + index, new Counter32(0));
     value(basic + 20 + index, new Counter32(0));
 
     value(MORE_INTERFACES + 1 + index, text(port.name()));
-    counter64(MORE_INTERFACES + 6 + index, port::octetsIn);
-    counter64(MORE_INTERFACES + 7 + index, seconds -> port.octetsIn(seconds) / OCTETS_IN_A_PACKET);
-    counter64(MORE_INTERFACES + 10 + index, port::octetsOut);
-    counter64(
-        MORE_INTERFACES + 11 + index, seconds -> port.octetsOut(seconds) / OCTETS_IN_A_PACKET);
+    counter64(MORE_INTERFACES + 6 + index, in::at);
+    counter64(MORE_INTERFACES + 7 + index, seconds -> in.at(seconds) / OCTETS_IN_A_PACKET);
+    counter64(MORE_INTERFACES + 10 + index, out::at);
+    counter64(MORE_INTERFACES + 11 + index, seconds -> out.at(seconds) / OCTETS_IN_A_PACKET);
     value(MORE_INTERFACES + 15 + index, new Gauge32(port.megabits()));
     value(MORE_INTERFACES + 17 + index, YES);
     value(MORE_INTERFACES + 18 + index, text(toWhom(element, port)));
@@ -159,15 +208,12 @@ final class DeviceTables {
   }
 
   private void counter32(String name, LongUnaryOperator count) {
-    values.put(new OID(name), () -> new Counter32(count.applyAsLong(seconds()) & LARGEST_32));
+    values.put(
+        new OID(name), () -> new Counter32(count.applyAsLong(device.seconds()) & LARGEST_32));
   }
 
   private void counter64(String name, LongUnaryOperator count) {
-    values.put(new OID(name), () -> new Counter64(count.applyAsLong(seconds())));
-  }
-
-  private long seconds() {
-    return clock.instant().getEpochSecond() - started.getEpochSecond();
+    values.put(new OID(name), () -> new Counter64(count.applyAsLong(device.seconds())));
   }
 
   private static OctetString text(String value) {

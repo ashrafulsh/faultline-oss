@@ -1,0 +1,6 @@
+story: NR-ACC-018 stops talking for 30 minutes. It sends nothing and answers no poll.
+truth:
+  - { root: NR-ACC-018, alarm: none, members: [] }
+steps:
+  - { at: 0s, element: NR-ACC-018, emit: mute }
+  - { at: 30m, element: NR-ACC-018, emit: unmute }

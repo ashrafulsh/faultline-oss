@@ -12,9 +12,17 @@ import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
-record NetworkModel(List<Element> agents) {
+record NetworkModel(List<Element> agents, Set<String> senders, Set<String> names) {
+
+  private static final Set<String> CHILDREN = Set.of("CARD", "PORT", "INTERFACE", "CELL");
 
   static NetworkModel read(Path folder, String operator) throws IOException {
     List<Map<String, String>> rows = table(folder.resolve(operator + ".csv"));
@@ -37,6 +45,7 @@ record NetworkModel(List<Element> agents) {
                   String serial = row.get("serial");
                   return new Element(
                       name,
+                      name,
                       last(row.get("parent_dn")),
                       row.get("vendor"),
                       row.get("model"),
@@ -47,7 +56,35 @@ record NetworkModel(List<Element> agents) {
                           .toList(),
                       neighbours.getOrDefault(name, Map.of()));
                 })
-            .toList());
+            .toList(),
+        names(rows, row -> row.get("kind").equals("MANAGED_ELEMENT")),
+        names(rows, row -> !CHILDREN.contains(row.get("kind"))));
+  }
+
+  static NetworkModel join(List<NetworkModel> networks) {
+    return new NetworkModel(
+        networks.stream().flatMap(network -> network.agents().stream()).toList(),
+        joined(networks, NetworkModel::senders),
+        joined(networks, NetworkModel::names));
+  }
+
+  private static Set<String> joined(
+      List<NetworkModel> networks, Function<NetworkModel, Set<String>> part) {
+    return networks.stream()
+        .flatMap(network -> part.apply(network).stream())
+        .collect(Collectors.toCollection(TreeSet::new));
+  }
+
+  NetworkModel with(Optional<Drift> drift) {
+    return drift.map(changes -> new NetworkModel(changes.of(agents), senders, names)).orElse(this);
+  }
+
+  NetworkModel limitedTo(int most) {
+    return new NetworkModel(agents.subList(0, Math.clamp(most, 0, agents.size())), senders, names);
+  }
+
+  boolean knows(String resource) {
+    return names.contains(resource.split("/", 2)[0]);
   }
 
   String fingerprint() {
@@ -69,6 +106,14 @@ record NetworkModel(List<Element> agents) {
       found.computeIfAbsent(other.element(), name -> new TreeMap<>()).put(other.port(), one);
     }
     return found;
+  }
+
+  private static Set<String> names(
+      List<Map<String, String>> rows, Predicate<Map<String, String>> wanted) {
+    return rows.stream()
+        .filter(wanted)
+        .map(row -> row.get("name"))
+        .collect(Collectors.toCollection(TreeSet::new));
   }
 
   private static List<Map<String, String>> table(Path file) throws IOException {

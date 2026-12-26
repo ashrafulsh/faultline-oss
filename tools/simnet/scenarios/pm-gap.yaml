@@ -1,0 +1,6 @@
+story: The third of four performance files never comes.
+truth:
+  - { root: NR-GNB-031, alarm: none, members: [] }
+steps:
+  - { at: 0s, element: NR-GNB-031, emit: pmFile, code: normal, repeat: { times: 2, over: 30m } }
+  - { at: 45m, element: NR-GNB-031, emit: pmFile, code: normal }

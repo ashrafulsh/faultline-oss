@@ -1,0 +1,18 @@
+story: Fibre NR-FIB-12 breaks. Both ends lose light, NR-AGG-03 and the six base stations behind it are gone. Repaired after 8 minutes.
+truth:
+  - root: NR-FIB-12
+    alarm: lossOfSignal NR-CORE-01/if7
+    members: [NR-CORE-01/if7, NR-AGG-03/if1, NR-AGG-03, NR-GNB-031, NR-GNB-032, NR-GNB-033, NR-GNB-034, NR-GNB-035, NR-GNB-036]
+    notMembers: [NR-GNB-037]
+steps:
+  - { at: 0s, element: NR-CORE-01, emit: raise, code: lossOfSignal, severity: critical, resource: if7, port: 7, text: No light on port 7, clearAfter: 8m }
+  - { at: 1s, element: NR-AGG-03, emit: raise, code: lossOfSignal, severity: critical, resource: if1, port: 1, text: No light on port 1, clearAfter: 8m }
+  - { at: 12s, element: NR-AGG-03, emit: raise, code: unavailable, severity: critical, text: Element does not answer, clearAfter: 8m }
+  - at: 30s
+    elements: [NR-GNB-031, NR-GNB-032, NR-GNB-033, NR-GNB-034, NR-GNB-035, NR-GNB-036]
+    emit: raise
+    code: unavailable
+    severity: major
+    text: Base station does not answer
+    repeat: { times: 6, over: 12s }
+    clearAfter: 8m

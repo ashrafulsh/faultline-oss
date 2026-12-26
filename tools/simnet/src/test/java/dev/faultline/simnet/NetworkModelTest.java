@@ -18,7 +18,7 @@ class NetworkModelTest {
   @TempDir private Path other;
 
   @Test
-  void sameSeedGivesTheSameNetworkAndAnotherSeedAnother() throws Exception {
+  void f07T01_sameSeedGivesTheSameNetworkAndAnotherSeedAnother() throws Exception {
     String first = NetworkModel.read(Networks.made(one, Networks.SEED), "veldmark").fingerprint();
     String again = NetworkModel.read(Networks.made(other, Networks.SEED), "veldmark").fingerprint();
     String another = NetworkModel.read(Networks.made(other, "7"), "veldmark").fingerprint();
@@ -27,7 +27,7 @@ class NetworkModelTest {
   }
 
   @Test
-  void engineIdCarriesTheNameOfTheElement() {
+  void f07T02_engineIdCarriesTheNameOfTheElement() {
     assertThat(HexFormat.of().formatHex(EngineIds.of("NR-AGG-03")))
         .isEqualTo("80007ed9044e522d4147472d3033");
     assertThatThrownBy(() -> EngineIds.of("N".repeat(28))).hasMessageContaining("too long");

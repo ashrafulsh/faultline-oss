@@ -1,0 +1,30 @@
+story: A fibre breaks in Northreach and a site in Easthaven loses its power in the same minute. The two have nothing to do with each other.
+truth:
+  - root: NR-FIB-12
+    alarm: lossOfSignal NR-CORE-01/if7
+    members: [NR-CORE-01/if7, NR-AGG-03/if1, NR-AGG-03, NR-GNB-031, NR-GNB-032, NR-GNB-033, NR-GNB-034, NR-GNB-035, NR-GNB-036]
+    notMembers: [NR-GNB-037]
+  - root: EH-S020-PSU-1
+    alarm: powerSupplyFailure EH-S020-PSU-1
+    members: [EH-S020-PSU-1, EH-ACC-001, EH-GNB-001, EH-GNB-002, EH-ONT-001, EH-ONT-002, EH-ONT-003, EH-ONT-004, EH-ONT-005, EH-ONT-006]
+steps:
+  - { at: 0s, element: NR-CORE-01, emit: raise, code: lossOfSignal, severity: critical, resource: if7, port: 7, text: No light on port 7, clearAfter: 8m }
+  - { at: 1s, element: NR-AGG-03, emit: raise, code: lossOfSignal, severity: critical, resource: if1, port: 1, text: No light on port 1, clearAfter: 8m }
+  - { at: 12s, element: NR-AGG-03, emit: raise, code: unavailable, severity: critical, text: Element does not answer, clearAfter: 8m }
+  - at: 30s
+    elements: [NR-GNB-031, NR-GNB-032, NR-GNB-033, NR-GNB-034, NR-GNB-035, NR-GNB-036]
+    emit: raise
+    code: unavailable
+    severity: major
+    text: Base station does not answer
+    repeat: { times: 6, over: 12s }
+    clearAfter: 8m
+  - at: 0s
+    elements: [EH-ACC-001, EH-GNB-001, EH-GNB-002, EH-ONT-001, EH-ONT-002, EH-ONT-003, EH-ONT-004, EH-ONT-005, EH-ONT-006]
+    emit: raise
+    code: unavailable
+    severity: major
+    text: Element does not answer
+    repeat: { times: 9, over: 16s }
+    clearAfter: 10m
+  - { at: 20s, element: EH-ACC-001, emit: raise, code: powerSupplyFailure, severity: critical, resource: EH-S020-PSU-1, text: Rectifier has no output, clearAfter: 9m }

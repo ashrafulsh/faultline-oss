@@ -1,0 +1,16 @@
+story: NR-CORE-01 restarts. All 24 ports go down and come back, its neighbours lose light, its counters begin at 0.
+truth:
+  - root: NR-CORE-01
+    alarm: coldStart NR-CORE-01
+    members: [NR-CORE-01, NR-CORE-02/if1, NR-AGG-01/if1, NR-AGG-02/if1, NR-AGG-03/if1, NR-AGG-04/if1, NR-AGG-05/if1, NR-AGG-06/if1, NR-AGG-07/if1, NR-AGG-08/if1]
+steps:
+  - { at: 0s, element: NR-CORE-01, emit: coldStart }
+  - { at: 1s, element: NR-CORE-01, emit: linkDown, port: 1, ports: 24, repeat: { times: 24, over: 2s }, clearAfter: 90s }
+  - at: 2s
+    elements: [NR-CORE-02, NR-AGG-01, NR-AGG-02, NR-AGG-03, NR-AGG-04, NR-AGG-05, NR-AGG-06, NR-AGG-07, NR-AGG-08]
+    emit: raise
+    code: lossOfSignal
+    severity: critical
+    resource: if1
+    text: No light on port 1
+    clearAfter: 90s

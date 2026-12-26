@@ -17,6 +17,16 @@
       <artifactId>snmp4j</artifactId>
     </dependency>
     <dependency>
+      <groupId>tools.jackson.dataformat</groupId>
+      <artifactId>jackson-dataformat-yaml</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework</groupId>
+      <artifactId>spring-core</artifactId>
+      <scope>runtime</scope>
+      <optional>true</optional>
+    </dependency>
+    <dependency>
       <groupId>org.slf4j</groupId>
       <artifactId>slf4j-nop</artifactId>
       <scope>runtime</scope>
@@ -37,6 +47,14 @@
           <excludes>
             <exclude>dev/faultline/simnet/Simnet*</exclude>
           </excludes>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+        <configuration>
+          <classifier>image</classifier>
+          <includeOptional>true</includeOptional>
         </configuration>
       </plugin>
     </plugins>
