@@ -1,8 +1,7 @@
 import { Button, Input, Select } from 'antd'
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { useAddress } from './address'
-
-const SETTLE_MILLIS = 300
+import { SETTLE_MILLIS } from './settings'
 
 export type Filter =
   | { type: 'search'; name: string; label: string }

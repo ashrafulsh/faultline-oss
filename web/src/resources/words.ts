@@ -62,6 +62,10 @@ export function kindsIn(place: Resource | undefined) {
   })
 }
 
+export function isPlace({ kind }: Pick<Resource, 'kind'>) {
+  return kind === 'REGION' || kind === 'SITE'
+}
+
 export function mayHold({ kind, role }: Resource) {
   return Object.entries(PARENTS).some(([child, parents]) => parents.includes(kind) && (child !== 'CELL' || role === 'GNODEB'))
 }

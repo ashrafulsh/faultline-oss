@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRef } from 'react'
 
-const RESOURCES = '/api/inventory/v1/resources'
+const INVENTORY = '/api/inventory/v1/'
 
 interface Page<Item> {
   items: Item[]
@@ -10,7 +10,7 @@ interface Page<Item> {
 
 export function useChanged() {
   const client = useQueryClient()
-  return () => client.invalidateQueries({ predicate: ({ queryKey: [path] }) => typeof path === 'string' && path.startsWith(RESOURCES) })
+  return () => client.invalidateQueries({ predicate: ({ queryKey: [path] }) => typeof path === 'string' && path.startsWith(INVENTORY) })
 }
 
 export function useMore<Item>(key: readonly unknown[], load: (cursor: string | undefined, signal: AbortSignal) => Promise<Page<Item>>) {

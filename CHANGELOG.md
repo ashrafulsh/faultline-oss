@@ -30,5 +30,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - A CSV file with up to 50,000 planned resources is checked row by row before anything changes, and is then imported 500 rows at a time. An import that stops at a wrong row says so, and the repaired file can be imported again.
 - Customer services are kept with what they need, for example at least 4 of 7 radio stations. A provider that something still needs cannot be removed.
 - One request answers what an element carries or what a service needs, up to eight steps away, also when the network has rings.
+- A map shows a region as a drawing: the core in the middle, the rest around it, always at the same places. A click shows the neighbours and the services on an element, and the same is there as a table.
+- Services have a page: what each one needs is written down as groups such as "4 of 7", also for the elements of the network.
+- An import can say what a row needs, in the additional column `depends_on`.
 - `scripts/seed.sh` loads the invented networks of Veldmark Telecom and Ostrel Fiber through the same import.
 - Each change of the inventory is a message on Kafka that keeps only the newest state; a resource removed seven days ago leaves an empty message.

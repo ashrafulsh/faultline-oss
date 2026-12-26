@@ -14,3 +14,5 @@ export function useSettings() {
 }
 
 export const LookContext = createContext<{ look: Look; change: (look: Look) => void }>({ look: 'dark', change: () => undefined })
+
+export const SETTLE_MILLIS = 300

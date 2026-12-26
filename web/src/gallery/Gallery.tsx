@@ -24,6 +24,8 @@ import {
   StatusTag,
   Tabs,
   Toggle,
+  SearchPick,
+  TopologyMap,
   Tree,
   TreeItem,
   UiProvider,
@@ -405,12 +407,45 @@ function Files() {
   )
 }
 
+const EXCHANGES = Array.from({ length: 9 }, (_, index) => ({
+  id: `exchange-${String(index)}`,
+  label: PLACES[index] ?? `Exchange ${String(index)}`,
+  x: 400 * Math.cos((index * Math.PI * 2) / 9),
+  y: 400 * Math.sin((index * Math.PI * 2) / 9),
+  looks: { shape: 'round-rectangle' as const, size: 44, isNamed: index % 2 === 0 },
+}))
+const CENTRE = { id: 'centre', label: 'Halberg core', x: 0, y: 0, looks: { shape: 'diamond' as const, size: 64, isNamed: true } }
+const DRAWN = [CENTRE, ...EXCHANGES]
+const JOINED = EXCHANGES.map(({ id }) => ({ from: 'centre', to: id }))
+
+function Maps() {
+  const [chosen, setChosen] = useState<string | undefined>()
+  return (
+    <>
+      <PageHeader
+        title="Map"
+        action={
+          <SearchPick
+            label="Find on the map"
+            options={DRAWN.map(({ id, label }) => ({ value: id, label }))}
+            onPick={(id) => {
+              setChosen(id)
+            }}
+          />
+        }
+      />
+      <TopologyMap label="Map of the exchanges" parts={DRAWN} lines={JOINED} chosen={chosen ?? null} onChoose={setChosen} />
+    </>
+  )
+}
+
 const PAGES: Record<string, { area: string; label: string; Page: () => ReactNode }> = {
   alarms: { area: 'Lists', label: 'Alarms', Page: AlarmList },
   'difficult-rows': { area: 'Lists', label: 'Difficult rows', Page: DifficultRows },
   'table-states': { area: 'Lists', label: 'Table states', Page: TableStates },
   'wide-table': { area: 'Lists', label: 'Wide table', Page: WideTable },
   places: { area: 'Lists', label: 'Places', Page: Places },
+  map: { area: 'Lists', label: 'Map', Page: Maps },
   states: { area: 'Pages', label: 'Page states', Page: States },
   form: { area: 'Pages', label: 'Form', Page: Forms },
   files: { area: 'Pages', label: 'Files and tabs', Page: Files },
