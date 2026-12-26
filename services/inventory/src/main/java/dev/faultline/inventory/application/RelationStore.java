@@ -20,6 +20,8 @@ public interface RelationStore {
 
   List<Seen> of(UUID resource, Instant moment, UUID after, int most);
 
+  List<Seen> needsOf(UUID dependent);
+
   void remove(UUID id, Instant now);
 
   void exchange(UUID tenant, List<Relation> gone, List<Relation> made, Instant now);

@@ -154,7 +154,8 @@ class JdbcImportStore implements ImportStore {
                      detail = n.detail
                 from unnest(:numbers::int[], :outcomes::text[], :codes::text[], :columns::text[],
                             :details::text[]) as n (row_number, outcome, code, fault_column, detail)
-               where r.import_id = :id and r.row_number = n.row_number)
+               where r.import_id = :id and r.row_number = n.row_number
+                 and r.row_number between :first and :last)
             update import_batch
                set state = :state, rows_done = rows_done + :done, last_row = :last,
                    created = created + :created, updated = updated + :updated, same = same + :same,
@@ -173,6 +174,7 @@ class JdbcImportStore implements ImportStore {
         .param("details", faults(reports, Report::fault, RowFault::detail))
         .param("state", state.name())
         .param("done", counts ? reports.size() : 0)
+        .param("first", reports.getFirst().number())
         .param("last", reports.getLast().number())
         .param("created", counts ? sums.getOrDefault(Outcome.CREATE, 0) : 0)
         .param("updated", counts ? sums.getOrDefault(Outcome.UPDATE, 0) : 0)

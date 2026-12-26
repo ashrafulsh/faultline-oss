@@ -25,6 +25,10 @@ import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
@@ -39,6 +43,7 @@ import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTe
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.client.RestTestClient;
@@ -73,6 +78,7 @@ class ImportsIT {
   @Autowired private RoundTrips trips;
   @Autowired private JdbcClient database;
   @Autowired private TransactionTemplate transaction;
+  @Autowired private Environment environment;
 
   @Autowired
   ImportsIT(RestTestClient client) {
@@ -292,6 +298,49 @@ class ImportsIT {
     assertThat(trips.during(() -> goOn(tenant, dry))).hasSize(6);
     assertThat(state(tenant, fifty.id())).isEqualTo(State.DONE);
     assertThat(state(tenant, many.id())).isEqualTo(State.RUNNING);
+  }
+
+  @Test
+  void batchGoesThroughTheFileOnceAtMostWhilePostgresKnowsNothingAboutTheTable() throws Exception {
+    UUID tenant = UUID.randomUUID();
+    Import file = begin(tenant, HEAD + base + routers(3, 10_000), Mode.DRY_RUN);
+    long onceAndTheBatchItself = 10_000 + 2 * 500;
+    forgetWhatPostgresKnows();
+
+    Long read =
+        TenantContext.call(
+            tenant,
+            () ->
+                transaction.execute(
+                    begun -> {
+                      imports.goOn(file.id());
+                      return database
+                          .sql(
+                              """
+                              select seq_tup_read + idx_tup_fetch from pg_stat_xact_user_tables
+                               where relname = 'import_row'
+                              """)
+                          .query(Long.class)
+                          .single();
+                    }));
+
+    assertThat(read).isBetween(500L, onceAndTheBatchItself);
+  }
+
+  private void forgetWhatPostgresKnows() throws SQLException {
+    try (Connection owner =
+            DriverManager.getConnection(
+                environment.getRequiredProperty("spring.datasource.url"),
+                environment.getRequiredProperty("spring.flyway.user"),
+                environment.getRequiredProperty("spring.flyway.password"));
+        Statement statement = owner.createStatement()) {
+      statement.execute(
+          """
+          select pg_clear_attribute_stats('public', 'import_row', attname, false)
+            from pg_attribute
+           where attrelid = 'import_row'::regclass and attnum > 0 and not attisdropped
+          """);
+    }
   }
 
   private Import begin(UUID tenant, String content, Mode mode) {

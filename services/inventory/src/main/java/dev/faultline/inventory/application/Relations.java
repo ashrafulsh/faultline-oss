@@ -60,6 +60,7 @@ public class Relations {
     if (fromId.equals(toId)) {
       throw refusal("invalid-relation", "/toId", "A resource cannot be joined to itself.");
     }
+    refuseNeeds(type);
     UUID tenant = TenantContext.current().orElseThrow();
     resources.lockTree(tenant);
     Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
@@ -98,6 +99,12 @@ public class Relations {
     return relation;
   }
 
+  private static void refuseNeeds(RelationType type) {
+    if (type == RelationType.DEPENDS_ON) {
+      throw refusal("use-dependencies", "/type", "Set the dependencies of the resource instead.");
+    }
+  }
+
   public void remove(UUID id, int version) {
     UUID tenant = TenantContext.current().orElseThrow();
     resources.lockTree(tenant);
@@ -114,6 +121,7 @@ public class Relations {
     if (relation.version() != version) {
       throw Versions.changedMeanwhile();
     }
+    refuseNeeds(relation.type());
     Map<UUID, Resource> ends = resources.find(List.of(relation.fromId(), relation.toId()));
     store.remove(id, now);
     news.relations(tenant, List.of(relation), true, now);

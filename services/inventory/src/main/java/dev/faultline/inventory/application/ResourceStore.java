@@ -36,6 +36,8 @@ public interface ResourceStore {
 
   record Named(UUID id, Kind kind, String name, String dn) {}
 
+  record User(UUID id, String kind, String name, String dn) {}
+
   record Past(
       Resource resource,
       Instant validFrom,
@@ -53,7 +55,7 @@ public interface ResourceStore {
 
   List<Past> history(UUID id, int beforeVersion, int most);
 
-  List<Named> usersOf(UUID id, boolean countsCables, int most);
+  List<User> usersOf(UUID id, boolean countsCables, int most);
 
   List<Known> add(UUID tenant, List<Resource> resources);
 

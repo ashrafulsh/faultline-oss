@@ -2,20 +2,32 @@ package dev.faultline.inventory;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.faultline.inventory.application.Dependencies;
 import dev.faultline.inventory.application.ImportStore.Mode;
 import dev.faultline.inventory.application.Imports;
 import dev.faultline.inventory.application.Relations;
 import dev.faultline.inventory.application.Resources;
+import dev.faultline.inventory.application.Services;
+import dev.faultline.inventory.domain.Criticality;
 import dev.faultline.inventory.domain.ImportFile;
 import dev.faultline.inventory.domain.Kind;
 import dev.faultline.inventory.domain.Lifecycle;
+import dev.faultline.inventory.domain.Need;
+import dev.faultline.inventory.domain.Node.Ref;
+import dev.faultline.inventory.domain.Node.Type;
 import dev.faultline.inventory.domain.Plan;
 import dev.faultline.inventory.domain.RelationType;
 import dev.faultline.inventory.domain.Resource;
+import dev.faultline.inventory.domain.Service;
+import dev.faultline.inventory.domain.ServiceKind;
+import dev.faultline.inventory.domain.ServicePlan;
+import dev.faultline.inventory.domain.ServiceState;
 import dev.faultline.platform.audit.Caller;
 import dev.faultline.platform.tenancy.TenantContext;
 import dev.faultline.platformtest.TenantIsolation;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,11 +46,13 @@ class TenantIsolationIT extends TenantIsolation {
   private static final String JOINED =
       """
       insert into resource_relation (id, tenant_id, type, from_id, to_id, version, created_at)
-      values (?, ?, 'DEPENDS_ON', ?, ?, 1, now())
+      values (?, ?, 'CARRIED_BY', ?, ?, 1, now())
       """;
 
   @Autowired private Resources resources;
   @Autowired private Relations relations;
+  @Autowired private Services services;
+  @Autowired private Dependencies dependencies;
   @Autowired private Imports imports;
   @Autowired private JdbcClient database;
   @Autowired private TransactionOperations transactions;
@@ -50,7 +64,18 @@ class TenantIsolationIT extends TenantIsolation {
         () -> {
           Resource region = region();
           UUID fibre = cable();
-          relations.create(RelationType.DEPENDS_ON, fibre, region.id());
+          Need need = new Need("all", 1, List.of(new Ref(Type.RESOURCE, cable())));
+          dependencies.set(new Ref(Type.RESOURCE, fibre), 1, List.of(need));
+          Service service =
+              services.create(
+                  new ServicePlan(
+                      "Line",
+                      "VLD-" + region.id().toString().toUpperCase(Locale.ROOT).substring(0, 36),
+                      ServiceKind.CUSTOMER,
+                      Criticality.NORMAL,
+                      ServiceState.DESIGNED,
+                      null));
+          dependencies.set(new Ref(Type.SERVICE, service.id()), 1, List.of(need));
           Caller.onBehalfOf(
               "somebody",
               null,
@@ -80,7 +105,7 @@ class TenantIsolationIT extends TenantIsolation {
                                   .update()))
               .rootCause()
               .hasMessageContaining("foreign key");
-          assertThatThrownBy(() -> relations.create(RelationType.DEPENDS_ON, ours, theirs))
+          assertThatThrownBy(() -> relations.create(RelationType.POWERED_BY, ours, theirs))
               .hasMessageContaining("unknown-resource");
         });
   }

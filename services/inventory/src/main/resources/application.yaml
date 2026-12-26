@@ -5,3 +5,12 @@ spring:
     name: inventory
   config:
     import: [classpath:platform.yaml, classpath:database.yaml, classpath:identity.yaml]
+  data:
+    redis:
+      url: redis://inventory:${redis_inventory}@${REDIS_ADDRESS:127.0.0.1:21114}
+      connect-timeout: 300ms
+      timeout: 300ms
+management:
+  health:
+    redis:
+      enabled: false

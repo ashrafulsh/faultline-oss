@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A service or what it needs changed: the whole state, the newest version counts. An empty value means that it is gone",
+  "type": "object",
+  "required": ["serviceId", "code", "name", "kind", "criticality", "state", "customerRef", "groups", "version"],
+  "properties": {
+    "serviceId": { "type": "string", "format": "uuid" },
+    "code": { "type": "string" },
+    "name": { "type": "string" },
+    "kind": { "enum": ["CUSTOMER", "RESOURCE_FACING"] },
+    "criticality": { "enum": ["emergency", "high", "normal"] },
+    "state": { "enum": ["designed", "active", "suspended", "terminated"] },
+    "customerRef": { "type": ["string", "null"], "description": "How the operator calls the customer" },
+    "groups": {
+      "type": "array",
+      "description": "What it needs; of each group so many must work",
+      "items": {
+        "type": "object",
+        "required": ["groupId", "minUp", "providers"],
+        "properties": {
+          "groupId": { "type": "string", "format": "uuid" },
+          "minUp": { "type": "integer", "minimum": 1 },
+          "providers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["type", "id"],
+              "properties": {
+                "type": { "enum": ["SERVICE", "RESOURCE"] },
+                "id": { "type": "string", "format": "uuid" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "version": { "type": "integer", "minimum": 1 }
+  }
+}

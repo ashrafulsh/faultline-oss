@@ -54,6 +54,22 @@ A part of the network was planned, changed or removed: its whole state, the newe
 | `externalRefs` | array | yes | Names that other systems use for it |
 | `version` | integer | yes | Rises with every change |
 
+## `inventory.service-changed.v1`
+
+A service or what it needs changed: the whole state, the newest version counts. An empty value means that it is gone.
+
+| Field | Kind | Always there | |
+|---|---|---|---|
+| `serviceId` | uuid | yes |  |
+| `code` | string | yes |  |
+| `name` | string | yes |  |
+| `kind` | one of `CUSTOMER`, `RESOURCE_FACING` | yes |  |
+| `criticality` | one of `emergency`, `high`, `normal` | yes |  |
+| `state` | one of `designed`, `active`, `suspended`, `terminated` | yes |  |
+| `customerRef` | string or empty | yes | How the operator calls the customer |
+| `groups` | array | yes | What it needs; of each group so many must work |
+| `version` | integer | yes |  |
+
 ## `inventory.tenant-changed.v1`
 
 An operator was made or changed: its whole state, the newest version counts.
