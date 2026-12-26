@@ -185,6 +185,34 @@ class ImportsIT {
   }
 
   @Test
+  void needsComeWithTheFileAsOneGroupAndMayChange() throws Exception {
+    String head = HEAD.strip() + ",depends_on\n";
+    String places = base.replace("\n", ",\n");
+    String router = "%1$s/ManagedElement=%2$s,MANAGED_ELEMENT,%2$s,OLT,,,,,%1$s,,,,%3$s\n";
+    String first = router.formatted(site, "A", "");
+    String second = router.formatted(site, "B", "");
+    String third = router.formatted(site, "C", site + "/ManagedElement=A");
+    finished(send(head + places + first + second + third, "APPLY"));
+
+    JsonNode group = groupOf("C");
+
+    assertThat(group.get("name").asString()).isEqualTo("uplink");
+    assertThat(group.get("providers").findValuesAsString("name")).containsExactly("A");
+    String both = site + "/ManagedElement=A;" + site + "/ManagedElement=B";
+    JsonNode again = finished(send(head + router.formatted(site, "C", both), "APPLY"));
+    assertThat(sums(again)).containsExactly(1, 0, 1, 0, 0);
+    assertThat(groupOf("C").get("id")).isEqualTo(group.get("id"));
+    assertThat(groupOf("C").get("providers")).hasSize(2);
+    assertThat(groupOf("C").get("minUp").asInt()).isOne();
+  }
+
+  private JsonNode groupOf(String name) throws Exception {
+    String query = "?role=OLT&name=" + name + "&site=" + idOfTheSite();
+    String id = engineer.get(RESOURCES + query).body().get("items").get(0).get("id").asString();
+    return engineer.get(RESOURCES + "/" + id + "/dependencies").body().get("groups").get(0);
+  }
+
+  @Test
   void addressThatIsNoneIsAFaultOfItsRowAndSerialsMayMoveOn() throws Exception {
     String one = routers(3, 4);
     String wrong = one.replace(site + ",,,", site + ",router.example,,");
@@ -301,6 +329,40 @@ class ImportsIT {
   }
 
   @Test
+  void f05_oneStatementNeverCarriesAWholeLargeFile() throws SQLException {
+    UUID tenant = UUID.randomUUID();
+    asOwner(
+        """
+        create function refuse_many_rows() returns trigger language plpgsql as $$
+        begin
+          if (select count(*) from fresh) > 5000 then
+            raise exception '% rows in one statement', (select count(*) from fresh);
+          end if;
+          return null;
+        end
+        $$;
+        create trigger many_rows after insert on import_row referencing new table as fresh
+          for each statement execute function refuse_many_rows();
+        """);
+    try {
+      Import file = begin(tenant, HEAD + routers(0, 20_000), Mode.DRY_RUN);
+      assertThat(state(tenant, file.id())).isEqualTo(State.WAITING);
+    } finally {
+      asOwner("drop trigger many_rows on import_row; drop function refuse_many_rows()");
+    }
+  }
+
+  @Test
+  void f05_oneAndFiftyRowsAreKeptInTheSameRoundTrips() {
+    UUID tenant = UUID.randomUUID();
+
+    List<String> one = trips.during(() -> begin(tenant, HEAD + routers(0, 1), Mode.DRY_RUN));
+    List<String> fifty = trips.during(() -> begin(tenant, HEAD + routers(0, 50), Mode.DRY_RUN));
+
+    assertThat(fifty).isEqualTo(one);
+  }
+
+  @Test
   void batchGoesThroughTheFileOnceAtMostWhilePostgresKnowsNothingAboutTheTable() throws Exception {
     UUID tenant = UUID.randomUUID();
     Import file = begin(tenant, HEAD + base + routers(3, 10_000), Mode.DRY_RUN);
@@ -328,18 +390,22 @@ class ImportsIT {
   }
 
   private void forgetWhatPostgresKnows() throws SQLException {
+    asOwner(
+        """
+        select pg_clear_attribute_stats('public', 'import_row', attname, false)
+          from pg_attribute
+         where attrelid = 'import_row'::regclass and attnum > 0 and not attisdropped
+        """);
+  }
+
+  private void asOwner(String sql) throws SQLException {
     try (Connection owner =
             DriverManager.getConnection(
                 environment.getRequiredProperty("spring.datasource.url"),
                 environment.getRequiredProperty("spring.flyway.user"),
                 environment.getRequiredProperty("spring.flyway.password"));
         Statement statement = owner.createStatement()) {
-      statement.execute(
-          """
-          select pg_clear_attribute_stats('public', 'import_row', attname, false)
-            from pg_attribute
-           where attrelid = 'import_row'::regclass and attnum > 0 and not attisdropped
-          """);
+      statement.execute(sql);
     }
   }
 

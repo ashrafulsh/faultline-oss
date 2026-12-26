@@ -13,6 +13,7 @@ spring:
         connectTimeout: 2
         socketTimeout: 5
         reWriteBatchedInserts: true
+        prepareThreshold: 0
         logServerErrorDetail: false
   flyway:
     url: ${spring.datasource.url}?connectTimeout=2&socketTimeout=60&logServerErrorDetail=false

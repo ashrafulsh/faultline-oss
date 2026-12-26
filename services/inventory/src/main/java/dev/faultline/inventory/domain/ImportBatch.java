@@ -8,7 +8,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 public final class ImportBatch {
 
@@ -19,11 +21,13 @@ public final class ImportBatch {
     ERROR
   }
 
-  public record Held(Resource resource, List<Relation> poweredBy) {}
+  public record Held(Resource resource, List<Relation> relations) {}
 
   public record Report(int number, Outcome outcome, RowFault fault) {}
 
   private static final int MOST_POWER_UNITS = 2;
+  private static final int MOST_NEEDS = 100;
+  private static final String GROUP = "uplink";
 
   private final Map<String, Held> held = new HashMap<>();
   private final Map<String, String> serials = new HashMap<>();
@@ -71,7 +75,7 @@ public final class ImportBatch {
       remember(
           new Held(
               resource(id, row.plan(before), place, before),
-              known == null ? List.of() : known.poweredBy()));
+              known == null ? List.of() : known.relations()));
     }
   }
 
@@ -101,21 +105,27 @@ public final class ImportBatch {
     Place place = Place.of(id, plan, parent);
     checkPlace(row, place);
     checkOwners(row, plan);
-    Set<UUID> units = powerUnits(row, plan);
+    List<Relation> standing = known == null ? List.of() : known.relations();
+    List<Relation> powered = of(standing, RelationType.POWERED_BY);
+    List<Relation> needed = of(standing, RelationType.DEPENDS_ON);
+    List<Relation> units = wanted(RelationType.POWERED_BY, id, powerUnits(row, plan), Map.of());
+    List<Relation> needs = row.needs().map(names -> needs(row, id, names, needed)).orElse(needed);
+    List<Relation> after =
+        Stream.concat(exchange(powered, units).stream(), exchange(needed, needs).stream()).toList();
     if (before == null) {
       Resource made = resource(id, plan, place, null);
       written.add(made);
-      remember(new Held(made, exchange(id, List.of(), units)));
+      remember(new Held(made, after));
       return Outcome.CREATE;
     }
-    List<Relation> powered = exchange(id, known.poweredBy(), units);
-    boolean isSame = plan.equals(before.plan());
-    Resource after = isSame ? before : resource(id, plan, before.place(), before);
+    boolean isSame =
+        plan.equals(before.plan()) && needed.equals(of(after, RelationType.DEPENDS_ON));
+    Resource kept = isSame ? before : resource(id, plan, before.place(), before);
     if (!isSame) {
-      written.add(after);
+      written.add(kept);
     }
-    remember(new Held(after, powered));
-    return isSame && powered.equals(known.poweredBy()) ? Outcome.SAME : Outcome.UPDATE;
+    remember(new Held(kept, after));
+    return isSame && Set.copyOf(after).equals(Set.copyOf(standing)) ? Outcome.SAME : Outcome.UPDATE;
   }
 
   private static void checkPlan(Plan plan, Resource before) {
@@ -202,20 +212,61 @@ public final class ImportBatch {
         .collect(Collectors.toUnmodifiableSet());
   }
 
-  private List<Relation> exchange(UUID element, List<Relation> before, Set<UUID> units) {
-    List<Relation> after =
-        new ArrayList<>(before.stream().filter(one -> units.contains(one.toId())).toList());
-    gone.addAll(before.stream().filter(one -> !units.contains(one.toId())).toList());
-    Set<UUID> present = after.stream().map(Relation::toId).collect(Collectors.toSet());
-    for (UUID unit : units) {
-      if (!present.contains(unit)) {
-        Relation relation =
-            new Relation(ids.next(), RelationType.POWERED_BY, element, unit, Map.of(), 1);
-        made.add(relation);
-        after.add(relation);
-      }
+  private List<Relation> needs(
+      ImportRow row, UUID dependent, Set<String> names, List<Relation> standing) {
+    if (!names.isEmpty() && row.plan(null).kind().isPlace()) {
+      throw new WrongRow(
+          "wrong-dependency", ImportFile.NEEDS, "belongs to a region or site, which needs nothing");
     }
-    return after;
+    if (names.size() > MOST_NEEDS || names.contains(row.dn())) {
+      throw new WrongRow(
+          "wrong-dependency", ImportFile.NEEDS, "names itself or more than 100 others");
+    }
+    Set<UUID> providers = names.stream().map(this::provider).collect(Collectors.toSet());
+    String group =
+        standing.stream()
+            .filter(one -> GROUP.equals(one.attrs().get("group")))
+            .map(one -> (String) one.attrs().get("groupId"))
+            .findFirst()
+            .orElseGet(() -> ids.next().toString());
+    Map<String, Object> attrs = Map.of("groupId", group, "group", GROUP, "minUp", 1);
+    return wanted(RelationType.DEPENDS_ON, dependent, providers, attrs);
+  }
+
+  private UUID provider(String name) {
+    Held provider = held.get(name);
+    if (provider == null || provider.resource().plan().kind().isPlace()) {
+      throw new WrongRow(
+          "unknown-provider",
+          ImportFile.NEEDS,
+          "names a place, or nothing of the inventory or of a good row above");
+    }
+    return provider.resource().id();
+  }
+
+  private List<Relation> wanted(
+      RelationType type, UUID from, Set<UUID> others, Map<String, Object> attrs) {
+    return others.stream()
+        .map(other -> new Relation(ids.next(), type, from, other, attrs, 1))
+        .toList();
+  }
+
+  private static List<Relation> of(List<Relation> relations, RelationType type) {
+    return relations.stream().filter(one -> one.type() == type).toList();
+  }
+
+  private List<Relation> exchange(List<Relation> standing, List<Relation> wanted) {
+    List<Relation> kept =
+        standing.stream().filter(one -> wanted.stream().anyMatch(isLike(one))).toList();
+    List<Relation> added =
+        wanted.stream().filter(one -> standing.stream().noneMatch(isLike(one))).toList();
+    gone.addAll(standing.stream().filter(one -> !kept.contains(one)).toList());
+    made.addAll(added);
+    return Stream.concat(kept.stream(), added.stream()).toList();
+  }
+
+  private static Predicate<Relation> isLike(Relation one) {
+    return other -> other.toId().equals(one.toId()) && other.attrs().equals(one.attrs());
   }
 
   private Resource resource(UUID id, Plan plan, Place place, Resource before) {

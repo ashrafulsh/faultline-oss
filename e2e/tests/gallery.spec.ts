@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { seriousFindings } from './axe.ts'
 
-const PARTS = ['alarms', 'difficult-rows', 'table-states', 'wide-table', 'places', 'files', 'states', 'form', 'values', 'actions']
+const PARTS = ['alarms', 'difficult-rows', 'table-states', 'wide-table', 'places', 'map', 'files', 'states', 'form', 'values', 'actions']
 const WIDTHS = [1440, 1280, 768, 390]
 const PICTURED = [1440, 390]
 
@@ -109,6 +109,15 @@ test('a place opens with the keyboard and says that it is chosen', async ({ page
   await expect(inside).toHaveAttribute('aria-current', 'true')
   expect(await seriousFindings(page)).toEqual([])
   await expect(page).toHaveScreenshot('places-open.png')
+})
+
+test('the map shows what belongs to a chosen part', async ({ page }) => {
+  await open(page, 'map')
+  await page.getByRole('combobox', { name: 'Find on the map' }).fill('Halberg core')
+  await page.getByRole('combobox', { name: 'Find on the map' }).press('Enter')
+  await page.waitForTimeout(500)
+  expect(await seriousFindings(page)).toEqual([])
+  await expect(page).toHaveScreenshot('map-chosen.png')
 })
 
 test('the menu opens on a phone and Escape gives the focus back', async ({ page }) => {

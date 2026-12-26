@@ -234,6 +234,14 @@ class ServicesIT {
     JsonNode place = engineer.made(Map.of("kind", "REGION", "name", code()));
     assertThat(engineer.put(path, "\"1\"", needs(group("place", 1, List.of(place)))).code())
         .isEqualTo("unknown-provider");
+    assertThat(
+            engineer
+                .put(
+                    "/api/inventory/v1/resources/" + text(place, "id") + "/dependencies",
+                    "\"1\"",
+                    needs(group("radio", 1, radios)))
+                .code())
+        .isEqualTo("place-needs-nothing");
     assertThat(engineer.put(path, "\"1\"", Map.of()).status()).isEqualTo(400);
     assertThat(stranger.put(path, "\"1\"", needs()).status()).isEqualTo(404);
     assertThat(stranger.get(path).status()).isEqualTo(404);

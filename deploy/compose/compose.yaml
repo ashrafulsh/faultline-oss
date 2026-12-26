@@ -74,7 +74,7 @@ services:
       REDIS_ADDRESS: redis:6379
       IDENTITY_KEYS: http://keycloak:8080/realms/faultline/protocol/openid-connect/certs
     secrets: [postgres_inventory_owner, postgres_inventory_app, postgres_inventory_relay, postgres_inventory_seal, kafka_inventory, rabbitmq_inventory, redis_inventory]
-    mem_limit: 448m
+    mem_limit: 576m
     healthcheck:
       <<: *service-health
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:21103/actuator/health/readiness"]

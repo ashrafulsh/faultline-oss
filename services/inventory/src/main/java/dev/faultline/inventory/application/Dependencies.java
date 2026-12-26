@@ -127,6 +127,9 @@ public class Dependencies {
       throw Problems.refusal(
           HttpStatus.CONFLICT, "resource-removed", "A removed resource cannot be changed.");
     }
+    if (!needs.isEmpty() && before.plan().kind().isPlace()) {
+      throw refusal("place-needs-nothing", "/groups", "A region or site needs nothing.");
+    }
     List<Seen> seen = relations.needsOf(id);
     List<Relation> relationsBefore = seen.stream().map(Seen::relation).toList();
     List<Group> standing = groupsOf(seen);

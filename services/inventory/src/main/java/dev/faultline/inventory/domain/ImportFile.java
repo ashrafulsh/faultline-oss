@@ -6,6 +6,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 public record ImportFile(List<ImportRow> rows) {
 
@@ -24,6 +25,7 @@ public record ImportFile(List<ImportRow> rows) {
           "mgmt_address",
           "mgmt_port",
           "powered_by");
+  public static final String NEEDS = "depends_on";
 
   private static final int LONGEST_CELL = 5_000;
 
@@ -31,9 +33,14 @@ public record ImportFile(List<ImportRow> rows) {
     List<List<String>> records = CsvText.records(content);
     List<String> header =
         records.isEmpty() ? List.of() : records.getFirst().stream().map(String::strip).toList();
-    if (header.size() != COLUMNS.size() || !new HashSet<>(header).equals(new HashSet<>(COLUMNS))) {
+    List<String> required = header.stream().filter(name -> !name.equals(NEEDS)).toList();
+    Set<String> names = new HashSet<>(header);
+    if (names.size() != header.size() || !Set.copyOf(required).equals(Set.copyOf(COLUMNS))) {
       throw new UnreadableFile(
-          "The first row must name these columns: " + String.join(",", COLUMNS));
+          "The first row must name these columns: "
+              + String.join(",", COLUMNS)
+              + ", and may name "
+              + NEEDS);
     }
     List<ImportRow> rows = new ArrayList<>(records.size());
     Map<String, Integer> seen = new HashMap<>();
@@ -62,7 +69,7 @@ public record ImportFile(List<ImportRow> rows) {
           || cell.indexOf('\0') >= 0
           || column == dn && new Place(cell, null, null, null).isTooLong()) {
         fault = new RowFault("wrong-row", header.get(column), "is too long or no text");
-      } else if (!cell.isEmpty()) {
+      } else if (!cell.isEmpty() || header.get(column).equals(NEEDS)) {
         cells.put(header.get(column), cell);
       }
     }

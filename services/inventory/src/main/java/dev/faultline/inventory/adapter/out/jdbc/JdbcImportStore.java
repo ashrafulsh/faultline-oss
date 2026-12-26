@@ -18,6 +18,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
+import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,10 +32,12 @@ class JdbcImportStore implements ImportStore {
   private static final TypeReference<Map<String, String>> CELLS = new TypeReference<>() {};
 
   private final JdbcClient database;
+  private final JdbcOperations batches;
   private final JsonMapper json;
 
-  JdbcImportStore(JdbcClient database, JsonMapper json) {
+  JdbcImportStore(JdbcClient database, JdbcOperations batches, JsonMapper json) {
     this.database = database;
+    this.batches = batches;
     this.json = json;
   }
 
@@ -43,18 +46,10 @@ class JdbcImportStore implements ImportStore {
     database
         .sql(
             """
-            with file as (
-              insert into import_batch
-                (id, tenant_id, file_name, sha256, mode, state, row_count, created_by,
-                 created_by_name, created_at, moved_at)
-              values (:id, :tenant, :file, :sha256, :mode, :state, :rows, :person, :name, :now, :now)
-              returning id, tenant_id)
-            insert into import_row
-              (tenant_id, import_id, row_number, dn, cells, code, fault_column, detail)
-            select f.tenant_id, f.id, r.*
-              from file f
-             cross join unnest(:numbers::int[], :dns::text[], :cells::jsonb[], :codes::text[],
-                               :columns::text[], :details::text[]) as r
+            insert into import_batch
+              (id, tenant_id, file_name, sha256, mode, state, row_count, created_by,
+               created_by_name, created_at, moved_at)
+            values (:id, :tenant, :file, :sha256, :mode, :state, :rows, :person, :name, :now, :now)
             """)
         .param("id", file.id())
         .param("tenant", tenant)
@@ -66,13 +61,28 @@ class JdbcImportStore implements ImportStore {
         .param("person", file.createdBy())
         .param("name", file.createdByName())
         .param("now", Timestamp.from(file.createdAt()))
-        .param("numbers", rows.stream().map(ImportRow::number).toArray(Integer[]::new))
-        .param("dns", texts(rows, ImportRow::dn))
-        .param("cells", texts(rows, row -> json.writeValueAsString(row.cells())))
-        .param("codes", faults(rows, ImportRow::fault, RowFault::code))
-        .param("columns", faults(rows, ImportRow::fault, RowFault::column))
-        .param("details", faults(rows, ImportRow::fault, RowFault::detail))
         .update();
+    batches.batchUpdate(
+        """
+        insert into import_row
+          (tenant_id, import_id, row_number, dn, cells, code, fault_column, detail)
+        values (?, ?, ?, ?, ?::jsonb, ?, ?, ?)
+        """,
+        rows.stream().map(row -> cellsOf(tenant, file.id(), row)).toList());
+  }
+
+  private @Nullable Object[] cellsOf(UUID tenant, UUID file, ImportRow row) {
+    RowFault fault = row.fault();
+    return new @Nullable Object[] {
+      tenant,
+      file,
+      row.number(),
+      row.dn(),
+      json.writeValueAsString(row.cells()),
+      fault == null ? null : fault.code(),
+      fault == null ? null : fault.column(),
+      fault == null ? null : fault.detail()
+    };
   }
 
   private static <T> @Nullable String[] texts(List<T> rows, Function<T, @Nullable String> text) {

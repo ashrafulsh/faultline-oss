@@ -20,9 +20,9 @@ expect() {
 }
 
 expect 0 "ready to start core" core --docker-free $enough --host-free $enough
-expect 1 "the Docker machine has 4863 MiB free, profile core needs 4864 MiB" core --docker-free 4863 --host-free $enough
-expect 1 "this computer has 5887 MiB free, profile full needs 5888 MiB" full --docker-free $enough --host-free 5887
-expect 0 "ready to start core" core --docker-free $enough --host-free 4863 --host-ok
+expect 1 "the Docker machine has 4991 MiB free, profile core needs 4992 MiB" core --docker-free 4991 --host-free $enough
+expect 1 "this computer has 6015 MiB free, profile full needs 6016 MiB" full --docker-free $enough --host-free 6015
+expect 0 "ready to start core" core --docker-free $enough --host-free 4991 --host-ok
 expect 64 "usage:" none
 
 printf '#!/bin/sh\nexit 0\n' >"$fake/docker"

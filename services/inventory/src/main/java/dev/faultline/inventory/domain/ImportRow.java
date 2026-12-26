@@ -23,13 +23,22 @@ public record ImportRow(int number, Map<String, String> cells, RowFault fault) {
 
   public Set<String> names() {
     Set<String> names = new HashSet<>(powerUnits());
+    needs().ifPresent(names::addAll);
     names.add(dn());
     names.add(parentDn());
     return names;
   }
 
   Set<String> powerUnits() {
-    return Arrays.stream(cell("powered_by").split(";"))
+    return list(cell("powered_by"));
+  }
+
+  Optional<Set<String>> needs() {
+    return Optional.ofNullable(cells.get(ImportFile.NEEDS)).map(ImportRow::list);
+  }
+
+  private static Set<String> list(String cell) {
+    return Arrays.stream(cell.split(";"))
         .map(String::strip)
         .filter(name -> !name.isEmpty())
         .collect(Collectors.toCollection(LinkedHashSet::new));

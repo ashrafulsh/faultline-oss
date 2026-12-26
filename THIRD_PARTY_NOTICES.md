@@ -293,6 +293,7 @@ Faultline uses the following libraries. Each keeps its own licence. `scripts/not
 - (MIT) compute-scroll-into-view (npm:compute-scroll-into-view:3.2.2 - no url)
 - (MIT) cookie-es (npm:cookie-es:3.1.1 - no url)
 - (MIT) csstype (npm:csstype:3.2.4 - no url)
+- (MIT) cytoscape (npm:cytoscape:3.35.1 - no url)
 - (MIT) dayjs (npm:dayjs:1.11.23 - no url)
 - (MIT) is-mobile (npm:is-mobile:5.0.0 - no url)
 - (MIT) json2mq (npm:json2mq:0.2.0 - no url)

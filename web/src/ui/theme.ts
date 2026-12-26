@@ -57,6 +57,8 @@ const REST = "'Noto Sans Arabic', 'Noto Sans Thai', sans-serif"
 const SANS = `Barlow, 'Barlow stand-in', ${REST}`
 const DENSE = `'Barlow Semi Condensed', 'Barlow Semi Condensed stand-in', ${REST}`
 
+export const onMap = { font: SANS.replaceAll("'", '"'), part: 14, named: 13, hiddenBelow: 9, never: 0 }
+
 function kebab(name: string) {
   return name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)
 }

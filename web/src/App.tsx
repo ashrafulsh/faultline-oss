@@ -23,6 +23,8 @@ const AREAS: { label: string; pages: Page[] }[] = [
     label: 'Network',
     pages: [
       { to: '/inventory/resources', label: 'Resources', permission: 'inventory:read', load: async () => (await import('./resources/ResourcesPage')).ResourcesPage },
+      { to: '/inventory/services', label: 'Services', permission: 'service:read', load: async () => (await import('./services/ServicesPage')).ServicesPage },
+      { to: '/noc/map', label: 'Map', permission: 'inventory:read', load: async () => (await import('./map/MapPage')).MapPage },
       { to: '/inventory/import', label: 'Import', permission: 'inventory:write', load: async () => (await import('./resources/ImportPage')).ImportPage },
     ],
   },

@@ -13,11 +13,11 @@ const noComments = {
 }
 
 const behindTheDoor = {
-  group: ['antd', 'antd/*', '@ant-design/*', 'echarts', 'echarts/*', '@antv/*', 'ag-grid-*', '@rc-component/*', 'rc-*'],
+  group: ['antd', 'antd/*', '@ant-design/*', 'echarts', 'echarts/*', 'cytoscape', '@antv/*', 'ag-grid-*', '@rc-component/*', 'rc-*'],
   message: 'Take the part from src/ui, or add it there.',
 }
 
-const loadedBehindTheDoor = 'ImportExpression:matches([source.type!="Literal"], [source.value=/^(antd|@ant-design|echarts|@antv|ag-grid-|@rc-component|rc-)|\\u002Fui\\u002F/])'
+const loadedBehindTheDoor = 'ImportExpression:matches([source.type!="Literal"], [source.value=/^(antd|@ant-design|echarts|cytoscape|@antv|ag-grid-|@rc-component|rc-)|\\u002Fui\\u002F/])'
 
 export default tseslint.config(
   { ignores: ['dist', 'coverage', 'target', 'playwright-report', 'test-results'] },

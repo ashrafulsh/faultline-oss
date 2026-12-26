@@ -1,9 +1,10 @@
 import type { Resource } from '../../target/generated/inventory'
 import { Button, Facts, StateView, Tabs, useAddress, When } from '../ui'
+import { Needs } from '../services/Needs'
 import { History } from './History'
 import { Planned } from './Planned'
 import { Relations } from './Relations'
-import { mayHold } from './words'
+import { isPlace, mayHold } from './words'
 
 function shown(value: unknown) {
   return typeof value === 'string' ? value : JSON.stringify(value)
@@ -45,6 +46,7 @@ export function ResourceDetail({ resource }: { resource: Resource }) {
         items={[
           { key: 'planned', label: 'Planned', children: <Planned resource={resource} /> },
           { key: 'observed', label: 'Observed', children: <Observed resource={resource} /> },
+          ...(isPlace(resource) ? [] : [{ key: 'needs', label: 'Needs', children: <Needs of={{ type: 'RESOURCE', id: resource.id }} isOpen={resource.lifecycle !== 'removed'} /> }]),
           { key: 'relations', label: 'Relations', children: <Relations resource={resource} /> },
           { key: 'history', label: 'History', children: <History resource={resource} /> },
         ]}

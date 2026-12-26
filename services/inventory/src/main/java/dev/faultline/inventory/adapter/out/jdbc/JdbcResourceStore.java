@@ -79,10 +79,10 @@ class JdbcResourceStore implements ResourceStore {
       "select "
           + LISTED
           + """
-            , (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'to', p.to_id,
+            , (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'type', p.type, 'to', p.to_id,
                                  'version', p.version, 'attrs', p.attrs)), '[]')
                  from resource_relation p
-                where p.from_id = r.id and p.type = 'POWERED_BY') as powered_by
+                where p.from_id = r.id and p.type in ('POWERED_BY', 'DEPENDS_ON')) as relations
             from resource r
            where r.lifecycle <> 'removed'
              and r.id in (
@@ -319,20 +319,20 @@ class JdbcResourceStore implements ResourceStore {
 
   private Held held(ResultSet row, int number) throws SQLException {
     Resource resource = resource(row, number);
-    List<Relation> powered =
-        json.readTree(row.getString("powered_by"))
+    List<Relation> relations =
+        json.readTree(row.getString("relations"))
             .valueStream()
             .map(
                 one ->
                     new Relation(
                         UUID.fromString(one.get("id").asString()),
-                        RelationType.POWERED_BY,
+                        RelationType.valueOf(one.get("type").asString()),
                         resource.id(),
                         UUID.fromString(one.get("to").asString()),
                         json.convertValue(one.get("attrs"), VALUES),
                         one.get("version").asInt()))
             .toList();
-    return new Held(resource, powered);
+    return new Held(resource, relations);
   }
 
   @Override

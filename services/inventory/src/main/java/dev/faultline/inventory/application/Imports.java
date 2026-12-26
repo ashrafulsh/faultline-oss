@@ -180,8 +180,11 @@ public class Imports {
       changed = resources.put(tenant, batch.written());
       resources.remember(changed.stream().map(known -> known.resource().id()).toList(), now);
     }
-    if (!batch.made().isEmpty() || !batch.gone().isEmpty()) {
-      relations.exchange(tenant, batch.gone(), batch.made(), now);
+    if (!batch.gone().isEmpty()) {
+      relations.exchange(tenant, batch.gone(), List.of(), now);
+    }
+    if (!batch.made().isEmpty()) {
+      relations.exchange(tenant, List.of(), batch.made(), now);
     }
     news.network(tenant, changed, batch.gone(), batch.made(), unfinished, now);
   }

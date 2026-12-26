@@ -28,6 +28,10 @@ public enum Kind {
     return inNames;
   }
 
+  public boolean isPlace() {
+    return this == REGION || this == SITE;
+  }
+
   boolean standsAlone() {
     return parents.isEmpty();
   }

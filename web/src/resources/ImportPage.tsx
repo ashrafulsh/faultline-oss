@@ -223,7 +223,7 @@ export function ImportPage() {
         {send.error && send.variables.mode === 'DRY_RUN' ? <StateView kind="error" title="The file was not taken" failure={asFailure(send.error)} /> : null}
         {id ? null : (
           <p className="fl-muted">
-            Its first row holds these names of the columns: <IdText id={NAMES} whole />
+            Its first row holds these names of the columns: <IdText id={NAMES} whole />. One more, <IdText id="depends_on" whole />, may say what a row needs: distinguished names, divided by semicolons. An empty cell takes all needs of the row away; leave the column out to keep them.
           </p>
         )}
       </section>
