@@ -8,6 +8,7 @@ import static dev.faultline.platformtest.TestIdentity.OSTREL;
 import static dev.faultline.platformtest.TestIdentity.VELDMARK;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -18,6 +19,7 @@ import static org.mockito.Mockito.verify;
 import dev.faultline.inventory.Calls.Answer;
 import dev.faultline.inventory.application.Dependencies;
 import dev.faultline.inventory.application.GraphStore;
+import dev.faultline.inventory.application.Maps;
 import dev.faultline.inventory.application.Relations;
 import dev.faultline.inventory.application.Resources;
 import dev.faultline.inventory.application.Resources.Wish;
@@ -33,6 +35,9 @@ import dev.faultline.inventory.domain.Need;
 import dev.faultline.inventory.domain.Node.Ref;
 import dev.faultline.inventory.domain.Node.Type;
 import dev.faultline.inventory.domain.Plan;
+import dev.faultline.inventory.domain.RegionMap;
+import dev.faultline.inventory.domain.RegionMap.Level;
+import dev.faultline.inventory.domain.RegionMap.Spot;
 import dev.faultline.inventory.domain.RelationType;
 import dev.faultline.inventory.domain.Role;
 import dev.faultline.inventory.domain.ServiceKind;
@@ -41,11 +46,16 @@ import dev.faultline.inventory.domain.ServiceState;
 import dev.faultline.platform.tenancy.TenantContext;
 import dev.faultline.platformtest.RoundTrips;
 import dev.faultline.platformtest.TestIdentity;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -62,6 +72,7 @@ import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTe
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.env.Environment;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ContextConfiguration;
@@ -103,6 +114,25 @@ class TopologyIT {
           on lower.place <= 225 and upper.place > :after and upper.place <= :after + 45
       """;
 
+  private static final String CHAIN =
+      """
+      insert into resource_relation (id, tenant_id, type, from_id, to_id, version, created_at)
+      select gen_random_uuid(), :tenant, 'CARRIED_BY', id, below, 1, now()
+        from (select id, lag(id) over (order by id) as below
+                from resource where kind = 'TUNNEL') link
+       where below is not null
+      """;
+
+  private static final String CROWD =
+      """
+      insert into resource
+        (id, tenant_id, kind, role, name, dn, parent_id, site_id, lifecycle, version, created_at,
+         updated_at)
+      select gen_random_uuid(), :tenant, 'MANAGED_ELEMENT', 'OLT', 'E' || number,
+             :dn || '/ManagedElement=E' || number, :site, :site, 'planned', 1, now(), now()
+        from generate_series(1, 800) number
+      """;
+
   private final UUID tenant = UUID.randomUUID();
   private final RestTestClient client;
   private int named;
@@ -112,10 +142,12 @@ class TopologyIT {
   @Autowired private Services services;
   @Autowired private Dependencies dependencies;
   @Autowired private Topology topology;
+  @Autowired private Maps maps;
   @Autowired private StringRedisTemplate redis;
   @Autowired private JdbcClient database;
   @Autowired private TransactionTemplate transaction;
   @Autowired private RoundTrips trips;
+  @Autowired private Environment environment;
   @MockitoSpyBean private GraphStore store;
 
   @Autowired
@@ -380,6 +412,97 @@ class TopologyIT {
   }
 
   @Test
+  void regionIsDrawnOnceAndNothingMovesAfterwards() {
+    TenantContext.run(
+        tenant,
+        () -> {
+          UUID region = add(Kind.REGION);
+          String name = resources.get(region).plan().name();
+          assertThat(maps.of(name, Level.ELEMENT).spots()).isEmpty();
+          UUID site = add(Kind.SITE, region);
+          UUID far = add(Kind.SITE, region);
+          UUID core = element(site, Role.CORE_ROUTER);
+          UUID router = element(far, Role.AGG_ROUTER);
+          UUID radio = element(far, Role.GNODEB);
+          UUID fibre = add(Kind.FIBRE);
+          relations.create(RelationType.CONNECTS, fibre, add(Kind.PORT, core));
+          relations.create(RelationType.CONNECTS, fibre, add(Kind.PORT, router));
+          needs(router, 1, fibre);
+          needs(radio, 1, router);
+          element(site(), Role.OLT);
+
+          RegionMap drawn = maps.of(name, Level.ELEMENT);
+
+          assertThat(drawn.spots())
+              .extracting(Spot::id)
+              .containsExactlyInAnyOrder(core, router, radio);
+          assertThat(drawn.links())
+              .extracting(link -> Set.of(link.from(), link.to()))
+              .containsExactlyInAnyOrder(Set.of(core, router), Set.of(router, radio));
+          UUID second = element(site, Role.OLT);
+          relations.create(RelationType.CONNECTS, add(Kind.PORT, second), add(Kind.PORT, router));
+          assertThat(maps.of(name, Level.ELEMENT).links())
+              .extracting(link -> Set.of(link.from(), link.to()))
+              .contains(Set.of(second, router))
+              .hasSize(3);
+          assertThat(maps.of(name, Level.ELEMENT).spots())
+              .containsAll(drawn.spots())
+              .anySatisfy(spot -> assertThat(spot.id()).isEqualTo(second));
+          RegionMap sites = maps.of(name, Level.SITE);
+          assertThat(sites.isGrouped()).isFalse();
+          assertThat(sites.spots())
+              .extracting(Spot::id, Spot::elements, Spot::role)
+              .containsExactlyInAnyOrder(
+                  tuple(site, 2, Role.CORE_ROUTER), tuple(far, 2, Role.AGG_ROUTER));
+          assertThat(sites.links()).hasSize(1);
+          assertThat(maps.of(name, Level.SITE)).isEqualTo(sites);
+          assertThat(trips.during(() -> maps.of(name, Level.SITE))).hasSize(3);
+        });
+  }
+
+  @Test
+  void largeRegionIsDrawnBySite() {
+    TenantContext.run(
+        tenant,
+        () -> {
+          UUID region = add(Kind.REGION);
+          UUID site = add(Kind.SITE, region);
+          element(site, Role.OLT);
+          transaction.executeWithoutResult(
+              begun ->
+                  database
+                      .sql(CROWD)
+                      .param("tenant", tenant)
+                      .param("site", site)
+                      .param("dn", resources.get(site).place().dn())
+                      .update());
+
+          RegionMap map = maps.of(resources.get(region).plan().name(), Level.ELEMENT);
+
+          assertThat(map.isGrouped()).isTrue();
+          assertThat(map.level()).isEqualTo(Level.SITE);
+          assertThat(map.spots()).extracting(Spot::elements).containsExactly(801);
+        });
+  }
+
+  @Test
+  void mapIsOnlyForOwnRegions() {
+    Calls engineer = calls(VELDMARK);
+    String name = "R-" + UUID.randomUUID();
+    engineer.made(Map.of("kind", "REGION", "name", name));
+    String path = "/api/inventory/v1/topology/map?region=";
+
+    Answer map = engineer.get(path + name);
+
+    assertThat(map.status()).as(map.body().toString()).isEqualTo(200);
+    assertThat(map.body().get("level").asString()).isEqualTo("element");
+    assertThat(map.body().get("nodes")).isEmpty();
+    assertThat(calls(OSTREL).get(path + name).status()).isEqualTo(404);
+    assertThat(engineer.get(path + name + "&level=street").status()).isEqualTo(400);
+    assertThat(engineer.get(path).status()).isEqualTo(400);
+  }
+
+  @Test
   void withoutTheCacheTheAnswerIsShorterAndSaysSo() {
     TenantContext.run(
         tenant,
@@ -442,6 +565,61 @@ class TopologyIT {
               () -> topology.around(resource(small), UPSTREAM, 4),
               () -> topology.around(resource(large), UPSTREAM, 4));
         });
+  }
+
+  @Test
+  void f06T09_smallAnswerDoesNotReadTheWholeNetwork() throws SQLException {
+    TenantContext.call(
+        tenant,
+        () -> {
+          transaction.executeWithoutResult(
+              begun -> {
+                database.sql(STAR).param("tenant", tenant).param("count", 5_000).update();
+                database.sql(CHAIN).param("tenant", tenant).update();
+              });
+          UUID first = add(Kind.FIBRE);
+          UUID second = add(Kind.FIBRE);
+          UUID third = add(Kind.FIBRE);
+          needs(second, 1, first);
+          needs(third, 1, second);
+          letPostgresLearn();
+
+          assertThat(rowsReadBy(() -> store.walk(resource(first), DOWNSTREAM, 4, 1)))
+              .isLessThan(100);
+          assertThat(rowsReadBy(() -> store.walk(resource(third), UPSTREAM, 4, 1))).isLessThan(100);
+          return null;
+        });
+  }
+
+  private void letPostgresLearn() throws SQLException {
+    try (Connection owner =
+            DriverManager.getConnection(
+                environment.getRequiredProperty("spring.datasource.url"),
+                environment.getRequiredProperty("spring.flyway.user"),
+                environment.getRequiredProperty("spring.flyway.password"));
+        Statement statement = owner.createStatement()) {
+      statement.execute("analyze resource, resource_relation");
+    }
+  }
+
+  private long rowsReadBy(Runnable work) {
+    return transaction.execute(
+        begun -> {
+          long before = rowsRead();
+          work.run();
+          return rowsRead() - before;
+        });
+  }
+
+  private long rowsRead() {
+    return database
+        .sql(
+            """
+            select sum(seq_tup_read + coalesce(idx_tup_fetch, 0)) from pg_stat_xact_user_tables
+             where relname in ('resource', 'resource_relation')
+            """)
+        .query(Long.class)
+        .single();
   }
 
   private void same(

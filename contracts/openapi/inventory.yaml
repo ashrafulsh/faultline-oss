@@ -611,7 +611,7 @@ paths:
           schema: { type: string, enum: [DRY_RUN, APPLY], default: DRY_RUN }
       requestBody:
         required: false
-        description: An empty file is refused with 422. UTF-8, at most 10 MiB and 50,000 rows, with the columns dn,kind,name,role,vendor,model,serial,lifecycle,parent_dn,mgmt_address,mgmt_port,powered_by
+        description: An empty file is refused with 422. UTF-8, at most 10 MiB and 50,000 rows, with the columns dn,kind,name,role,vendor,model,serial,lifecycle,parent_dn,mgmt_address,mgmt_port,powered_by. A column depends_on may be added; it names what the resource needs one of, and replaces all its groups. An empty cell removes all groups; without the column they stay
         content:
           text/csv:
             schema: { type: string, format: binary, minLength: 1 }
@@ -897,6 +897,26 @@ paths:
         "415": { $ref: "#/components/responses/NotJson" }
         "422": { $ref: "#/components/responses/NotPossible" }
         "428": { $ref: "#/components/responses/IfMatchMissing" }
+        "503": { $ref: "#/components/responses/Away" }
+  /api/inventory/v1/topology/map:
+    get:
+      operationId: getRegionMap
+      tags: [Topology]
+      summary: One region as a drawing without a scale
+      x-permission: inventory:read
+      parameters:
+        - { name: region, in: query, required: true, description: The name of the region, schema: { type: string, minLength: 1, maxLength: 120, pattern: "^[^\\x00-\\x1F\\x7F]+$" } }
+        - { name: level, in: query, schema: { type: string, enum: [site, element], default: element } }
+      responses:
+        "200":
+          description: Every place stays where it was drawn first. A region with more than 800 elements is drawn by site
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RegionMap" }
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "404": { $ref: "#/components/responses/NotFound" }
         "503": { $ref: "#/components/responses/Away" }
   /api/inventory/v1/topology/{type}/{id}:
     parameters:
@@ -1329,6 +1349,38 @@ components:
         reason: { type: string, enum: [CONTAINED_IN, DEPENDS_ON, CARRIED_BY, POWERED_BY, CONNECTS] }
         groupId: { type: [string, "null"], format: uuid, description: Edges of one group can stand in for each other }
         minUp: { type: integer, format: int32, description: So many of the group must work }
+    RegionMap:
+      type: object
+      required: [regionId, region, level, grouped, nodes, links]
+      properties:
+        regionId: { type: string, format: uuid }
+        region: { type: string }
+        level: { type: string, enum: [site, element] }
+        grouped: { type: boolean, description: Elements were wanted and there are too many of them }
+        nodes:
+          type: array
+          description: At most 2,000 sites or 800 elements
+          items: { $ref: "#/components/schemas/MapNode" }
+        links:
+          type: array
+          items: { $ref: "#/components/schemas/MapLink" }
+    MapNode:
+      type: object
+      required: [id, name, role, elements, x, y]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        role: { type: [string, "null"], enum: [CORE_ROUTER, AGG_ROUTER, ACCESS_ROUTER, GNODEB, OLT, ONT_SHELF, null], description: The highest one at a site }
+        elements: { type: integer, format: int32, description: So many stand here }
+        x: { type: integer, format: int32 }
+        y: { type: integer, format: int32 }
+    MapLink:
+      type: object
+      required: [from, to, lines]
+      properties:
+        from: { type: string, format: uuid }
+        to: { type: string, format: uuid }
+        lines: { type: integer, format: int32, description: So many cables and dependencies join these two }
     TenantPage:
       type: object
       required: [items, nextCursor]

@@ -24,39 +24,19 @@ class JdbcGraphStore implements GraphStore {
 
   private static final int MOST_NODES = 5_000;
   private static final int MOST_EDGES = 50_000;
-  private static final int MOST_LEVELS = 9;
-  private static final int MOST_VISITS = MOST_NODES * MOST_LEVELS + 1;
-  private static final String STEPS =
+  private static final String WALK =
       """
       select r.level, coalesce(p.id, s.id) as id, coalesce(p.name, s.name) as name,
              coalesce(p.kind, s.kind) as kind, s.id is not null as is_service
-        from (select id, min(level) as level
-                from (select id, level from walk limit :visits) seen
-               group by id
+        from (select w.id, w.level from walk_graph(:start, :towards, :depth, :most) w
                union all
               select :start::uuid, 0) r
-        left join resource p on p.id = r.id and p.lifecycle <> 'removed'
-        left join service s on s.id = r.id
+        left join lateral (select x.id, x.name, x.kind from resource x
+                            where x.id = r.id and x.lifecycle <> 'removed' offset 0) p on true
+        left join lateral (select y.id, y.name, y.kind from service y
+                            where y.id = r.id offset 0) s on true
        where p.id is not null or s.id is not null
        order by r.level, id
-      """;
-  private static final String UPSTREAM =
-      """
-      with recursive walk (id, level) as (
-        select e.provider, 1 from v_edge e where e.dependent = :start
-        union
-        select e.provider, w.level + 1
-          from walk w join v_edge e on e.dependent = w.id
-         where w.level <= :depth)
-      """;
-  private static final String DOWNSTREAM =
-      """
-      with recursive walk (id, level) as (
-        select e.dependent, 1 from v_edge e where e.provider = :start
-        union
-        select e.dependent, w.level + 1
-          from walk w join v_edge e on e.provider = w.id
-         where w.level <= :depth)
       """;
 
   private final JdbcClient database;
@@ -77,10 +57,10 @@ class JdbcGraphStore implements GraphStore {
   public Optional<Graph> walk(Ref from, Direction direction, int depth, long version) {
     List<Step> found =
         database
-            .sql((direction == Direction.UPSTREAM ? UPSTREAM : DOWNSTREAM) + STEPS + "limit :most")
+            .sql(WALK + "limit :most")
             .param("start", from.id())
+            .param("towards", direction.name())
             .param("depth", depth)
-            .param("visits", MOST_VISITS)
             .param("most", MOST_NODES + 2)
             .query((row, number) -> new Step(JdbcServiceStore.node(row), row.getInt("level")))
             .list();

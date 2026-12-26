@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import dev.faultline.inventory.application.Dependencies;
 import dev.faultline.inventory.application.ImportStore.Mode;
 import dev.faultline.inventory.application.Imports;
+import dev.faultline.inventory.application.Maps;
 import dev.faultline.inventory.application.Relations;
 import dev.faultline.inventory.application.Resources;
 import dev.faultline.inventory.application.Services;
@@ -16,8 +17,10 @@ import dev.faultline.inventory.domain.Need;
 import dev.faultline.inventory.domain.Node.Ref;
 import dev.faultline.inventory.domain.Node.Type;
 import dev.faultline.inventory.domain.Plan;
+import dev.faultline.inventory.domain.RegionMap.Level;
 import dev.faultline.inventory.domain.RelationType;
 import dev.faultline.inventory.domain.Resource;
+import dev.faultline.inventory.domain.Role;
 import dev.faultline.inventory.domain.Service;
 import dev.faultline.inventory.domain.ServiceKind;
 import dev.faultline.inventory.domain.ServicePlan;
@@ -53,6 +56,7 @@ class TenantIsolationIT extends TenantIsolation {
   @Autowired private Relations relations;
   @Autowired private Services services;
   @Autowired private Dependencies dependencies;
+  @Autowired private Maps maps;
   @Autowired private Imports imports;
   @Autowired private JdbcClient database;
   @Autowired private TransactionOperations transactions;
@@ -66,6 +70,12 @@ class TenantIsolationIT extends TenantIsolation {
           UUID fibre = cable();
           Need need = new Need("all", 1, List.of(new Ref(Type.RESOURCE, cable())));
           dependencies.set(new Ref(Type.RESOURCE, fibre), 1, List.of(need));
+          UUID site = resources.create(plan(Kind.SITE), region.id()).id();
+          UUID router = resources.create(plan(Role.AGG_ROUTER), site).id();
+          UUID radio = resources.create(plan(Role.GNODEB), site).id();
+          Need uplink = new Need("uplink", 1, List.of(new Ref(Type.RESOURCE, router)));
+          dependencies.set(new Ref(Type.RESOURCE, radio), 1, List.of(uplink));
+          maps.of(region.plan().name(), Level.ELEMENT);
           Service service =
               services.create(
                   new ServicePlan(
@@ -124,7 +134,15 @@ class TenantIsolationIT extends TenantIsolation {
   }
 
   private static Plan plan(Kind kind) {
+    return plan(kind, null);
+  }
+
+  private static Plan plan(Role role) {
+    return plan(Kind.MANAGED_ELEMENT, role);
+  }
+
+  private static Plan plan(Kind kind, Role role) {
     String name = UUID.randomUUID().toString();
-    return new Plan(kind, null, name, Lifecycle.PLANNED, null, null, null, null, null);
+    return new Plan(kind, role, name, Lifecycle.PLANNED, null, null, null, null, null);
   }
 }

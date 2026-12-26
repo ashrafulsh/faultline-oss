@@ -18,10 +18,13 @@ import demo_network
 import people
 
 SERVER = os.environ.get("FAULTLINE_GATEWAY", "http://localhost:21100")
-IMPORTS = f"{SERVER}/api/inventory/v1/imports"
+INVENTORY = f"{SERVER}/api/inventory/v1"
+IMPORTS = f"{INVENTORY}/imports"
 ENGINEERS = {"veldmark": "ines.varga", "ostrel": "rita.moura"}
 CODE_TIME = 30
 PATIENCE = 900
+PACE = 1 / 15
+MOST = 200
 
 
 class Console:
@@ -34,12 +37,13 @@ class Console:
         page = self.fill(page, username=person, password=login["password"])
         if 'name="otp"' in page:
             page = self.give_code(page, login["seed"])
+        self.next = 0
         session = json.loads(self.answer(f"{SERVER}/api/session"))
         self.token = session["csrfToken"]
 
-    def answer(self, url, data=None, headers=None):
+    def answer(self, url, data=None, headers=None, method=None):
         try:
-            with self.browser.open(urllib.request.Request(url, data=data, headers=headers or {}), timeout=60) as response:
+            with self.browser.open(urllib.request.Request(url, data=data, headers=headers or {}, method=method), timeout=60) as response:
                 return response.read().decode()
         except urllib.error.HTTPError as refused:
             sys.exit(f"{urllib.parse.urlsplit(url).path} answered {refused.code}: {refused.read().decode(errors='replace')[:500]}")
@@ -57,6 +61,56 @@ class Console:
         time.sleep(CODE_TIME - time.time() % CODE_TIME)
         return self.fill(after, otp=people.one_time_code(seed))
 
+    def ask(self, path, body=None, version=None, method=None):
+        time.sleep(max(0, self.next - time.monotonic()))
+        self.next = time.monotonic() + PACE
+        headers = {"X-CSRF-Token": self.token}
+        if body is not None:
+            headers |= {"Content-Type": "application/json", "Idempotency-Key": str(uuid.uuid4())}
+        if version is not None:
+            headers["If-Match"] = f'"{version}"'
+        return json.loads(self.answer(f"{INVENTORY}/{path}", None if body is None else json.dumps(body).encode(), headers, method))
+
+    def every(self, path, **wish):
+        cursor = None
+        while True:
+            page = self.ask(f"{path}?{urllib.parse.urlencode(wish | {'limit': MOST} | ({'cursor': cursor} if cursor else {}))}")
+            yield from page["items"]
+            cursor = page["nextCursor"]
+            if cursor is None:
+                return
+
+    def ids(self, network):
+        found = {one["dn"]: one["id"] for kind in ("FIBRE", "MANAGED_ELEMENT") for one in self.every("resources", kind=kind)}
+        sites = {port.split("/ManagedElement=")[0] for _, port in network.lines}
+        names = {one["dn"]: one["id"] for one in self.every("resources", kind="SITE") if one["dn"] in sites}
+        for site in names.values():
+            found |= {one["dn"]: one["id"] for one in self.every("resources", kind="PORT", site=site)}
+        return found
+
+    def join(self, network, ids):
+        made = 0
+        for fibre in dict.fromkeys(fibre for fibre, _ in network.lines):
+            ends = {view["other"]["id"] for view in self.every(f"resources/{ids[fibre]}/relations")}
+            for port in [port for name, port in network.lines if name == fibre and ids[port] not in ends]:
+                self.ask("relations", {"type": "CONNECTS", "fromId": ids[fibre], "toId": ids[port]})
+                made += 1
+        return made
+
+    def serve(self, network, ids):
+        known = {one["code"]: one for one in self.every("services")}
+        made = 0
+        for service in network.services:
+            one = known.get(service.code)
+            if one is None:
+                wish = {"name": service.name, "code": service.code, "kind": service.kind, "criticality": service.criticality, "state": "active", "customerRef": service.customer}
+                one = self.ask("services", wish)
+                made += 1
+            if one["version"] == 1:
+                groups = [{"name": need.name, "minUp": need.least, "providers": [{"type": "RESOURCE", "id": ids[dn]} for dn in need.providers]} for need in service.needs]
+                self.ask(f"services/{one['id']}/dependencies", {"groups": groups}, version=1, method="PUT")
+        return made
+
     def load(self, slug):
         content = io.StringIO()
         demo_network.write(slug, content)
@@ -73,11 +127,15 @@ class Console:
 def main():
     for slug, person in ENGINEERS.items():
         begin = time.monotonic()
-        file = Console(person).load(slug)
+        console = Console(person)
+        file = console.load(slug)
         sums = ", ".join(f"{file[name]} {name}" for name in ("created", "updated", "same", "failed"))
         print(f"{slug}: {file['state']}, {file['rowsDone']} of {file['rows']} rows in {time.monotonic() - begin:.0f} s, {sums}")
         if file["state"] != "DONE":
             sys.exit(f"the demo network of {slug} is not complete; see {IMPORTS}/{file['id']}/rows?outcome=ERROR")
+        network = demo_network.network(slug)
+        ids = console.ids(network)
+        print(f"{slug}: {console.join(network, ids)} ends of fibres joined, {console.serve(network, ids)} services added, {time.monotonic() - begin:.0f} s in all")
 
 
 if __name__ == "__main__":

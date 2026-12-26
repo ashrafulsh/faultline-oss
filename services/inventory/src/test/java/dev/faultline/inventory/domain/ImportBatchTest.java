@@ -26,6 +26,8 @@ class ImportBatchTest {
       "Region=NR/Site=S1/ManagedElement=E1,MANAGED_ELEMENT,E1,AGG_ROUTER,Acme,X1,SER-1,installed,"
           + "Region=NR/Site=S1,10.0.0.1,161,Region=NR/Site=S1/PowerUnit=P1";
 
+  private static final String ROUTER_DN = "Region=NR/Site=S1/ManagedElement=E1";
+
   @Test
   void newNetworkIsBuiltFromTheTopInOneFile() {
     ImportBatch batch = batch(List.of(), REGION, SITE, UNIT.formatted("1"), ROUTER);
@@ -79,7 +81,7 @@ class ImportBatchTest {
     assertThat(after.plan().model()).isEqualTo("X1");
     assertThat(after.plan().planned()).isEqualTo(before.plan().planned());
     assertThat(after.place()).isEqualTo(before.place());
-    assertThat(batch.gone()).isEqualTo(standing.getLast().poweredBy());
+    assertThat(batch.gone()).isEqualTo(standing.getLast().relations());
     assertThat(batch.made()).hasSize(1);
   }
 
@@ -90,6 +92,64 @@ class ImportBatchTest {
     assertThat(outcomes(batch)).containsExactly(Outcome.UPDATE);
     assertThat(batch.written()).isEmpty();
     assertThat(batch.gone()).hasSize(1);
+  }
+
+  @Test
+  void needsAreOneGroupThatKeepsItsIdAndRaisesTheVersion() {
+    String second = ROUTER.replace("E1", "E2").replace("SER-1", "SER-2").replace("0.0.1", "0.0.2");
+    List<Held> standing = standing();
+    ImportBatch first = new ImportBatch(standing, UUID::randomUUID, NOW);
+    needs(second.replace("Region=NR/Site=S1/PowerUnit=P1", ""), ROUTER_DN).forEach(first::take);
+    assertThat(outcomes(first)).containsExactly(Outcome.CREATE);
+    assertThat(first.made()).hasSize(1);
+    Relation need = first.made().getFirst();
+    assertThat(need.type()).isEqualTo(RelationType.DEPENDS_ON);
+    assertThat(need.attrs()).containsEntry("group", "uplink").containsEntry("minUp", 1);
+
+    List<Held> all = new ArrayList<>(standing);
+    all.add(new Held(first.written().getFirst(), first.made()));
+    ImportBatch again = new ImportBatch(all, UUID::randomUUID, NOW);
+    String same = second.replace("Region=NR/Site=S1/PowerUnit=P1", "");
+    needs(same, ROUTER_DN).forEach(again::take);
+    rows(same).forEach(again::take);
+    assertThat(outcomes(again)).containsExactly(Outcome.SAME, Outcome.SAME);
+    needs(same, ROUTER_DN + "; Region=NR/Site=S1/PowerUnit=P1").forEach(again::take);
+    assertThat(again.made().getFirst().attrs()).isEqualTo(need.attrs());
+    assertThat(again.written().getFirst().version()).isEqualTo(2);
+    needs(same, "").forEach(again::take);
+    assertThat(again.gone()).hasSize(2);
+  }
+
+  @ParameterizedTest
+  @CsvSource(
+      delimiter = '|',
+      value = {
+        "Region=NR|unknown-provider",
+        "Region=NR/Site=S1|unknown-provider",
+        "Fibre=X|unknown-provider",
+        "Region=NR/Site=S1/ManagedElement=E1|wrong-dependency"
+      })
+  void wrongNeedsAreNamed(String needs, String code) {
+    ImportBatch batch = new ImportBatch(standing(), UUID::randomUUID, NOW);
+    needs(ROUTER, needs).forEach(batch::take);
+
+    assertThat(batch.reports().getFirst().fault().code()).isEqualTo(code);
+    assertThat(batch.reports().getFirst().fault().column()).isEqualTo("depends_on");
+  }
+
+  @Test
+  void placeNeedsNothing() {
+    ImportBatch batch = new ImportBatch(standing(), UUID::randomUUID, NOW);
+    needs("Region=NR/Site=S2,SITE,S2,,,,,installed,Region=NR,,,", ROUTER_DN).forEach(batch::take);
+    needs("Region=NR/Site=S3,SITE,S3,,,,,installed,Region=NR,,,", "").forEach(batch::take);
+
+    assertThat(batch.reports().getFirst().fault().code()).isEqualTo("wrong-dependency");
+    assertThat(batch.reports().getLast().fault()).isNull();
+  }
+
+  private static List<ImportRow> needs(String row, String needs) {
+    String head = String.join(",", ImportFile.COLUMNS) + ",depends_on\n";
+    return ImportFile.of((head + row + "," + needs).getBytes(UTF_8)).rows();
   }
 
   @Test

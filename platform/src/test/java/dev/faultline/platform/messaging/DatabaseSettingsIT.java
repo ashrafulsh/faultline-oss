@@ -40,6 +40,24 @@ class DatabaseSettingsIT extends MessagingTest {
     assertThat(setting("lock_timeout")).isEqualTo("3s");
   }
 
+  @Test
+  void noStatementKeepsAPlanThatAnotherOperatorWouldGet() {
+    List<Integer> kept =
+        effects.inTenant(
+            VELDMARK,
+            () ->
+                IntStream.range(0, 20)
+                    .mapToObj(
+                        run ->
+                            template.queryForObject(
+                                "select count(*) from pg_prepared_statements where name <> ?",
+                                Integer.class,
+                                ""))
+                    .toList());
+
+    assertThat(kept).containsOnly(0);
+  }
+
   private List<Integer> lengthsOfTheStatement(int rows) {
     String key = freshKey();
     return effects.inTenant(
