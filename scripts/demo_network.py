@@ -254,6 +254,7 @@ def write(slug, target, seed=SEED):
 
 def files(folder, seed):
     folder = pathlib.Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
     for slug in OPERATORS:
         with open(folder / f"{slug}.csv", "w", encoding="utf-8") as target:
             write(slug, target, seed)

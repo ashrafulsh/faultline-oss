@@ -33,7 +33,7 @@ class ComposeTest {
   }
 
   @ParameterizedTest
-  @CsvSource({"core, 4480", "full, 5504"})
+  @CsvSource({"core, 4800", "full, 5824"})
   void limitsAddUpToWhatTheStartScriptAsksFor(String profile, int mebibytes) throws IOException {
     int total =
         services().values().stream()
@@ -60,14 +60,26 @@ class ComposeTest {
   }
 
   @Test
-  void f03T10_networkOfTheDevicesLeadsNowhereElseAndHoldsNoStore() throws IOException {
-    Map<String, Object> devices = networks().get("devices");
-    assertThat(devices).containsEntry("internal", true);
+  void f03T10_networksOfTheDevicesLeadNowhereElseAndHoldNoStore() throws IOException {
+    for (String devices : List.of("devices", "devices-ostrel")) {
+      assertThat(networks().get(devices)).containsEntry("internal", true);
+      assertThat(services())
+          .allSatisfy(
+              (name, service) ->
+                  assertThat(list(service, "networks").contains(devices))
+                      .isEqualTo(List.of("intake", "simnet").contains(name)));
+    }
+  }
+
+  @Test
+  void f07_simulatorReachesNoStoreAndNoServiceButIntake() throws IOException {
+    assertThat(list(services().get("simnet"), "networks"))
+        .containsExactlyInAnyOrder("devices", "devices-ostrel", "simnet-control");
     assertThat(services())
         .allSatisfy(
             (name, service) ->
-                assertThat(list(service, "networks").contains("devices"))
-                    .isEqualTo("intake".equals(name)));
+                assertThat(list(service, "networks").contains("simnet-control"))
+                    .isEqualTo("simnet".equals(name)));
   }
 
   @Test
@@ -105,9 +117,11 @@ class ComposeTest {
   }
 
   private static List<String> list(Map<String, Object> service, String key) {
-    return service.get(key) instanceof List<?> values
-        ? values.stream().map(String::valueOf).toList()
-        : List.of();
+    return switch (service.get(key)) {
+      case List<?> values -> values.stream().map(String::valueOf).toList();
+      case Map<?, ?> values -> values.keySet().stream().map(String::valueOf).toList();
+      case null, default -> List.of();
+    };
   }
 
   private static Map<String, Map<String, Object>> services() throws IOException {
