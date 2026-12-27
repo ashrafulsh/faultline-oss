@@ -79,6 +79,7 @@ class RejectionWatchTest {
     return new EngineLogin(
         new Sender(UUID.randomUUID(), UUID.randomUUID(), null),
         SourceChannel.SNMP_TRAP,
+        UUID.randomUUID(),
         new EngineId(engine),
         Instant.EPOCH,
         null,

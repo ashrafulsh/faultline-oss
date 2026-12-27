@@ -2,15 +2,19 @@ package dev.faultline.intake.adapter.out.jdbc;
 
 import dev.faultline.intake.application.Position;
 import dev.faultline.intake.application.ProfileStore;
+import dev.faultline.intake.domain.Binding.Generation;
 import dev.faultline.intake.domain.CredentialProfile;
 import dev.faultline.intake.domain.Login;
 import dev.faultline.intake.domain.Passphrases;
+import dev.faultline.intake.domain.Rotation;
 import dev.faultline.platform.vault.FieldCipher;
 import dev.faultline.platform.vault.FieldCipher.Place;
 import java.nio.charset.StandardCharsets;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -25,15 +29,24 @@ class JdbcProfileStore implements ProfileStore {
   static final String TABLE = "credential_profile";
   static final String AUTH = "auth_secret_enc";
   static final String PRIVACY = "priv_secret_enc";
+  static final String NEXT_AUTH = "next_auth_secret_enc";
+  static final String NEXT_PRIVACY = "next_priv_secret_enc";
 
   private static final String PROFILE =
       """
       select p.id, p.name, p.user_name, p.auth_proto, p.priv_proto, p.key_extension, p.version,
-             p.created_at, p.updated_at,
+             p.created_at, p.updated_at, p.next_user_name, p.next_until, r.sources, r.seen,
              exists (select from event_source s
                       where s.tenant_id = p.tenant_id
                         and (s.profile_id = p.id or s.poll_profile_id = p.id)) as in_use
         from credential_profile p
+        cross join lateral (
+          select count(*) as sources, count(b.seen_at) as seen
+            from event_source s
+            join source_binding b on b.tenant_id = s.tenant_id and b.source_id = s.id
+           where p.next_user_name is not null
+             and s.tenant_id = p.tenant_id and s.profile_id = p.id
+             and b.generation = 'NEXT') r
       """;
 
   private final JdbcClient database;
@@ -73,16 +86,27 @@ class JdbcProfileStore implements ProfileStore {
   }
 
   @Override
-  public Optional<Login> use(UUID id) {
+  public Optional<Used> use(UUID id) {
     return database
         .sql(
             """
-            select name, user_name, auth_proto, priv_proto, key_extension
+            select name, user_name, auth_proto, priv_proto, key_extension, next_user_name
               from credential_profile where id = ? for share
             """)
         .param(id)
-        .query((row, number) -> Rows.login(row))
+        .query((row, number) -> new Used(Rows.login(row), row.getString("next_user_name")))
         .optional();
+  }
+
+  @Override
+  public void hold(Collection<UUID> ids) {
+    if (!ids.isEmpty()) {
+      database
+          .sql("select id from credential_profile where id = any(?) order by id for share")
+          .param(ids.toArray(UUID[]::new))
+          .query(UUID.class)
+          .list();
+    }
   }
 
   @Override
@@ -152,6 +176,67 @@ class JdbcProfileStore implements ProfileStore {
   }
 
   @Override
+  public void startRotation(
+      UUID tenant, CredentialProfile profile, Passphrases passphrases, Instant until) {
+    database
+        .sql(
+            """
+            update credential_profile
+               set next_user_name = ?, next_auth_secret_enc = ?, next_priv_secret_enc = ?,
+                   next_until = ?, version = ?, updated_at = ?
+             where id = ?
+            """)
+        .params(
+            profile.login().userName(),
+            hidden(tenant, profile.id(), NEXT_AUTH, passphrases.auth()),
+            hidden(tenant, profile.id(), NEXT_PRIVACY, passphrases.privacy()),
+            Timestamp.from(until),
+            profile.version(),
+            Timestamp.from(profile.updatedAt()),
+            profile.id())
+        .update();
+  }
+
+  @Override
+  public void endRotation(UUID tenant, CredentialProfile profile, Generation kept) {
+    Optional<Passphrases> next =
+        kept == Generation.NEXT ? Optional.of(next(tenant, profile.id())) : Optional.empty();
+    database
+        .sql(
+            """
+            update credential_profile
+               set next_user_name = null, next_auth_secret_enc = null, next_priv_secret_enc = null,
+                   next_until = null
+             where id = ?
+            """)
+        .param(profile.id())
+        .update();
+    replace(tenant, profile, next);
+  }
+
+  private Passphrases next(UUID tenant, UUID profile) {
+    return database
+        .sql(
+            """
+            select next_auth_secret_enc, next_priv_secret_enc from credential_profile where id = ?
+            """)
+        .param(profile)
+        .query(
+            (row, number) ->
+                new Passphrases(
+                    shown(row, tenant, profile, NEXT_AUTH),
+                    shown(row, tenant, profile, NEXT_PRIVACY)))
+        .single();
+  }
+
+  private String shown(ResultSet row, UUID tenant, UUID profile, String column)
+      throws SQLException {
+    return new String(
+        vault.decrypt(row.getString(column), new Place(tenant, TABLE, column, profile)),
+        StandardCharsets.UTF_8);
+  }
+
+  @Override
   public void forgetKeys(UUID id) {
     database.sql("delete from engine_key where profile_id = ?").param(id).update();
   }
@@ -170,6 +255,13 @@ class JdbcProfileStore implements ProfileStore {
     return new CredentialProfile(
         row.getObject("id", UUID.class),
         Rows.login(row),
+        row.getString("next_user_name") == null
+            ? null
+            : new Rotation(
+                row.getString("next_user_name"),
+                Rows.moment(row, "next_until"),
+                row.getInt("sources"),
+                row.getInt("seen")),
         row.getBoolean("in_use"),
         row.getInt("version"),
         Rows.moment(row, "created_at"),

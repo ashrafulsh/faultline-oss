@@ -3,9 +3,15 @@ package dev.faultline.intake.domain;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
 import java.util.HexFormat;
 
-public record Binding(Scheme scheme, String value) {
+public record Binding(Generation generation, Scheme scheme, String value, Instant seenAt) {
+
+  public enum Generation {
+    CURRENT,
+    NEXT
+  }
 
   public enum Scheme {
     ENGINE_USER,
@@ -13,26 +19,44 @@ public record Binding(Scheme scheme, String value) {
     V2C
   }
 
+  private static final char BEFORE_THE_USER = '/';
   private static final char BEFORE_THE_ADDRESS = '@';
 
-  public static Binding engine(EngineId engine, String user) {
-    return new Binding(Scheme.ENGINE_USER, engine.hex() + "/" + user);
+  public static Binding engine(Generation generation, EngineId engine, String user) {
+    return new Binding(generation, Scheme.ENGINE_USER, engine.hex() + BEFORE_THE_USER + user, null);
   }
 
-  public static Binding inform(String user) {
-    return new Binding(Scheme.INFORM_USER, user);
+  public static Binding inform(Generation generation, String user) {
+    return new Binding(generation, Scheme.INFORM_USER, user, null);
   }
 
   public static Binding v2c(String community, String address) {
-    return new Binding(Scheme.V2C, hash(community) + BEFORE_THE_ADDRESS + address);
+    return new Binding(
+        Generation.CURRENT, Scheme.V2C, hash(community) + BEFORE_THE_ADDRESS + address, null);
   }
 
   public Binding movedTo(String address) {
-    return new Binding(scheme, value.substring(0, value.indexOf(BEFORE_THE_ADDRESS) + 1) + address);
+    return new Binding(
+        generation,
+        scheme,
+        value.substring(0, value.indexOf(BEFORE_THE_ADDRESS) + 1) + address,
+        null);
   }
 
   public String address() {
     return value.substring(value.indexOf(BEFORE_THE_ADDRESS) + 1);
+  }
+
+  public boolean isSigned() {
+    return scheme != Scheme.V2C;
+  }
+
+  public String user() {
+    return value.substring(value.indexOf(BEFORE_THE_USER) + 1);
+  }
+
+  public boolean isSameAs(Binding other) {
+    return generation == other.generation && scheme == other.scheme && value.equals(other.value);
   }
 
   private static String hash(String community) {

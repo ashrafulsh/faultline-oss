@@ -3,13 +3,16 @@ package dev.faultline.intake.adapter.in.web;
 import dev.faultline.intake.adapter.in.web.generated.EventSource;
 import dev.faultline.intake.adapter.in.web.generated.EventSourceChange;
 import dev.faultline.intake.adapter.in.web.generated.EventSourcePage;
+import dev.faultline.intake.adapter.in.web.generated.LoginGeneration;
 import dev.faultline.intake.adapter.in.web.generated.NewEventSource;
 import dev.faultline.intake.adapter.in.web.generated.SourceChannel;
+import dev.faultline.intake.adapter.in.web.generated.SourceUser;
 import dev.faultline.intake.adapter.in.web.generated.SourcesApi;
 import dev.faultline.intake.adapter.in.web.generated.Trust;
 import dev.faultline.intake.application.EngineClocks;
 import dev.faultline.intake.application.Position;
 import dev.faultline.intake.application.Sources;
+import dev.faultline.intake.domain.Binding;
 import dev.faultline.intake.domain.EngineId;
 import dev.faultline.intake.domain.SourcePlan;
 import dev.faultline.platform.identity.Permission;
@@ -130,6 +133,11 @@ class EventSourceController implements SourcesApi {
     return ResponseEntity.status(status).eTag(Versions.tag(source.version())).body(shown(source));
   }
 
+  private static SourceUser shown(Binding binding) {
+    return new SourceUser(
+        LoginGeneration.valueOf(binding.generation().name()), binding.user(), binding.seenAt());
+  }
+
   private static EventSource shown(dev.faultline.intake.domain.EventSource source) {
     SourcePlan plan = source.plan();
     return new EventSource(
@@ -141,6 +149,10 @@ class EventSourceController implements SourcesApi {
         plan.elementId(),
         plan.engineId() == null ? null : plan.engineId().hex(),
         source.informUser(),
+        source.bindings().stream()
+            .filter(Binding::isSigned)
+            .map(EventSourceController::shown)
+            .toList(),
         plan.v2cAddress(),
         Trust.valueOf(source.trust().name()),
         plan.enabled(),

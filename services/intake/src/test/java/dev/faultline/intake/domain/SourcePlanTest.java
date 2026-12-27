@@ -4,6 +4,7 @@ import static dev.faultline.intake.domain.SourceChannel.SNMP_INFORM;
 import static dev.faultline.intake.domain.SourceChannel.SNMP_TRAP;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.faultline.intake.domain.Binding.Generation;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -81,7 +82,7 @@ class SourcePlanTest {
 
   @Test
   void bindingOfAnEngineIsWrittenInSmallLetters() {
-    assertThat(Binding.engine(new EngineId(ENGINE), "nms").value())
+    assertThat(Binding.engine(Generation.CURRENT, new EngineId(ENGINE), "nms").value())
         .isEqualTo("80007ed9050102030405060708/nms");
   }
 

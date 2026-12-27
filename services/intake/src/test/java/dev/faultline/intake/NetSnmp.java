@@ -80,7 +80,11 @@ final class NetSnmp {
     }
   }
 
-  record Informer(String user) {
+  record Informer(String user, String authPhrase, String privacyPhrase) {
+
+    Informer(String user) {
+      this(user, RegistryTest.AUTH, RegistryTest.PRIVACY);
+    }
 
     boolean isAnswered(int port, int retries, int seconds) throws Exception {
       List<String> command = command(retries, seconds);
@@ -136,11 +140,11 @@ final class NetSnmp {
               "-a",
               "SHA-256",
               "-A",
-              RegistryTest.AUTH,
+              authPhrase,
               "-x",
               "AES",
               "-X",
-              RegistryTest.PRIVACY,
+              privacyPhrase,
               "-r",
               Integer.toString(retries),
               "-t",

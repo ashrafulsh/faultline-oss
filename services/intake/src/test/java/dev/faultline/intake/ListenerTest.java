@@ -45,18 +45,22 @@ abstract class ListenerTest extends RegistryTest {
   }
 
   JsonNode arrives(String source, byte[] message) throws Exception {
-    double before = counted("UNKNOWN_ENGINE") + counted("UNREGISTERED");
+    double before = notKnownYet();
     send(message);
     ConsumerRecord<String, String> stored = records.of(source).poll(1, TimeUnit.SECONDS);
     for (int tries = 0; stored == null && tries < 20; tries++) {
-      if (counted("UNKNOWN_ENGINE") + counted("UNREGISTERED") > before) {
-        before = counted("UNKNOWN_ENGINE") + counted("UNREGISTERED");
+      if (notKnownYet() > before) {
+        before = notKnownYet();
         send(message);
       }
       stored = records.of(source).poll(1, TimeUnit.SECONDS);
     }
     assertThat(stored).as("an event of source " + source).isNotNull();
     return Calls.JSON.readTree(stored.value());
+  }
+
+  private double notKnownYet() {
+    return counted("UNKNOWN_ENGINE") + counted("UNKNOWN_USER") + counted("UNREGISTERED");
   }
 
   void isRejected(String reason, String source, byte[] message) throws Exception {

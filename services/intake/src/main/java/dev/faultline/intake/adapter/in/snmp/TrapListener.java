@@ -250,7 +250,8 @@ public class TrapListener implements SmartLifecycle, CommandResponder {
   private Optional<EngineLogin> login(Attempt attempt) {
     return trapUsm.isOurs(attempt.engine())
         ? registry.informer(name(attempt.user().getValue()))
-        : registry.device(EngineId.of(attempt.engine().getValue()));
+        : registry.device(
+            EngineId.of(attempt.engine().getValue()), name(attempt.user().getValue()));
   }
 
   private void explain(String address, ByteBuffer message) {
