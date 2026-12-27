@@ -4,6 +4,8 @@ import { CHANNELS, engineOf } from '../sources/words'
 import { DataTable, Facts, FilterBar, PageHeader, StateView, useAddress, When, type Column, type Filter } from '../ui'
 import { EngineHolder, isEngine } from './EngineHolder'
 
+const BETWEEN_READS = 10_000
+
 const REASONS: Record<QuarantinedEventReason, string> = {
   UNKNOWN_ENGINE: 'Nobody registered its engine ID',
   UNKNOWN_USER: 'The engine ID is registered, the user is not',
@@ -38,7 +40,7 @@ export function QuarantinePage() {
   const { read } = useAddress()
   const cursor = read('cursor')
   const engine = engineOf(read('engine') ?? '')
-  const { data, ...answer } = useListQuarantine<QuarantinedEventPage, Error>({ limit: ROWS, ...(cursor ? { cursor } : {}) })
+  const { data, ...answer } = useListQuarantine<QuarantinedEventPage, Error>({ limit: ROWS, ...(cursor ? { cursor } : {}) }, { query: { refetchInterval: BETWEEN_READS } })
   return (
     <>
       <PageHeader title="Quarantine">

@@ -36,7 +36,10 @@ beforeEach(() => {
   server.mockReset()
 })
 
-afterEach(cleanup)
+afterEach(() => {
+  vi.useRealTimers()
+  cleanup()
+})
 
 test('an engine ID is taken from its operator with a reason and the version that was seen', async () => {
   intake(held)
@@ -83,4 +86,16 @@ test('a kept message shows its first bytes and who holds its engine', async () =
 
   expect(await drawer.findByText('3081ff02')).toBeTruthy()
   expect(await drawer.findByRole('heading', { name: 'Veldmark Telecom holds this engine ID' })).toBeTruthy()
+})
+
+test('a message that comes while the page is open shows without a reload', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const kept: object[] = []
+  server.mockImplementation(() => answer(200, { items: kept, nextCursor: null }))
+  open('/admin/quarantine')
+  expect(await screen.findByText('Nothing is in quarantine')).toBeTruthy()
+
+  kept.push(EVENT)
+  await vi.advanceTimersByTimeAsync(10_100)
+  expect(await screen.findByText('10.9.0.7')).toBeTruthy()
 })
