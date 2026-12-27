@@ -4,6 +4,7 @@ import dev.faultline.intake.application.DeviceClocks;
 import dev.faultline.intake.domain.EngineClock;
 import dev.faultline.intake.domain.EngineId;
 import dev.faultline.intake.domain.EngineLogin;
+import dev.faultline.intake.domain.OwnEngine;
 import dev.faultline.intake.domain.Registry;
 import java.io.IOException;
 import java.security.SecureRandom;
@@ -12,6 +13,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.snmp4j.TransportStateReference;
 import org.snmp4j.asn1.BERInputStream;
@@ -38,6 +40,7 @@ class TrapUsm extends USM implements DeviceClocks {
 
   private final transient Clock clock;
   private final transient Map<EngineId, EngineLogin> known = new HashMap<>();
+  private transient @Nullable EngineId ours;
   private transient @Nullable Attempt attempt;
 
   TrapUsm(Clock clock) {
@@ -46,7 +49,17 @@ class TrapUsm extends USM implements DeviceClocks {
     setEngineDiscoveryEnabled(false);
   }
 
-  private static byte[] ownEngine() {
+  synchronized void begin(OwnEngine own) {
+    ours = own.id();
+    setLocalEngine(name(ours), own.boots(), 0);
+    getTimeTable().addEntry(new UsmTimeEntry(name(ours), 0, 0));
+  }
+
+  boolean isOurs(OctetString engine) {
+    return ours != null && ours.equals(EngineId.of(engine.getValue()));
+  }
+
+  static byte[] ownEngine() {
     byte[] engine = {(byte) 0x80, 0x00, 0x7e, (byte) 0xd9, 0x05, 0, 0, 0, 0, 0, 0, 0, 0};
     byte[] rest = new byte[Long.BYTES];
     new SecureRandom().nextBytes(rest);
@@ -60,7 +73,7 @@ class TrapUsm extends USM implements DeviceClocks {
             .filter(
                 login ->
                     registry
-                        .engine(login.engine())
+                        .device(login.engine())
                         .filter(now -> isSameOwner(login, now))
                         .isEmpty())
             .toList();
@@ -69,11 +82,15 @@ class TrapUsm extends USM implements DeviceClocks {
           known.remove(login.engine());
           getTimeTable().removeEntry(name(login.engine()));
         });
-    registry.engines().stream()
+    registry.devices().stream()
         .filter(login -> !known.containsKey(login.engine()))
         .forEach(login -> getTimeTable().addEntry(entry(login)));
-    registry.engines().forEach(login -> known.put(login.engine(), login));
-    getUserTable().setUsers(registry.engines().stream().map(SnmpProtocols::user).toList());
+    registry.devices().forEach(login -> known.put(login.engine(), login));
+    getUserTable()
+        .setUsers(
+            Stream.concat(registry.devices().stream(), registry.informers().stream())
+                .map(SnmpProtocols::user)
+                .toList());
   }
 
   private static boolean isSameOwner(EngineLogin one, EngineLogin other) {

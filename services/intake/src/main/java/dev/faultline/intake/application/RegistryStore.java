@@ -7,6 +7,7 @@ import dev.faultline.intake.domain.LocalKeys;
 import dev.faultline.intake.domain.Login;
 import dev.faultline.intake.domain.Passphrases;
 import dev.faultline.intake.domain.Sender;
+import dev.faultline.intake.domain.SourceChannel;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -17,6 +18,8 @@ public interface RegistryStore {
 
   record Engine(
       Sender sender,
+      SourceChannel channel,
+      UUID binding,
       EngineId engine,
       Instant ownedSince,
       @Nullable EngineClock clock,
@@ -31,5 +34,5 @@ public interface RegistryStore {
       Map<String, Sender> communities,
       Map<UUID, List<AddressRange>> ranges) {}
 
-  Found load();
+  Found load(EngineId own);
 }

@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 
 import dev.faultline.intake.domain.QuarantinedEvent;
 import dev.faultline.intake.domain.Rejection;
+import dev.faultline.intake.domain.SourceChannel;
 import dev.faultline.platformtest.MovingClock;
 import java.time.Duration;
 import java.time.Instant;
@@ -54,14 +55,15 @@ class QuarantineTest {
             },
             mock(QuarantineShelf.class),
             clock);
-    away.put("10.1.1.1", "x".repeat(500), Rejection.UNKNOWN_USER, null);
+    away.put("10.1.1.1", SourceChannel.SNMP_TRAP, "x".repeat(500), Rejection.UNKNOWN_USER, null);
 
     assertThatCode(away::store).doesNotThrowAnyException();
   }
 
   @Test
   void identityIsCut() {
-    quarantine.put("10.1.1.1", "x".repeat(500), Rejection.UNKNOWN_USER, null);
+    quarantine.put(
+        "10.1.1.1", SourceChannel.SNMP_TRAP, "x".repeat(500), Rejection.UNKNOWN_USER, null);
     quarantine.store();
 
     assertThat(stored.getFirst().identity()).hasSize(200);
@@ -69,7 +71,12 @@ class QuarantineTest {
 
   private void put(String address, int times) {
     for (int time = 0; time < times; time++) {
-      quarantine.put(address, "80007ed905/nms", Rejection.UNKNOWN_ENGINE, new byte[1]);
+      quarantine.put(
+          address,
+          SourceChannel.SNMP_TRAP,
+          "80007ed905/nms",
+          Rejection.UNKNOWN_ENGINE,
+          new byte[1]);
     }
   }
 

@@ -52,7 +52,11 @@ public class Quarantine {
   }
 
   synchronized void put(
-      String address, String identity, Rejection reason, byte @Nullable [] sample) {
+      String address,
+      SourceChannel channel,
+      String identity,
+      Rejection reason,
+      byte @Nullable [] sample) {
     Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
     if (!now.isBefore(windowEnds)) {
       windowEnds = now.plus(WINDOW);
@@ -69,7 +73,7 @@ public class Quarantine {
             Uuid7.at(now),
             now,
             address,
-            SourceChannel.SNMP_TRAP,
+            channel,
             identity.substring(0, Math.min(identity.length(), LONGEST_IDENTITY)),
             reason,
             sample));

@@ -8,13 +8,17 @@ import dev.faultline.intake.domain.SourceEvent;
 import dev.faultline.platform.messaging.Headers;
 import dev.faultline.platform.telemetry.Traces;
 import jakarta.annotation.PostConstruct;
+import jakarta.annotation.PreDestroy;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.PartitionInfo;
 import org.jspecify.annotations.Nullable;
@@ -34,10 +38,13 @@ import tools.jackson.databind.json.JsonMapper;
 class KafkaEventPublisher implements EventPublisher, SmartLifecycle {
 
   static final String TOPIC = "intake.raw-event.v1";
+  static final long MOST_HELD_BYTES = 32L * 1024 * 1024;
   static final String SOURCE_EVENTS = "intake.raw-event.v2";
 
   private static final int BEFORE_THE_LISTENERS = DEFAULT_PHASE - 1;
   private static final Duration LONGEST_GOODBYE = Duration.ofSeconds(10);
+
+  private record Waiting(ProducerRecord<String, String> record, Receipt receipt) {}
 
   private static final RetryPolicy UNTIL_KAFKA_ANSWERS =
       RetryPolicy.builder().maxRetries(9).delay(Duration.ofMillis(200)).build();
@@ -48,7 +55,10 @@ class KafkaEventPublisher implements EventPublisher, SmartLifecycle {
   private final LossReport losses;
   private final Traces traces;
   private final IntakeCounts counts;
-  private final WaitingRoom<ProducerRecord<String, String>> waiting = new WaitingRoom<>();
+  private final WaitingRoom<Waiting> waiting = new WaitingRoom<>();
+  private final AtomicLong held = new AtomicLong();
+  private final ExecutorService receipts =
+      Executors.newSingleThreadExecutor(Thread.ofPlatform().daemon().name("receipts").factory());
   private volatile @Nullable Thread sender;
   private volatile String lastReason = "";
 
@@ -123,11 +133,12 @@ class KafkaEventPublisher implements EventPublisher, SmartLifecycle {
         event.messageId(),
         event.tenantId(),
         event.receivedAt(),
-        json.writeValueAsString(event));
+        json.writeValueAsString(event),
+        Receipt.NONE);
   }
 
   @Override
-  public void publish(SourceEvent event) {
+  public void publish(SourceEvent event, Receipt receipt) {
     offer(
         SOURCE_EVENTS,
         "2",
@@ -135,7 +146,8 @@ class KafkaEventPublisher implements EventPublisher, SmartLifecycle {
         event.messageId(),
         event.tenantId(),
         event.receivedAt(),
-        json.writeValueAsString(event));
+        json.writeValueAsString(event),
+        receipt);
   }
 
   private void offer(
@@ -145,7 +157,8 @@ class KafkaEventPublisher implements EventPublisher, SmartLifecycle {
       UUID message,
       UUID tenant,
       Instant receivedAt,
-      String content) {
+      String content,
+      Receipt receipt) {
     ProducerRecord<String, String> record = new ProducerRecord<>(topic, key, content);
     Headers.write(
         record,
@@ -157,7 +170,12 @@ class KafkaEventPublisher implements EventPublisher, SmartLifecycle {
     if (trace != null) {
       record.headers().add(Traces.HEADER, trace.getBytes(StandardCharsets.US_ASCII));
     }
-    if (!waiting.offer(record, content.getBytes(StandardCharsets.UTF_8).length)) {
+    if (held.addAndGet(receipt.heldBytes()) > MOST_HELD_BYTES) {
+      held.addAndGet(-receipt.heldBytes());
+      lost("too many events wait for an answer already");
+    } else if (!waiting.offer(
+        new Waiting(record, receipt), content.getBytes(StandardCharsets.UTF_8).length)) {
+      held.addAndGet(-receipt.heldBytes());
       lost("64 MiB of events wait already");
     }
   }
@@ -168,19 +186,42 @@ class KafkaEventPublisher implements EventPublisher, SmartLifecycle {
     }
   }
 
-  private void handOver(ProducerRecord<String, String> record) {
+  private void handOver(Waiting next) {
     try {
       kafka
-          .send(record)
+          .send(next.record())
           .whenComplete(
               (sent, failure) -> {
-                if (failure != null) {
+                if (failure == null) {
+                  confirm(next.receipt());
+                } else {
+                  held.addAndGet(-next.receipt().heldBytes());
                   lost(reason(failure));
                 }
               });
     } catch (KafkaException outage) {
+      held.addAndGet(-next.receipt().heldBytes());
       lost(reason(outage));
     }
+  }
+
+  private void confirm(Receipt receipt) {
+    if (receipt.heldBytes() == 0) {
+      return;
+    }
+    receipts.execute(
+        () -> {
+          try {
+            receipt.whenStored().run();
+          } finally {
+            held.addAndGet(-receipt.heldBytes());
+          }
+        });
+  }
+
+  @PreDestroy
+  void end() {
+    receipts.shutdown();
   }
 
   @Scheduled(fixedDelay = 1, timeUnit = TimeUnit.SECONDS)

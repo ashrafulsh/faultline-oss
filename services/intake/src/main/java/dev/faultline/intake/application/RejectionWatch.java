@@ -1,6 +1,5 @@
 package dev.faultline.intake.application;
 
-import dev.faultline.intake.domain.EngineId;
 import dev.faultline.intake.domain.EngineLogin;
 import dev.faultline.intake.domain.Rejection;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -12,6 +11,7 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -27,7 +27,7 @@ public class RejectionWatch {
 
   private record Limit(int count, Duration within) {}
 
-  private record Watched(EngineId engine, Rejection reason) {}
+  private record Watched(UUID source, Rejection reason) {}
 
   private final Clock clock;
   private final Map<Watched, Deque<Instant>> latest = new HashMap<>();
@@ -50,7 +50,7 @@ public class RejectionWatch {
     if (limit == null) {
       return;
     }
-    Watched watched = new Watched(login.engine(), reason);
+    Watched watched = new Watched(login.sender().source(), reason);
     boolean wasSuspect = isSuspect(watched);
     Deque<Instant> times = latest.computeIfAbsent(watched, first -> new ArrayDeque<>());
     if (times.size() == limit.count()) {
@@ -68,8 +68,8 @@ public class RejectionWatch {
     }
   }
 
-  public synchronized void forget(EngineId engine) {
-    latest.keySet().removeIf(watched -> watched.engine().equals(engine));
+  public synchronized void forget(UUID source) {
+    latest.keySet().removeIf(watched -> watched.source().equals(source));
   }
 
   synchronized long suspects(Rejection reason) {

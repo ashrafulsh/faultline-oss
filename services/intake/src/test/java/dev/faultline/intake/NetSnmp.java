@@ -7,9 +7,14 @@ import java.io.IOException;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.SocketAddress;
+import java.net.SocketTimeoutException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import org.testcontainers.containers.Container.ExecResult;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.images.builder.ImageFromDockerfile;
@@ -75,11 +80,106 @@ final class NetSnmp {
     }
   }
 
+  record Informer(String user) {
+
+    boolean isAnswered(int port, int retries, int seconds) throws Exception {
+      List<String> command = command(retries, seconds);
+      command.addAll(List.of("host.docker.internal:" + port, "123456", LINK_DOWN));
+      command.addAll(List.of(IF_INDEX, "i", "7"));
+      return CONTAINER.execInContainer(command.toArray(String[]::new)).getExitCode() == 0;
+    }
+
+    byte[] addressedTo(String engine) throws Exception {
+      List<String> command = command(0, 1);
+      command.addAll(List.of("-e", "0x" + engine));
+      return caught(false, command, IF_INDEX, "i", "7");
+    }
+
+    byte[] caughtOnItsWay(int port) throws Exception {
+      try (DatagramSocket relay = new DatagramSocket(0, InetAddress.getByName("0.0.0.0"))) {
+        AtomicReference<byte[]> last = new AtomicReference<>();
+        Thread.ofVirtual().start(() -> relay(relay, port, last));
+        assertThat(isAnswered(relay.getLocalPort(), 5, 2)).isTrue();
+        return last.get();
+      }
+    }
+
+    private static void relay(DatagramSocket relay, int port, AtomicReference<byte[]> last) {
+      SocketAddress listener = new InetSocketAddress(InetAddress.getLoopbackAddress(), port);
+      SocketAddress device = null;
+      try {
+        while (true) {
+          DatagramPacket packet = new DatagramPacket(new byte[65_507], 65_507);
+          relay.receive(packet);
+          byte[] message = Arrays.copyOf(packet.getData(), packet.getLength());
+          boolean isAnswer = packet.getSocketAddress().equals(listener);
+          if (!isAnswer) {
+            device = packet.getSocketAddress();
+            last.set(message);
+          }
+          relay.send(new DatagramPacket(message, message.length, isAnswer ? device : listener));
+        }
+      } catch (IOException closed) {
+        return;
+      }
+    }
+
+    private List<String> command(int retries, int seconds) {
+      return new ArrayList<>(
+          List.of(
+              "snmpinform",
+              "-v3",
+              "-u",
+              user,
+              "-l",
+              "authPriv",
+              "-a",
+              "SHA-256",
+              "-A",
+              RegistryTest.AUTH,
+              "-x",
+              "AES",
+              "-X",
+              RegistryTest.PRIVACY,
+              "-r",
+              Integer.toString(retries),
+              "-t",
+              Integer.toString(seconds)));
+    }
+  }
+
   static byte[] version2c(String community) throws Exception {
     return caught(List.of("snmptrap", "-v2c", "-c", community), IF_INDEX, "i", "7");
   }
 
+  static byte[] informOfVersion2c(String community) throws Exception {
+    return caught(
+        false,
+        List.of("snmpinform", "-v2c", "-c", community, "-r", "0", "-t", "1"),
+        IF_INDEX,
+        "i",
+        "7");
+  }
+
+  static Optional<byte[]> answer(String from, int port, byte[] message) throws IOException {
+    try (DatagramSocket sender = new DatagramSocket(0, InetAddress.getByName(from))) {
+      sender.setSoTimeout(5_000);
+      sender.send(
+          new DatagramPacket(message, message.length, InetAddress.getLoopbackAddress(), port));
+      DatagramPacket packet = new DatagramPacket(new byte[65_507], 65_507);
+      sender.receive(packet);
+      return Optional.of(Arrays.copyOf(packet.getData(), packet.getLength()));
+    } catch (SocketTimeoutException silence) {
+      return Optional.empty();
+    }
+  }
+
   private static byte[] caught(List<String> start, String... values) throws Exception {
+    return caught(true, start, values);
+  }
+
+  private static byte[] caught(boolean endsWell, List<String> start, String... values)
+      throws Exception {
     try (DatagramSocket catcher = new DatagramSocket(0, InetAddress.getByName("0.0.0.0"))) {
       catcher.setSoTimeout(10_000);
       List<String> command = new ArrayList<>(start);
@@ -87,7 +187,9 @@ final class NetSnmp {
           List.of("host.docker.internal:" + catcher.getLocalPort(), "123456", LINK_DOWN));
       command.addAll(Arrays.asList(values));
       ExecResult done = CONTAINER.execInContainer(command.toArray(String[]::new));
-      assertThat(done.getExitCode()).as(done.getStderr()).isZero();
+      if (endsWell) {
+        assertThat(done.getExitCode()).as(done.getStderr()).isZero();
+      }
       DatagramPacket packet = new DatagramPacket(new byte[65_507], 65_507);
       catcher.receive(packet);
       return Arrays.copyOf(packet.getData(), packet.getLength());

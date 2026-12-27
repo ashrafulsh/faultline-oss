@@ -1,16 +1,20 @@
 package dev.faultline.intake.adapter.in.snmp;
 
 import dev.faultline.intake.adapter.in.snmp.TrapUsm.Attempt;
+import dev.faultline.intake.application.EventPublisher.Receipt;
 import dev.faultline.intake.application.LiveRegistry;
+import dev.faultline.intake.application.OwnEngineStore;
 import dev.faultline.intake.application.TrapIntake;
 import dev.faultline.intake.domain.AddressRange;
 import dev.faultline.intake.domain.EngineId;
 import dev.faultline.intake.domain.EngineLogin;
+import dev.faultline.intake.domain.OwnEngine;
 import dev.faultline.intake.domain.QuarantinedEvent;
 import dev.faultline.intake.domain.Registry;
 import dev.faultline.intake.domain.Rejection;
 import dev.faultline.intake.domain.Snmp;
 import dev.faultline.intake.domain.Snmp.Cut;
+import dev.faultline.intake.domain.SourceChannel;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -28,12 +32,13 @@ import org.slf4j.LoggerFactory;
 import org.snmp4j.CommandResponder;
 import org.snmp4j.CommandResponderEvent;
 import org.snmp4j.MessageDispatcherImpl;
+import org.snmp4j.MessageException;
 import org.snmp4j.PDU;
 import org.snmp4j.TransportStateReference;
 import org.snmp4j.mp.MPv2c;
-import org.snmp4j.mp.MPv3;
 import org.snmp4j.mp.MessageProcessingModel;
 import org.snmp4j.mp.SnmpConstants;
+import org.snmp4j.mp.StatusInformation;
 import org.snmp4j.security.SecurityLevel;
 import org.snmp4j.smi.Address;
 import org.snmp4j.smi.UdpAddress;
@@ -48,37 +53,53 @@ public class TrapListener implements SmartLifecycle, CommandResponder {
   private static final Logger LOG = LoggerFactory.getLogger(TrapListener.class);
   private static final int RECEIVE_BUFFER = 4 * 1024 * 1024;
   private static final int LONGEST_USER = 32;
+  private static final int HEAP_FOR_A_BYTE = 16;
 
   private final LiveRegistry sources;
   private final TrapIntake intake;
   private final TrapUsm trapUsm;
-  private final MessageDispatcherImpl dispatcher = new MessageDispatcherImpl();
+  private final OwnEngineStore engines;
+  private final String instance;
   private final int port;
   private final AtomicInteger buffer;
+  private MessageDispatcherImpl dispatcher = new MessageDispatcherImpl();
+  private TrapModel model;
   private Registry registry = Registry.EMPTY;
   private volatile @Nullable TrapSocket socket;
   private boolean isDecoded;
   private boolean isAnswered;
+  private boolean isMisplaced;
 
   TrapListener(
       LiveRegistry sources,
       TrapIntake intake,
       TrapUsm trapUsm,
+      OwnEngineStore engines,
       MeterRegistry metrics,
+      @Value("${faultline.snmp.instance}") String instance,
       @Value("${faultline.snmp.trap-port}") int port) {
     this.sources = sources;
     this.intake = intake;
     this.trapUsm = trapUsm;
+    this.engines = engines;
+    this.instance = instance;
     this.port = port;
+    model = new TrapModel(trapUsm);
     buffer = metrics.gauge("faultline.intake.socket.buffer.bytes", new AtomicInteger());
-    dispatcher.addMessageProcessingModel(new MPv2c());
-    dispatcher.addMessageProcessingModel(new MPv3(trapUsm));
-    dispatcher.addCommandResponder(this);
   }
 
   @Override
   public void start() {
-    sources.follow(this::use);
+    OwnEngine own = engines.start(instance, EngineId.of(TrapUsm.ownEngine()));
+    synchronized (trapUsm) {
+      trapUsm.begin(own);
+      model = new TrapModel(trapUsm);
+      dispatcher = new MessageDispatcherImpl();
+      dispatcher.addMessageProcessingModel(new MPv2c());
+      dispatcher.addMessageProcessingModel(model);
+      dispatcher.addCommandResponder(this);
+    }
+    sources.follow(own.id(), this::use);
     try {
       TrapSocket opened = new TrapSocket(new UdpAddress("0.0.0.0/" + port));
       opened.addTransportListener(dispatcher);
@@ -106,8 +127,11 @@ public class TrapListener implements SmartLifecycle, CommandResponder {
 
   @Override
   public void stop() {
-    TrapSocket open = socket;
-    socket = null;
+    TrapSocket open;
+    synchronized (trapUsm) {
+      open = socket;
+      socket = null;
+    }
     try {
       if (open != null) {
         dispatcher.removeTransportMapping(open);
@@ -131,8 +155,10 @@ public class TrapListener implements SmartLifecycle, CommandResponder {
     ByteBuffer copy = message.duplicate();
     synchronized (trapUsm) {
       trapUsm.begin();
+      model.begin();
       isDecoded = false;
       isAnswered = false;
+      isMisplaced = false;
       decode.run();
       if (!isAnswered) {
         explain(address(sender.getInetAddress()), copy);
@@ -146,9 +172,15 @@ public class TrapListener implements SmartLifecycle, CommandResponder {
     isDecoded = true;
     PDU message = event.getPDU();
     Optional<String> trap = Varbinds.trapOid(message);
-    if (message.getType() != PDU.TRAP || trap.isEmpty()) {
+    boolean isInform = message.getType() == PDU.INFORM;
+    if ((message.getType() != PDU.TRAP && !isInform) || trap.isEmpty()) {
       return;
     }
+    SourceChannel channel = isInform ? SourceChannel.SNMP_INFORM : SourceChannel.SNMP_TRAP;
+    Receipt answer =
+        isInform
+            ? new Receipt((long) message.getBERLength() * HEAP_FOR_A_BYTE, () -> answer(event))
+            : Receipt.NONE;
     Long ticks = Varbinds.ticks(message).orElse(null);
     if (event.getMessageProcessingModel() == MessageProcessingModel.MPv2c) {
       String address = address(((UdpAddress) (Address) event.getPeerAddress()).getInetAddress());
@@ -156,8 +188,9 @@ public class TrapListener implements SmartLifecycle, CommandResponder {
       registry
           .version2c(community, address)
           .ifPresentOrElse(
-              source -> intake.version2c(source, ticks, content(trap.get(), message)),
-              () -> intake.unregistered(address));
+              source ->
+                  intake.version2c(source, channel, ticks, content(trap.get(), message), answer),
+              () -> intake.unregistered(address, channel));
       isAnswered = true;
       return;
     }
@@ -165,12 +198,49 @@ public class TrapListener implements SmartLifecycle, CommandResponder {
     if (attempt == null || event.getSecurityLevel() != SecurityLevel.AUTH_PRIV) {
       return;
     }
-    login(attempt)
-        .ifPresent(
-            login -> {
-              intake.signed(login, attempt.boots(), ticks, content(trap.get(), message));
-              isAnswered = true;
-            });
+    EngineLogin login = login(attempt).orElse(null);
+    if (login == null || login.channel() != channel) {
+      isMisplaced = true;
+      return;
+    }
+    if (isInform) {
+      intake.signedInform(login, ticks, content(trap.get(), message), answer);
+    } else {
+      intake.signed(login, attempt.boots(), ticks, content(trap.get(), message));
+    }
+    isAnswered = true;
+  }
+
+  private <A extends Address> void answer(CommandResponderEvent<A> event) {
+    synchronized (trapUsm) {
+      if (socket == null || socket != event.getTransportMapping()) {
+        return;
+      }
+      PDU answer = (PDU) event.getPDU().clone();
+      answer.setType(PDU.RESPONSE);
+      if (event.getMessageProcessingModel() == MessageProcessingModel.MPv3) {
+        model.expectAnswer(event);
+      }
+      try {
+        int status =
+            event
+                .getMessageDispatcher()
+                .returnResponsePdu(
+                    event.getMessageProcessingModel(),
+                    event.getSecurityModel(),
+                    event.getSecurityName(),
+                    event.getSecurityLevel(),
+                    answer,
+                    event.getMaxSizeResponsePDU(),
+                    event.getStateReference(),
+                    new StatusInformation());
+        if (status != SnmpConstants.SNMP_MP_OK) {
+          LOG.warn("an INFORM was stored but not answered: status {}", status);
+        }
+      } catch (MessageException failed) {
+        LOG.warn("an INFORM was stored but not answered: {}", failed.toString());
+      }
+    }
   }
 
   private static Cut content(String trap, PDU message) {
@@ -178,7 +248,9 @@ public class TrapListener implements SmartLifecycle, CommandResponder {
   }
 
   private Optional<EngineLogin> login(Attempt attempt) {
-    return registry.engine(EngineId.of(attempt.engine().getValue()));
+    return trapUsm.isOurs(attempt.engine())
+        ? registry.informer(name(attempt.user().getValue()))
+        : registry.device(EngineId.of(attempt.engine().getValue()));
   }
 
   private void explain(String address, ByteBuffer message) {
@@ -187,7 +259,7 @@ public class TrapListener implements SmartLifecycle, CommandResponder {
       intake.rejected(Rejection.MALFORMED, Optional.empty());
       return;
     }
-    if (attempt.engine().length() == 0) {
+    if (attempt.engine().length() == 0 || isClockOfOurs(attempt)) {
       intake.discovery();
       return;
     }
@@ -196,6 +268,7 @@ public class TrapListener implements SmartLifecycle, CommandResponder {
       intake.unknownSigner(
           reason,
           address,
+          trapUsm.isOurs(attempt.engine()) ? SourceChannel.SNMP_INFORM : SourceChannel.SNMP_TRAP,
           EngineId.of(attempt.engine().getValue()),
           name(attempt.user().getValue()),
           sample(message));
@@ -204,7 +277,15 @@ public class TrapListener implements SmartLifecycle, CommandResponder {
     intake.rejected(reason, login(attempt));
   }
 
+  private boolean isClockOfOurs(Attempt attempt) {
+    return attempt.status() == SnmpConstants.SNMPv3_USM_NOT_IN_TIME_WINDOW
+        && trapUsm.isOurs(attempt.engine());
+  }
+
   private Rejection reason(Attempt attempt) {
+    if (isMisplaced || (model.isInform() && !isDecoded)) {
+      return Rejection.UNREGISTERED;
+    }
     return switch (attempt.status()) {
       case SnmpConstants.SNMPv3_USM_UNKNOWN_ENGINEID -> Rejection.UNKNOWN_ENGINE;
       case SnmpConstants.SNMPv3_USM_UNKNOWN_SECURITY_NAME -> Rejection.UNKNOWN_USER;

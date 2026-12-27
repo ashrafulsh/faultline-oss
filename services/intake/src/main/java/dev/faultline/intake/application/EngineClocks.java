@@ -44,7 +44,7 @@ public class EngineClocks {
     EngineId engine = sources.resetEngineTime(source);
     heard.remove(engine);
     live.forget(engine);
-    watch.forget(engine);
+    watch.forget(source);
   }
 
   @PreDestroy
