@@ -16,7 +16,7 @@ Many operators share one address that receives events. Each event has to end up 
 
 **Two users while a login changes.** The receiver knows one key per engine and user, so new passphrases always come with a new user name. For up to 14 days a source has both users, and we note when each was last seen. A person ends the change. When that would lock devices out, the answer is a refusal that names them, until the person says it is meant. The change can also be given up, which keeps the old user.
 
-**Addresses only where nothing else exists.** Version 2c and plain syslog prove nothing. They are off until the operator allows them, need an address inside a range that the platform gave to that operator, and their events carry the trust `LOW`.
+**Addresses only where nothing else exists.** Version 2c and plain syslog prove nothing. Both need an address inside a range that the platform gave to that operator, and their events carry the trust `LOW`. Version 2c is also off until the operator allows it. A syslog source is the host name in the line together with the address it came from: RFC 5424 asks the receiver not to take the address alone, and the name alone is a word that anybody can write.
 
 **The refusal does not name the other side.** An engine ID or address that is taken gives 409 without saying by whom. A platform administrator can look it up.
 
@@ -30,4 +30,4 @@ Many operators share one address that receives events. Each event has to end up 
 
 - Whoever registers an engine ID first holds it until a platform administrator decides, even when it is not theirs. They receive nothing with it, because they do not have the device's keys.
 - A replaced device has a new engine ID and needs a change of its source.
-- An operator has to be given address ranges before its first version 2c device.
+- An operator has to be given address ranges before its first version 2c or syslog device.

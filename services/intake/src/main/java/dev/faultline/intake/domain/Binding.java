@@ -5,6 +5,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.HexFormat;
+import java.util.Locale;
 
 public record Binding(Generation generation, Scheme scheme, String value, Instant seenAt) {
 
@@ -16,7 +17,8 @@ public record Binding(Generation generation, Scheme scheme, String value, Instan
   public enum Scheme {
     ENGINE_USER,
     INFORM_USER,
-    V2C
+    V2C,
+    SYSLOG_HOST
   }
 
   private static final char BEFORE_THE_USER = '/';
@@ -35,6 +37,18 @@ public record Binding(Generation generation, Scheme scheme, String value, Instan
         Generation.CURRENT, Scheme.V2C, hash(community) + BEFORE_THE_ADDRESS + address, null);
   }
 
+  public static Binding syslog(String host, String address) {
+    return new Binding(
+        Generation.CURRENT,
+        Scheme.SYSLOG_HOST,
+        host.toLowerCase(Locale.ROOT) + BEFORE_THE_ADDRESS + address,
+        null);
+  }
+
+  public String host() {
+    return value.substring(0, value.indexOf(BEFORE_THE_ADDRESS));
+  }
+
   public Binding movedTo(String address) {
     return new Binding(
         generation,
@@ -48,7 +62,7 @@ public record Binding(Generation generation, Scheme scheme, String value, Instan
   }
 
   public boolean isSigned() {
-    return scheme != Scheme.V2C;
+    return scheme == Scheme.ENGINE_USER || scheme == Scheme.INFORM_USER;
   }
 
   public String user() {

@@ -19,6 +19,7 @@ const AGG = {
   engineId: '80001f8804aabbcc',
   informEngineId: null,
   v2cAddress: null,
+  syslog: null,
   trust: 'HIGH',
   enabled: true,
   expectedIntervalSeconds: 300,
@@ -219,6 +220,7 @@ test('a source is added with its engine ID as people write it', async () => {
     engineId: '80001f8804aabbcc',
     v2cAddress: null,
     v2cCommunity: null,
+    syslog: null,
     enabled: true,
     expectedIntervalSeconds: null,
   })
@@ -245,7 +247,66 @@ test('a change keeps what the form does not show', async () => {
     engineId: '80001f8804aabbcc',
     v2cAddress: null,
     v2cCommunity: null,
+    syslog: null,
     enabled: false,
     expectedIntervalSeconds: 300,
   })
+})
+
+test('a syslog source is added with its host name and address and nothing of SNMP', async () => {
+  const wanted = { host: 'nr-acc-010', address: '10.211.7.10', zone: 'UTC' }
+  const made = { ...AGG, channel: 'SYSLOG_UDP', profileId: null, engineId: null, users: [], trust: 'LOW', syslog: wanted }
+  intake({ 'POST /intake/v1/sources': () => answer(201, made), 'GET /intake/v1/sources/s1': () => answer(200, made) })
+  open('/admin/sources?new=yes')
+  await userEvent.type(await screen.findByLabelText('Name'), 'NR-ACC-010')
+  await userEvent.type(screen.getByLabelText('Address for version 2c'), '10.0.0.1')
+  fireEvent.mouseDown(screen.getByLabelText('Kind of message'))
+  await userEvent.click(await screen.findByText('Syslog'))
+  expect(screen.queryByLabelText('Login of the device')).toBeNull()
+
+  await userEvent.type(screen.getByLabelText('Host name in the lines'), 'nr acc')
+  await userEvent.click(screen.getByRole('button', { name: 'Add event source' }))
+  expect(await screen.findByText(/^Write 1 to 253 letters/)).toBeTruthy()
+  expect(await screen.findByText('Write the address that the lines come from.')).toBeTruthy()
+  expect(sent('POST')).toEqual([])
+
+  await userEvent.clear(screen.getByLabelText('Host name in the lines'))
+  await userEvent.type(screen.getByLabelText('Host name in the lines'), 'nr-acc-010')
+  await userEvent.type(screen.getByLabelText('Address of the device'), '10.211.7.10')
+  await userEvent.click(screen.getByRole('button', { name: 'Add event source' }))
+
+  const drawer = await drawerOf()
+  expect(await drawer.findByText('nr-acc-010')).toBeTruthy()
+  expect(sent('POST')[0]?.body).toEqual({
+    name: 'NR-ACC-010',
+    channel: 'SYSLOG_UDP',
+    profileId: null,
+    pollProfileId: null,
+    elementId: null,
+    engineId: null,
+    v2cAddress: null,
+    v2cCommunity: null,
+    syslog: wanted,
+    enabled: true,
+    expectedIntervalSeconds: null,
+  })
+})
+
+test('an address that is not of the operator is refused at its field', async () => {
+  const detail = 'This address is outside the ranges that the platform gave you.'
+  const syslog = { host: 'nr-acc-010', address: '10.211.7.10', zone: 'Europe/Lisbon' }
+  const standing = { ...AGG, channel: 'SYSLOG_UDP', profileId: null, pollProfileId: null, engineId: null, users: [], syslog }
+  intake({
+    'GET /intake/v1/sources': () => page(standing),
+    'GET /intake/v1/sources/s1': () => answer(200, standing),
+    'PUT /intake/v1/sources/s1': () => answer(422, { detail: 'Not saved.', errors: [{ pointer: '/syslog/address', detail }] }),
+  })
+  open('/admin/sources?open=s1&tab=change')
+  const drawer = await drawerOf()
+  await userEvent.click(await drawer.findByRole('button', { name: 'Save source' }))
+
+  await waitFor(() => {
+    expect(drawer.getByLabelText('Address of the device').closest('.ant-form-item')?.textContent).toContain(detail)
+  })
+  expect(sent('PUT')[0]?.body).toMatchObject({ syslog })
 })

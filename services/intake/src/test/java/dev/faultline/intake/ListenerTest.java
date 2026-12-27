@@ -108,7 +108,7 @@ abstract class ListenerTest extends RegistryTest {
         new ConcurrentHashMap<>();
 
     @KafkaListener(
-        topics = "intake.raw-event.v2",
+        topics = "intake.raw-event.v3",
         groupId = "fault-normaliser",
         properties = "sasl.jaas.config=#{__listener.loginOfFault()}")
     void take(ConsumerRecord<String, String> stored) {

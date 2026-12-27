@@ -8,6 +8,7 @@ import dev.faultline.intake.domain.Login;
 import dev.faultline.intake.domain.Passphrases;
 import dev.faultline.intake.domain.Sender;
 import dev.faultline.intake.domain.SourceChannel;
+import dev.faultline.intake.domain.SyslogSource;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +32,7 @@ public interface RegistryStore {
   record Found(
       List<Engine> engines,
       Map<String, Sender> communities,
+      Map<String, SyslogSource> syslog,
       Map<UUID, List<AddressRange>> ranges) {}
 
   record Overdue(UUID tenant, UUID profile, int sources, List<String> names) {}

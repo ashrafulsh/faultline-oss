@@ -36,7 +36,7 @@ test('asks again after two seconds and shows the new line', async () => {
   server.mockImplementation(() => answer(200, { items: [line], nextCursor: null }))
   render(<App router={createMemoryRouter(routes)} />)
 
-  expect(await screen.findByText('No events yet. Send a syslog line to port 21131.')).toBeTruthy()
+  expect(await screen.findByText('No events yet')).toBeTruthy()
   expect(await screen.findByText('<34>1 hello', undefined, { timeout: 4_000 })).toBeTruthy()
 })
 
@@ -70,6 +70,13 @@ test('explains a server that does not answer', async () => {
   render(<App router={createMemoryRouter(routes)} />)
 
   expect(await screen.findByText('The server cannot be reached. Try again in a moment.')).toBeTruthy()
+})
+
+test('signs that a page would hide are written out', async () => {
+  server.mockImplementation(() => answer(200, { items: [{ ...line, body: 'paid\u202Egpj.exe \u001B[2J' }], nextCursor: null }))
+  render(<App router={createMemoryRouter(routes)} />)
+
+  expect(await screen.findByText('paid<U+202E>gpj.exe ␛[2J')).toBeTruthy()
 })
 
 test('a line that is too long for its row can be read whole', async () => {

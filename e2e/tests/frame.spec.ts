@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { seriousFindings } from './axe.ts'
-import { sendSyslog } from './syslog.ts'
+import { sendSyslog, SPEAKER } from './syslog.ts'
 
 function sideways(page: Page) {
   return page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
@@ -30,7 +30,7 @@ for (const width of [1440, 1280, 768, 390]) {
     const line = `${String(Date.now())}${'x'.repeat(200)}`
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/events')
-    await sendSyslog(line)
+    sendSyslog(SPEAKER, line)
     await expect(page.getByText(line)).toBeVisible()
 
     expect(await sideways(page)).toBe(0)

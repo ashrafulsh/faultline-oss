@@ -15,6 +15,18 @@ function Rejected({ rejection }: { rejection: SourceRejection }) {
   )
 }
 
+const HINTS = {
+  snmp: {
+    now: 'Make the device send something now, for example its test trap.',
+    never: 'Look at the address and port that the device sends to: UDP port 1162, or 162 when your network translates it.',
+  },
+  syslog: {
+    now: 'Make the device send a line now, for example by saving its configuration.',
+    never:
+      'Look at the address and port that the device sends to: UDP port 5514, or 514 when your network translates it. The host name in its lines and the address it sends from must be the ones above.',
+  },
+}
+
 function Waiting({ before }: { before: EventSource }) {
   const [isOver, setIsOver] = useState(false)
   const isNew = (now: EventSource | undefined) => now !== undefined && now.lastEventAt !== before.lastEventAt
@@ -41,12 +53,13 @@ function Waiting({ before }: { before: EventSource }) {
     )
   }
   if (error) return <StateView kind="error" title="The test stopped" failure={asFailure(error)} />
+  const hint = HINTS[before.channel === 'SYSLOG_UDP' ? 'syslog' : 'snmp']
   const rejection = data.lastRejection?.at === before.lastRejection?.at ? null : data.lastRejection
   return (
     <StateView kind="empty" title={isOver ? 'Nothing was accepted within a minute' : 'Waiting for an event of this device'}>
       {rejection ? <Rejected rejection={rejection} /> : null}
-      {isOver ? null : <p>Make the device send something now, for example its test trap.</p>}
-      {isOver && !rejection ? <p>Look at the address and port that the device sends to: UDP port 1162, or 162 when your network translates it.</p> : null}
+      {isOver ? null : <p>{hint.now}</p>}
+      {isOver && !rejection ? <p>{hint.never}</p> : null}
     </StateView>
   )
 }

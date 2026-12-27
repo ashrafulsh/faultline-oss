@@ -1,11 +1,11 @@
 import { useListSliceEvents, type SliceEventItem, type SliceEventPage } from '../../target/generated/fault'
-import { DataTable, PageHeader, When, type Column } from '../ui'
+import { DataTable, PageHeader, plain, When, type Column } from '../ui'
 
 const BETWEEN_READS = 2_000
 
 const COLUMNS: Column<SliceEventItem>[] = [
   { name: 'received', title: 'Received', type: 'time', width: 210, value: (event) => event.receivedAt },
-  { name: 'text', title: 'Text', type: 'text', value: (event) => event.body },
+  { name: 'text', title: 'Text', type: 'text', value: (event) => plain(event.body) },
 ]
 
 export function EventsPage() {
@@ -26,11 +26,11 @@ export function EventsPage() {
               <p>
                 <When at={event.receivedAt} />
               </p>
-              <p>{event.body}</p>
+              <p>{plain(event.body)}</p>
             </>
           ),
         }}
-        empty={{ title: 'No events yet. Send a syslog line to port 21131.' }}
+        empty={{ title: 'No events yet', next: <p>The syslog lines of registered sources show here.</p> }}
       />
     </>
   )

@@ -73,6 +73,7 @@ class TenantIsolationIT extends TenantIsolation {
                           engine,
                           null,
                           null,
+                          null,
                           true,
                           null))
                   .id();

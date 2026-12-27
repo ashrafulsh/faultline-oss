@@ -1,6 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
-import { sendSyslog } from './syslog.ts'
+import { sendSyslog, SPEAKER } from './syslog.ts'
 
 test('F00 T-04: a syslog line shows on the page within five seconds', async ({ page }) => {
   const errors: string[] = []
@@ -11,7 +11,7 @@ test('F00 T-04: a syslog line shows on the page within five seconds', async ({ p
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Received events' })).toBeVisible()
 
-  await sendSyslog(`<34>1 2027-01-01T00:00:00Z demo app - - - ${mark}`)
+  sendSyslog(SPEAKER, mark)
 
   await expect(page.getByText(mark)).toBeVisible({ timeout: 5_000 })
   const { violations } = await new AxeBuilder({ page }).analyze()
@@ -22,7 +22,7 @@ test('F00 T-04: a syslog line shows on the page within five seconds', async ({ p
 test('text that looks like a page element stays text', async ({ page }) => {
   const mark = `<img src=x onerror=alert(1)> ${String(Date.now())}`
   await page.goto('/')
-  await sendSyslog(mark)
+  sendSyslog(SPEAKER, mark)
 
   await expect(page.getByText(mark)).toBeVisible({ timeout: 5_000 })
   await expect(page.locator('img[src=x]')).toHaveCount(0)

@@ -85,6 +85,7 @@ public class Sources {
       @Nullable String informUser,
       @Nullable String v2cAddress,
       @Nullable String v2cCommunity,
+      @Nullable String syslog,
       Trust trust,
       boolean enabled,
       @Nullable Integer expectedIntervalSeconds) {
@@ -101,6 +102,7 @@ public class Sources {
           source.informUser(),
           plan.v2cAddress(),
           plan.v2cCommunity(),
+          plan.syslog() == null ? null : plan.syslog().toString(),
           source.trust(),
           plan.enabled(),
           plan.expectedIntervalSeconds());
@@ -241,14 +243,12 @@ public class Sources {
     }
     if (plan.hasV2c() && !plan.onlySwitchesOffTheAddressOf(standing)) {
       legacy.require("/v2cAddress");
-      if (ranges.all().stream().noneMatch(range -> range.contains(plan.v2cAddress()))) {
-        throw refusal(
-            "address-not-yours",
-            "/v2cAddress",
-            "This address is outside the ranges that the platform gave you.");
-      }
+      requireOwn("/v2cAddress", plan.v2cAddress());
     }
-    boolean isLow = plan.hasV2c() || login != null && login.isLegacy();
+    if (plan.syslog() != null && !plan.onlySwitchesOffTheHostOf(standing)) {
+      requireOwn("/syslog/address", plan.syslog().address());
+    }
+    boolean isLow = plan.syslog() != null || plan.hasV2c() || login != null && login.isLegacy();
     return new EventSource(
         id,
         plan,
@@ -281,7 +281,20 @@ public class Sources {
               : Binding.v2c(plan.v2cCommunity(), plan.v2cAddress());
       bindings.add(knownV2c.filter(made::isSameAs).orElse(made));
     }
+    if (plan.syslog() != null) {
+      Binding made = Binding.syslog(plan.syslog().host(), plan.syslog().address());
+      bindings.add(known.stream().filter(made::isSameAs).findFirst().orElse(made));
+    }
     return bindings;
+  }
+
+  private void requireOwn(String pointer, String address) {
+    if (ranges.all().stream().noneMatch(range -> range.contains(address))) {
+      throw refusal(
+          "address-not-yours",
+          pointer,
+          "This address is outside the ranges that the platform gave you.");
+    }
   }
 
   private static Optional<Binding> find(List<Binding> bindings, Scheme scheme) {

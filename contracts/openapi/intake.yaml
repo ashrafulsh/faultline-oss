@@ -619,8 +619,8 @@ components:
         nextCursor: { type: [string, "null"] }
     SourceChannel:
       type: string
-      description: "SNMP_TRAP: the device signs with its own engine ID. SNMP_INFORM: it signs with ours, and the user name that we make tells who it is"
-      enum: [SNMP_TRAP, SNMP_INFORM]
+      description: "SNMP_TRAP: the device signs with its own engine ID. SNMP_INFORM: it signs with ours, and the user name that we make tells who it is. SYSLOG_UDP: the host name in the line and the address it came from tell who it is"
+      enum: [SNMP_TRAP, SNMP_INFORM, SYSLOG_UDP]
     Trust:
       type: string
       description: "HIGH only when all its events are signed with SHA-2 and encrypted"
@@ -637,6 +637,7 @@ components:
         engineId: { type: [string, "null"], pattern: "^([0-9a-fA-F]{2}){5,32}$", description: The engine ID of the device; only for SNMP_TRAP with a profile }
         v2cAddress: { type: [string, "null"], maxLength: 45, description: "The address that may send SNMP version 2c, which needs the setting allowLegacySnmp" }
         v2cCommunity: { type: [string, "null"], writeOnly: true, minLength: 1, maxLength: 64, description: The community of version 2c. Left out in a change it stays }
+        syslog: { oneOf: [{ $ref: "#/components/schemas/SyslogOrigin" }, { type: "null" }] }
         enabled: { type: boolean }
         expectedIntervalSeconds: { type: [integer, "null"], format: int32, minimum: 30, maximum: 86400, description: How often at least something should arrive }
     EventSourceChange:
@@ -651,11 +652,20 @@ components:
         engineId: { type: [string, "null"], pattern: "^([0-9a-fA-F]{2}){5,32}$", description: The engine ID of the device; only for SNMP_TRAP with a profile }
         v2cAddress: { type: [string, "null"], maxLength: 45, description: "The address that may send SNMP version 2c, which needs the setting allowLegacySnmp" }
         v2cCommunity: { type: [string, "null"], writeOnly: true, minLength: 1, maxLength: 64, description: The community of version 2c. Left out in a change it stays }
+        syslog: { oneOf: [{ $ref: "#/components/schemas/SyslogOrigin" }, { type: "null" }] }
         enabled: { type: boolean }
         expectedIntervalSeconds: { type: [integer, "null"], format: int32, minimum: 30, maximum: 86400, description: How often at least something should arrive }
+    SyslogOrigin:
+      type: object
+      description: How the lines of a syslog source are known; needed for SYSLOG_UDP and only there
+      required: [host, address]
+      properties:
+        host: { type: string, minLength: 1, maxLength: 253, description: The host name that the device writes into its lines }
+        address: { type: string, maxLength: 45, description: "The address it sends from, inside the ranges of the operator" }
+        zone: { type: string, maxLength: 64, default: UTC, description: "The time zone of lines in the old format, which do not name one" }
     EventSource:
       type: object
-      required: [id, name, channel, profileId, pollProfileId, elementId, engineId, informUser, informEngineId, users, v2cAddress, trust, enabled, expectedIntervalSeconds, lastEventAt, eventsPerMinute, lastRejection, clockSuspect, version, createdAt, updatedAt]
+      required: [id, name, channel, profileId, pollProfileId, elementId, engineId, informUser, informEngineId, users, v2cAddress, syslog, trust, enabled, expectedIntervalSeconds, lastEventAt, eventsPerMinute, lastRejection, clockSuspect, version, createdAt, updatedAt]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -671,6 +681,7 @@ components:
           description: The users that may sign for this source; two while its login changes
           items: { $ref: "#/components/schemas/SourceUser" }
         v2cAddress: { type: [string, "null"] }
+        syslog: { oneOf: [{ $ref: "#/components/schemas/SyslogOrigin" }, { type: "null" }] }
         trust: { $ref: "#/components/schemas/Trust" }
         enabled: { type: boolean }
         expectedIntervalSeconds: { type: [integer, "null"], format: int32 }
@@ -745,8 +756,8 @@ components:
         receivedAt: { type: string, format: date-time }
         address: { type: string, description: The address it came from }
         channel: { $ref: "#/components/schemas/SourceChannel" }
-        identity: { type: string, description: The engine ID and the user of the message, or version 2c }
-        reason: { type: string, enum: [UNKNOWN_ENGINE, UNKNOWN_USER, UNREGISTERED] }
+        identity: { type: string, description: The engine ID and the user of the message, version 2c, or the host name of a syslog line }
+        reason: { type: string, enum: [UNKNOWN_ENGINE, UNKNOWN_USER, UNREGISTERED, ADDRESS_MISMATCH] }
         sample: { type: [string, "null"], description: The first 2,048 bytes in hex; none for version 2c, whose messages carry the community }
     QuarantinedEventPage:
       type: object

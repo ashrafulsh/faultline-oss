@@ -15,7 +15,6 @@ import static org.mockito.Mockito.verify;
 import dev.faultline.intake.application.EventPublisher.Receipt;
 import dev.faultline.intake.application.IntakeCounts;
 import dev.faultline.intake.application.LossReport;
-import dev.faultline.intake.domain.RawEvent;
 import dev.faultline.intake.domain.Snmp;
 import dev.faultline.intake.domain.SourceChannel;
 import dev.faultline.intake.domain.SourceEvent;
@@ -134,26 +133,19 @@ class KafkaEventPublisherTest {
         1,
         Instant.EPOCH,
         false,
-        new Snmp("1.3.6.1.6.3.1.1.5.3", List.of()));
+        new Snmp("1.3.6.1.6.3.1.1.5.3", List.of()),
+        null);
   }
 
   @Test
   void sendsAgainAfterAStopAndANewStart() {
     given(kafka.send(ArgumentMatchers.<ProducerRecord<String, String>>any()))
         .willReturn(new CompletableFuture<>());
-    RawEvent event =
-        new RawEvent(
-            UUID.randomUUID(),
-            UUID.randomUUID(),
-            Instant.EPOCH,
-            RawEvent.Protocol.SYSLOG_UDP,
-            "link down",
-            false);
 
     publisher.start();
     publisher.stop();
     publisher.start();
-    publisher.publish(event);
+    publisher.publish(inform(), Receipt.NONE);
     publisher.stop();
 
     verify(kafka).send(ArgumentMatchers.<ProducerRecord<String, String>>any());

@@ -17,7 +17,7 @@ class TopicListTest {
   void listOfTheProductIsRead() {
     TopicList list = TopicList.ofTheProduct();
 
-    assertThat(list.topics()).hasSize(15);
+    assertThat(list.topics()).hasSize(16);
     assertThat(list.topics().getFirst())
         .isEqualTo(
             new TopicPlan(

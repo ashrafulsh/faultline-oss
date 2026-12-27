@@ -1,6 +1,7 @@
 package dev.faultline.intake.adapter.in.udp;
 
 import dev.faultline.intake.application.SyslogIntake;
+import dev.faultline.intake.domain.AddressRange;
 import dev.faultline.intake.domain.RawText;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -12,12 +13,15 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.SmartLifecycle;
+import org.springframework.context.annotation.DependsOn;
 import org.springframework.stereotype.Component;
 
 @Component
+@DependsOn("trapListener")
 public class SyslogUdpListener implements SmartLifecycle {
 
   private static final Logger LOG = LoggerFactory.getLogger(SyslogUdpListener.class);
+  private static final int RECEIVE_BUFFER = 4 * 1024 * 1024;
   private static final int ONE_BYTE_PAST_THE_LIMIT = RawText.MOST_BYTES + 1;
 
   private final SyslogIntake intake;
@@ -32,7 +36,9 @@ public class SyslogUdpListener implements SmartLifecycle {
   @Override
   public void start() {
     try {
-      socket = new DatagramSocket(new InetSocketAddress(port));
+      DatagramSocket opened = new DatagramSocket(new InetSocketAddress(port));
+      opened.setReceiveBufferSize(RECEIVE_BUFFER);
+      socket = opened;
     } catch (SocketException taken) {
       throw new UncheckedIOException("cannot listen for syslog on port " + port, taken);
     }
@@ -63,7 +69,8 @@ public class SyslogUdpListener implements SmartLifecycle {
   private void receiveOne(DatagramPacket packet) {
     try {
       socket.receive(packet);
-      intake.receive(packet.getData(), packet.getLength());
+      intake.receive(
+          AddressRange.sender(packet.getAddress()), packet.getData(), packet.getLength());
     } catch (IOException | RuntimeException failure) {
       if (isRunning()) {
         LOG.warn("a syslog datagram could not be read", failure);

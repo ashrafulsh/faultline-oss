@@ -1,12 +1,7 @@
-import { createSocket } from 'node:dgram'
+import { execFileSync } from 'node:child_process'
 
-export function sendSyslog(line: string | Buffer) {
-  const socket = createSocket('udp4')
-  return new Promise<void>((resolve, reject) => {
-    socket.send(line, 21131, '127.0.0.1', (failure) => {
-      socket.close()
-      if (failure) reject(failure)
-      else resolve()
-    })
-  })
+export const SPEAKER = 'NR-ACC-010'
+
+export function sendSyslog(device: string, text: string) {
+  execFileSync('../scripts/sim.sh', ['syslog', device, text])
 }

@@ -24,17 +24,26 @@ class RawEventListener implements EventConsumer {
     this.events = events;
   }
 
-  record RawEvent(
-      @Nullable UUID messageId, @Nullable Instant receivedAt, @Nullable String rawText) {
+  record RawEvent(@Nullable UUID messageId, @Nullable Instant receivedAt, @Nullable Syslog syslog) {
 
     boolean isStorable() {
       return messageId != null
           && receivedAt != null
           && !receivedAt.isAfter(LATEST)
-          && rawText != null
-          && !rawText.isEmpty()
-          && rawText.codePointCount(0, rawText.length()) <= LONGEST_TEXT
-          && rawText.indexOf(0) < 0;
+          && (syslog == null || syslog.isStorable());
+    }
+
+    boolean hasText() {
+      return syslog != null && !syslog.text().isEmpty();
+    }
+  }
+
+  record Syslog(@Nullable String text) {
+
+    boolean isStorable() {
+      return text != null
+          && text.codePointCount(0, text.length()) <= LONGEST_TEXT
+          && text.indexOf(0) < 0;
     }
   }
 
@@ -45,7 +54,7 @@ class RawEventListener implements EventConsumer {
 
   @Override
   public String topic() {
-    return "intake.raw-event.v1";
+    return "intake.raw-event.v3";
   }
 
   @Override
@@ -56,9 +65,14 @@ class RawEventListener implements EventConsumer {
       if (!event.isStorable()) {
         throw new MessageRefused("not-storable", null);
       }
-      lines.add(
-          new SliceEvent(message.id(), message.tenantId(), event.receivedAt(), event.rawText()));
+      if (event.hasText()) {
+        lines.add(
+            new SliceEvent(
+                message.id(), message.tenantId(), event.receivedAt(), event.syslog().text()));
+      }
     }
-    events.add(lines);
+    if (!lines.isEmpty()) {
+      events.add(lines);
+    }
   }
 }

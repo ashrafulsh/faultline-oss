@@ -107,7 +107,17 @@ class SourceTrafficTest {
     return new EventSource(
         id,
         new SourcePlan(
-            "NR-AGG-03", SourceChannel.SNMP_TRAP, null, null, null, null, null, null, true, null),
+            "NR-AGG-03",
+            SourceChannel.SNMP_TRAP,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            true,
+            null),
         Trust.HIGH,
         Arrays.stream(seen)
             .map(at -> new Binding(Generation.CURRENT, Scheme.ENGINE_USER, "a/b", at))

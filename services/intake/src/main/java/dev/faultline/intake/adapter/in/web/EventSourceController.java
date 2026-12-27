@@ -12,6 +12,7 @@ import dev.faultline.intake.adapter.in.web.generated.SourceProfilePage;
 import dev.faultline.intake.adapter.in.web.generated.SourceRejection;
 import dev.faultline.intake.adapter.in.web.generated.SourceUser;
 import dev.faultline.intake.adapter.in.web.generated.SourcesApi;
+import dev.faultline.intake.adapter.in.web.generated.SyslogOrigin;
 import dev.faultline.intake.adapter.in.web.generated.Trust;
 import dev.faultline.intake.application.EngineClocks;
 import dev.faultline.intake.application.LiveRegistry;
@@ -86,6 +87,7 @@ class EventSourceController implements SourcesApi {
                 engine(body.getEngineId()),
                 body.getV2cAddress(),
                 body.getV2cCommunity(),
+                syslog(body.getSyslog()),
                 enabled(body.getEnabled()),
                 body.getExpectedIntervalSeconds())));
   }
@@ -114,6 +116,7 @@ class EventSourceController implements SourcesApi {
                 engine(body.getEngineId()),
                 body.getV2cAddress(),
                 body.getV2cCommunity(),
+                syslog(body.getSyslog()),
                 enabled(body.getEnabled()),
                 body.getExpectedIntervalSeconds())));
   }
@@ -159,6 +162,14 @@ class EventSourceController implements SourcesApi {
     return hex == null ? null : new EngineId(hex);
   }
 
+  private static dev.faultline.intake.domain.@Nullable SyslogOrigin syslog(
+      @Nullable SyslogOrigin origin) {
+    return origin == null
+        ? null
+        : new dev.faultline.intake.domain.SyslogOrigin(
+            origin.getHost(), origin.getAddress(), origin.getZone());
+  }
+
   private static boolean enabled(@Nullable Boolean wanted) {
     if (wanted == null) {
       throw Problems.invalid("/enabled", "enabled must be true or false");
@@ -196,6 +207,10 @@ class EventSourceController implements SourcesApi {
             .map(EventSourceController::shown)
             .toList(),
         plan.v2cAddress(),
+        plan.syslog() == null
+            ? null
+            : new SyslogOrigin(plan.syslog().host(), plan.syslog().address())
+                .zone(plan.syslog().zone()),
         Trust.valueOf(source.trust().name()),
         plan.enabled(),
         plan.expectedIntervalSeconds(),

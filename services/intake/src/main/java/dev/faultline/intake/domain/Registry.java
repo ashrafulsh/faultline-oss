@@ -2,8 +2,10 @@ package dev.faultline.intake.domain;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -11,16 +13,19 @@ import java.util.stream.Stream;
 
 public final class Registry {
 
-  public static final Registry EMPTY = new Registry(List.of(), Map.of(), Map.of());
+  public static final Registry EMPTY = new Registry(List.of(), Map.of(), Map.of(), Map.of());
 
   private final Map<EngineId, List<EngineLogin>> devices;
   private final Map<String, EngineLogin> informers;
   private final Map<String, Sender> communities;
+  private final Map<String, SyslogSource> syslog;
+  private final Set<String> syslogHosts;
   private final Map<UUID, List<AddressRange>> ranges;
 
   public Registry(
       Collection<EngineLogin> logins,
       Map<String, Sender> communities,
+      Map<String, SyslogSource> syslog,
       Map<UUID, List<AddressRange>> ranges) {
     devices =
         logins.stream()
@@ -33,6 +38,8 @@ public final class Registry {
                 Collectors.toUnmodifiableMap(
                     login -> login.login().userName(), Function.identity()));
     this.communities = Map.copyOf(communities);
+    this.syslog = Map.copyOf(syslog);
+    syslogHosts = syslog.keySet().stream().map(Registry::host).collect(Collectors.toSet());
     this.ranges = Map.copyOf(ranges);
   }
 
@@ -65,9 +72,25 @@ public final class Registry {
 
   public Optional<Sender> version2c(String community, String address) {
     return Optional.ofNullable(communities.get(Binding.v2c(community, address).value()))
-        .filter(
-            sender ->
-                ranges.getOrDefault(sender.tenant(), List.of()).stream()
-                    .anyMatch(range -> range.contains(address)));
+        .filter(sender -> isIn(sender, address));
+  }
+
+  public Optional<SyslogSource> syslog(String host, String address) {
+    return Optional.ofNullable(syslog.get(Binding.syslog(host, address).value()))
+        .filter(source -> isIn(source.sender(), address));
+  }
+
+  public boolean isElsewhere(String host, String address) {
+    return syslogHosts.contains(host.toLowerCase(Locale.ROOT))
+        && !syslog.containsKey(Binding.syslog(host, address).value());
+  }
+
+  private boolean isIn(Sender sender, String address) {
+    return ranges.getOrDefault(sender.tenant(), List.of()).stream()
+        .anyMatch(range -> range.contains(address));
+  }
+
+  private static String host(String binding) {
+    return binding.substring(0, binding.lastIndexOf('@'));
   }
 }

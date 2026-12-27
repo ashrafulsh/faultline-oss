@@ -22,11 +22,13 @@ INVENTORY = f"{SERVER}/api/inventory/v1"
 IMPORTS = f"{INVENTORY}/imports"
 ENGINEERS = {"veldmark": "ines.varga", "ostrel": "rita.moura"}
 ADMINISTRATOR = "root.platform"
-RANGES = f"{SERVER}/api/intake/v1/tenant-source-ranges"
+INTAKE = f"{SERVER}/api/intake/v1"
+RANGES = f"{INTAKE}/tenant-source-ranges"
 DEVICES = {
     "11111111-1111-7111-8111-111111111111": "10.211.7.0/25",
     "22222222-2222-7222-8222-222222222222": "10.211.7.128/25",
 }
+SPEAKER = {"name": "NR-ACC-010", "channel": "SYSLOG_UDP", "syslog": {"host": "NR-ACC-010", "address": "10.211.7.10"}, "enabled": True}
 CODE_TIME = 30
 PATIENCE = 900
 PACE = 1 / 15
@@ -68,7 +70,7 @@ class Console:
         time.sleep(CODE_TIME - time.time() % CODE_TIME)
         return self.fill(after, otp=people.one_time_code(seed))
 
-    def ask(self, path, body=None, version=None, method=None):
+    def ask(self, path, body=None, version=None, method=None, service=INVENTORY):
         time.sleep(max(0, self.next - time.monotonic()))
         self.next = time.monotonic() + PACE
         headers = {"X-CSRF-Token": self.token}
@@ -76,12 +78,12 @@ class Console:
             headers |= {"Content-Type": "application/json", "Idempotency-Key": str(uuid.uuid4())}
         if version is not None:
             headers["If-Match"] = f'"{version}"'
-        return json.loads(self.answer(f"{INVENTORY}/{path}", None if body is None else json.dumps(body).encode(), headers, method))
+        return json.loads(self.answer(f"{service}/{path}", None if body is None else json.dumps(body).encode(), headers, method))
 
-    def every(self, path, **wish):
+    def every(self, path, service=INVENTORY, **wish):
         cursor = None
         while True:
-            page = self.ask(f"{path}?{urllib.parse.urlencode(wish | {'limit': MOST} | ({'cursor': cursor} if cursor else {}))}")
+            page = self.ask(f"{path}?{urllib.parse.urlencode(wish | {'limit': MOST} | ({'cursor': cursor} if cursor else {}))}", service=service)
             yield from page["items"]
             cursor = page["nextCursor"]
             if cursor is None:
@@ -130,6 +132,10 @@ class Console:
             file = json.loads(self.answer(f"{IMPORTS}/{file['id']}"))
         return file
 
+    def give_speaker(self):
+        if not any(one["name"] == SPEAKER["name"] for one in self.every("sources", service=INTAKE)):
+            self.ask("sources", SPEAKER, service=INTAKE)
+
     def give_ranges(self):
         for tenant, wanted in DEVICES.items():
             known = json.loads(self.answer(f"{RANGES}/{tenant}"))["ranges"]
@@ -139,10 +145,17 @@ class Console:
 
 
 def main():
+    if sys.argv[1:] not in ([], ["devices"]):
+        sys.exit("usage: scripts/seed.sh [devices]")
     Console(ADMINISTRATOR).give_ranges()
     for slug, person in ENGINEERS.items():
         begin = time.monotonic()
         console = Console(person)
+        if slug == "veldmark":
+            console.give_speaker()
+            print(f"{SPEAKER['name']} may send syslog lines")
+            if sys.argv[1:]:
+                return
         file = console.load(slug)
         sums = ", ".join(f"{file[name]} {name}" for name in ("created", "updated", "same", "failed"))
         print(f"{slug}: {file['state']}, {file['rowsDone']} of {file['rows']} rows in {time.monotonic() - begin:.0f} s, {sums}")

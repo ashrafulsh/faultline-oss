@@ -1,0 +1,72 @@
+[
+  {
+    "line": "<165>1 2027-01-01T00:00:00.003+01:00 NR-ACC-010 evntslog 4711 ID47 [exampleSDID@32473 iut=\"3\" eventSource=\"App\\]li\\\"cation\\\\\" eventID=\"1011\"][examplePriority@32473 class=\"high\"] An application event",
+    "time": "2026-12-31T23:00:00.003Z",
+    "syslog": { "facility": 20, "severity": 5, "host": "NR-ACC-010", "app": "evntslog", "procId": "4711", "msgId": "ID47", "structured": { "exampleSDID@32473": { "iut": "3", "eventSource": "App]li\"cation\\", "eventID": "1011" }, "examplePriority@32473": { "class": "high" } }, "text": "An application event", "parse": "FULL" }
+  },
+  {
+    "line": "<34>1 2027-01-01T00:00:00Z demo app - - - hello",
+    "time": "2027-01-01T00:00:00Z",
+    "syslog": { "facility": 4, "severity": 2, "host": "demo", "app": "app", "procId": null, "msgId": null, "structured": {}, "text": "hello", "parse": "FULL" }
+  },
+  {
+    "line": "<0>1 - - - - - -",
+    "time": null,
+    "syslog": { "facility": 0, "severity": 0, "host": null, "app": null, "procId": null, "msgId": null, "structured": {}, "text": "", "parse": "FULL" }
+  },
+  {
+    "line": "<191>1 2027-01-01T00:00:00Z demo app - - [origin ip=\"10.0.0.1\" ip=\"10.0.0.2\"] \uFEFFLeitung München getrennt",
+    "time": "2027-01-01T00:00:00Z",
+    "syslog": { "facility": 23, "severity": 7, "host": "demo", "app": "app", "procId": null, "msgId": null, "structured": { "origin": { "ip": "10.0.0.1,10.0.0.2" } }, "text": "Leitung München getrennt", "parse": "FULL" }
+  },
+  {
+    "line": "<34>Oct 11 22:14:15 mymachine su: 'su root' failed for lonvick on /dev/pts/8",
+    "time": "2026-10-11T22:14:15Z",
+    "syslog": { "facility": 4, "severity": 2, "host": "mymachine", "app": "su", "procId": null, "msgId": null, "structured": {}, "text": "'su root' failed for lonvick on /dev/pts/8", "parse": "FULL" }
+  },
+  {
+    "line": "<187>Jan  1 00:00:01 NR-AGG-03 rpd[1912]: link flap",
+    "time": "2027-01-01T00:00:01Z",
+    "syslog": { "facility": 23, "severity": 3, "host": "NR-AGG-03", "app": "rpd", "procId": "1912", "msgId": null, "structured": {}, "text": "link flap", "parse": "FULL" }
+  },
+  {
+    "line": "<187>Jan  1 00:00:01 NR-AGG-03 at 10:20 the fan stopped",
+    "time": "2027-01-01T00:00:01Z",
+    "syslog": { "facility": 23, "severity": 3, "host": "NR-AGG-03", "app": null, "procId": null, "msgId": null, "structured": {}, "text": "at 10:20 the fan stopped", "parse": "FULL" }
+  },
+  {
+    "line": "Jan  1 00:00:01 NR-AGG-03 %LINK-3-UPDOWN: Interface down",
+    "time": "2027-01-01T00:00:01Z",
+    "syslog": { "facility": 1, "severity": 5, "host": "NR-AGG-03", "app": "%LINK-3-UPDOWN", "procId": null, "msgId": null, "structured": {}, "text": "Interface down", "parse": "PARTIAL" }
+  },
+  {
+    "line": "<999>1 2027-01-01T00:00:00Z demo app - - - hello",
+    "time": "2027-01-01T00:00:00Z",
+    "syslog": { "facility": 1, "severity": 5, "host": "demo", "app": "app", "procId": null, "msgId": null, "structured": {}, "text": "hello", "parse": "PARTIAL" }
+  },
+  {
+    "line": "just words\nand a second line",
+    "time": null,
+    "syslog": { "facility": 1, "severity": 5, "host": null, "app": null, "procId": null, "msgId": null, "structured": {}, "text": "just words\nand a second line", "parse": "PARTIAL" }
+  },
+  {
+    "line": "<34>1 2027-01-01T00:00:00Z demo app - - [broken id=\"1] hello",
+    "time": "2027-01-01T00:00:00Z",
+    "syslog": { "facility": 4, "severity": 2, "host": "demo", "app": "app", "procId": null, "msgId": null, "structured": {}, "text": "2027-01-01T00:00:00Z demo app - - [broken id=\"1] hello", "parse": "PARTIAL" }
+  },
+  {
+    "line": "<34>1 yesterday demo app - - - hello",
+    "time": null,
+    "syslog": { "facility": 4, "severity": 2, "host": "demo", "app": "app", "procId": null, "msgId": null, "structured": {}, "text": "yesterday demo app - - - hello", "parse": "PARTIAL" }
+  },
+  {
+    "line": "<34>Feb 30 00:00:00 demo app: hello",
+    "time": null,
+    "syslog": { "facility": 4, "severity": 2, "host": "demo", "app": "app", "procId": null, "msgId": null, "structured": {}, "text": "Feb 30 00:00:00 demo app: hello", "parse": "PARTIAL" }
+  },
+  {
+    "line": "<34>",
+    "time": null,
+    "syslog": { "facility": 4, "severity": 2, "host": null, "app": null, "procId": null, "msgId": null, "structured": {}, "text": "", "parse": "PARTIAL" }
+  }
+]

@@ -10,6 +10,7 @@ export function matching(version: number) {
 export const CHANNELS: Record<SourceChannel, string> = {
   SNMP_TRAP: 'Traps',
   SNMP_INFORM: 'Informs',
+  SYSLOG_UDP: 'Syslog',
 }
 
 export const TRUST = {

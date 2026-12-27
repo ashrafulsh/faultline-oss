@@ -1,7 +1,7 @@
 import { useListQuarantine, type QuarantinedEvent, type QuarantinedEventPage, type QuarantinedEventReason } from '../../target/generated/intake'
 import { ROWS } from '../resources/words'
 import { CHANNELS, engineOf } from '../sources/words'
-import { DataTable, Facts, FilterBar, PageHeader, StateView, useAddress, When, type Column, type Filter } from '../ui'
+import { DataTable, Facts, FilterBar, PageHeader, plain, StateView, useAddress, When, type Column, type Filter } from '../ui'
 import { EngineHolder, isEngine } from './EngineHolder'
 
 const BETWEEN_READS = 10_000
@@ -10,27 +10,39 @@ const REASONS: Record<QuarantinedEventReason, string> = {
   UNKNOWN_ENGINE: 'Nobody registered its engine ID',
   UNKNOWN_USER: 'The engine ID is registered, the user is not',
   UNREGISTERED: 'Nobody registered its address and community',
+  ADDRESS_MISMATCH: 'Its host name is registered at another address',
+}
+
+function why({ channel, reason }: QuarantinedEvent) {
+  return channel === 'SYSLOG_UDP' && reason === 'UNREGISTERED' ? 'No switched-on source has its host name and address' : REASONS[reason]
+}
+
+function textOf(hex: string) {
+  const bytes = Uint8Array.from(hex.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16))
+  return plain(new TextDecoder().decode(bytes))
 }
 
 const COLUMNS: Column<QuarantinedEvent>[] = [
   { name: 'received', title: 'Received', type: 'time', width: 210, value: ({ receivedAt }) => receivedAt },
   { name: 'address', title: 'Address', type: 'text', width: 170, value: ({ address }) => address },
-  { name: 'identity', title: 'Engine ID and user', type: 'text', value: ({ identity }) => identity },
-  { name: 'reason', title: 'Why it is here', type: 'text', width: 320, value: ({ reason }) => REASONS[reason] },
+  { name: 'identity', title: 'Calls itself', type: 'text', value: ({ identity }) => identity },
+  { name: 'reason', title: 'Why it is here', type: 'text', width: 320, value: why },
   { name: 'channel', title: 'Kind', type: 'text', width: 100, value: ({ channel }) => CHANNELS[channel] },
 ]
 
 const LOOK_UP: Filter[] = [{ type: 'search', name: 'engine', label: 'Who holds this engine ID?' }]
 
-function Detail({ event: { receivedAt, address, channel, identity, reason, sample } }: { event: QuarantinedEvent }) {
+function Detail({ event }: { event: QuarantinedEvent }) {
+  const { receivedAt, address, channel, identity, sample } = event
+  const isText = channel === 'SYSLOG_UDP'
   const [engine = ''] = identity.split('/')
   return (
     <>
-      <Facts facts={{ Received: <When at={receivedAt} />, Address: address, Kind: CHANNELS[channel], 'Engine ID and user': identity, Why: REASONS[reason] }} />
+      <Facts facts={{ Received: <When at={receivedAt} />, Address: address, Kind: CHANNELS[channel], [isText ? 'Host name' : 'Engine ID and user']: identity, Why: why(event) }} />
       {isEngine(engine) && channel === 'SNMP_TRAP' ? <EngineHolder engine={engine} /> : null}
       <section aria-label="First bytes" className="fl-need">
         <h3>First bytes of the message</h3>
-        {sample ? <p className="fl-figures fl-long-text">{sample}</p> : <p>Not kept, because a message of version 2c carries its community in clear text.</p>}
+        {sample ? <p className="fl-figures fl-long-text">{isText ? textOf(sample) : sample}</p> : <p>Not kept, because a message of version 2c carries its community in clear text.</p>}
       </section>
     </>
   )
