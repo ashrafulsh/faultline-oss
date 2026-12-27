@@ -268,6 +268,7 @@ public class TrapListener implements SmartLifecycle, CommandResponder {
     if (reason == Rejection.UNKNOWN_ENGINE || reason == Rejection.UNKNOWN_USER) {
       intake.unknownSigner(
           reason,
+          login(attempt),
           address,
           trapUsm.isOurs(attempt.engine()) ? SourceChannel.SNMP_INFORM : SourceChannel.SNMP_TRAP,
           EngineId.of(attempt.engine().getValue()),

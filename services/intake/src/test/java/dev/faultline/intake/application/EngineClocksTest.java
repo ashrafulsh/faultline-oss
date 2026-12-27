@@ -37,7 +37,9 @@ class EngineClocksTest {
           new Running(),
           new Shelf(),
           null,
-          new RejectionWatch(new MovingClock(NOW), new SimpleMeterRegistry()));
+          new SourceTraffic(
+              new RejectionWatch(new MovingClock(NOW), new SimpleMeterRegistry()),
+              new MovingClock(NOW)));
 
   @Test
   void oneOperatorWhoseClocksAreRefusedStopsNobodyElse() {
@@ -58,9 +60,8 @@ class EngineClocksTest {
 
   private static EngineLogin device(UUID operator, int number) {
     return new EngineLogin(
-        new Sender(operator, UUID.randomUUID(), null),
+        new Sender(operator, UUID.randomUUID(), null, UUID.randomUUID()),
         SourceChannel.SNMP_TRAP,
-        UUID.randomUUID(),
         new EngineId("80007ed905%02d".formatted(number)),
         Instant.EPOCH,
         null,

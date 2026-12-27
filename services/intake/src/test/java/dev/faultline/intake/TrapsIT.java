@@ -195,9 +195,20 @@ class TrapsIT extends ListenerTest {
       assertThat(admin.put(path, "\"2\"", standing).status()).isEqualTo(200);
       arrives(source, message);
 
+      await()
+          .atMost(Duration.ofSeconds(20))
+          .until(() -> rows(tenant, "source_binding where seen_at is not null") == 1);
+      Answer unchanged = admin.put(path, "\"3\"", without(standing, "v2cCommunity"));
+      assertThat(unchanged.status()).isEqualTo(200);
+      assertThat(unchanged.body().get("version").asInt()).isEqualTo(3);
+      assertThat(rows(tenant, "source_binding where seen_at is not null")).isEqualTo(1);
+
       tenants.learn(tenants.find(tenant).orElseThrow(), "{\"allowLegacySnmp\":false}", 2);
       assertThat(setRanges(tenant, List.of("127.0.0.72/29")).status()).isEqualTo(200);
       isSoonRejected("unregistered", source, message);
+      await()
+          .atMost(Duration.ofSeconds(20))
+          .until(() -> rows(tenant, "source_binding where seen_at is not null") == 1);
     } finally {
       setRanges(tenant, List.of());
     }
@@ -253,6 +264,40 @@ class TrapsIT extends ListenerTest {
     assertThat(second.body().get("items").get(0).get("id").asString())
         .isNotEqualTo(first.body().get("items").get(0).get("id").asString());
     refused(platform().get(QUARANTINE + "?cursor=eHg"), 422, "validation");
+  }
+
+  @Test
+  void sourceShowsItsLastEventAndWhyAMessageWasRejected() throws Exception {
+    Calls admin = admin(operator(false));
+    String engine = engine();
+    String source = source(admin, profile("Core routers"), engine);
+    String path = Calls.SOURCES + "/" + source;
+    Signer device = Signer.standard(engine);
+    JsonNode silent = admin.get(path).body();
+    assertThat(silent.get("lastEventAt").isNull()).isTrue();
+    assertThat(silent.get("lastRejection").isNull()).isTrue();
+    assertThat(silent.get("eventsPerMinute").asInt()).isZero();
+    assertThat(silent.get("informEngineId").isNull()).isTrue();
+
+    Instant before = Instant.now();
+    arrives(source, device.linkDown(1, 1_000));
+
+    JsonNode heard = admin.get(path).body();
+    assertThat(Instant.parse(heard.get("lastEventAt").asString())).isBetween(before, Instant.now());
+    assertThat(heard.get("eventsPerMinute").asInt()).isPositive();
+    assertThat(admin.get(Calls.SOURCES).body().get("items").get(0)).isEqualTo(heard);
+
+    isRejected("bad_digest", source, device.with("another-phrase").linkDown(1, 1_001));
+    assertThat(admin.get(path).body().get("lastRejection").get("reason").asString())
+        .isEqualTo("BAD_DIGEST");
+    isRejected(
+        "unknown_user",
+        source,
+        new Signer(engine, "wrong-user", "SHA-256", AUTH, "AES", PRIVACY).linkDown(1, 1_002));
+    JsonNode refused = admin.get(path).body();
+    assertThat(refused.get("lastRejection").get("reason").asString()).isEqualTo("UNKNOWN_USER");
+    assertThat(refused.get("lastEventAt")).isEqualTo(heard.get("lastEventAt"));
+    assertThat(refused.get("clockSuspect").asBoolean()).isFalse();
   }
 
   @Test
@@ -345,10 +390,13 @@ class TrapsIT extends ListenerTest {
       isRejected("not_in_window", source, fromTheNewDevice);
     }
     assertThat(suspects()).isEqualTo(suspects + 1);
+    assertThat(admin.get(path).body().get("clockSuspect").asBoolean()).isTrue();
     assertThat(admin.post(path + "/reset-engine-time", Map.of()).status()).isEqualTo(204);
 
     assertThat(rows(tenant, "engine_time")).isZero();
     assertThat(suspects()).isEqualTo(suspects);
+    assertThat(admin.get(path).body().get("clockSuspect").asBoolean()).isFalse();
+    assertThat(admin.get(path).body().get("lastRejection").isNull()).isTrue();
     assertThat(arrives(source, fromTheNewDevice).get("sourceSeq").get("boots").asInt())
         .isEqualTo(1);
     assertThat(

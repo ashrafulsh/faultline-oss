@@ -60,6 +60,19 @@ class InformsIT extends ListenerTest {
   }
 
   @Test
+  void sourceOfInformsNamesOurEngineId() {
+    Informing device = informing("Core routers");
+
+    assertThat(
+            admin(device.tenant())
+                .get(Calls.SOURCES + "/" + device.source())
+                .body()
+                .get("informEngineId")
+                .asString())
+        .isEqualTo(ours().engine());
+  }
+
+  @Test
   void f08T03_informIsAnsweredOnlyWhenKafkaHasTheEvent() throws Exception {
     Informing device = informing("Core routers");
     assertThat(isAnswered(device.user())).isTrue();

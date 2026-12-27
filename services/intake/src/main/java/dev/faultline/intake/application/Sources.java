@@ -275,10 +275,11 @@ public class Sources {
       }
     }
     if (plan.hasV2c()) {
-      bindings.add(
+      Binding made =
           plan.v2cCommunity() == null
               ? knownV2c.orElseThrow().movedTo(plan.v2cAddress())
-              : Binding.v2c(plan.v2cCommunity(), plan.v2cAddress()));
+              : Binding.v2c(plan.v2cCommunity(), plan.v2cAddress());
+      bindings.add(knownV2c.filter(made::isSameAs).orElse(made));
     }
     return bindings;
   }

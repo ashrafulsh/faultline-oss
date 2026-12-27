@@ -145,7 +145,7 @@ class JdbcRegistryStore implements RegistryStore {
             database
                 .sql(
                     """
-                    select b.value, s.tenant_id, s.id as source_id, s.element_id
+                    select b.value, b.id as binding_id, s.tenant_id, s.id as source_id, s.element_id
                       from source_binding b
                       join event_source s on s.tenant_id = b.tenant_id and s.id = b.source_id
                      where b.scheme = 'V2C' and s.enabled
@@ -196,7 +196,6 @@ class JdbcRegistryStore implements RegistryStore {
       return new Engine(
           sender(row),
           SourceChannel.valueOf(row.getString("channel")),
-          row.getObject("binding_id", UUID.class),
           EngineId.of(row.getBytes("engine_id")),
           Rows.moment(row, "created_at"),
           clock(row),
@@ -245,7 +244,8 @@ class JdbcRegistryStore implements RegistryStore {
     return new Sender(
         row.getObject("tenant_id", UUID.class),
         row.getObject("source_id", UUID.class),
-        row.getObject("element_id", UUID.class));
+        row.getObject("element_id", UUID.class),
+        row.getObject("binding_id", UUID.class));
   }
 
   private static @Nullable EngineClock clock(ResultSet row) throws SQLException {
