@@ -7,7 +7,7 @@ import java.util.UUID;
 
 public interface KeyStore {
 
-  record Made(UUID profile, int profileVersion, EngineId engine, String user, LocalKeys keys) {}
+  record Made(UUID binding, UUID profile, int profileVersion, EngineId engine, LocalKeys keys) {}
 
   void keep(UUID tenant, Collection<Made> made);
 }

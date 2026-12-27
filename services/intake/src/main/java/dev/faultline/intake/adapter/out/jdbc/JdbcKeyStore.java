@@ -37,16 +37,20 @@ class JdbcKeyStore implements KeyStore {
         .sql(
             """
             insert into engine_key
-              (id, tenant_id, profile_id, engine_id, user_name, auth_key_enc, priv_key_enc)
-            select n.id, p.tenant_id, p.id, o.engine_id, p.user_name, n.auth, n.privacy
-              from unnest(?::uuid[], ?::uuid[], ?::int[], ?::text[], ?::text[], ?::text[])
-                     as n (id, profile, version, engine, auth, privacy)
+              (id, tenant_id, binding_id, profile_id, engine_id, auth_key_enc, priv_key_enc)
+            select n.id, p.tenant_id, b.id, p.id, decode(n.engine, 'hex'), n.auth, n.privacy
+              from unnest(?::uuid[], ?::uuid[], ?::uuid[], ?::int[], ?::text[], ?::text[], ?::text[])
+                     as n (id, binding, profile, version, engine, auth, privacy)
               join credential_profile p on p.id = n.profile and p.version = n.version
-              join engine_owner o on o.engine_id = decode(n.engine, 'hex')
+              join source_binding b on b.id = n.binding
                for share of p
-            on conflict (profile_id, engine_id, user_name) do nothing
+            on conflict (tenant_id, binding_id) do update
+               set id = excluded.id, profile_id = excluded.profile_id,
+                   engine_id = excluded.engine_id, auth_key_enc = excluded.auth_key_enc,
+                   priv_key_enc = excluded.priv_key_enc
             """)
         .param(column(rows, UUID[]::new, Row::id))
+        .param(column(rows, UUID[]::new, row -> row.made().binding()))
         .param(column(rows, UUID[]::new, row -> row.made().profile()))
         .param(column(rows, Integer[]::new, row -> row.made().profileVersion()))
         .param(column(rows, String[]::new, row -> row.made().engine().hex()))

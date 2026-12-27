@@ -7,6 +7,7 @@ import dev.faultline.intake.domain.EngineId;
 import dev.faultline.intake.domain.LocalKeys;
 import dev.faultline.intake.domain.Passphrases;
 import dev.faultline.intake.domain.Sender;
+import dev.faultline.intake.domain.SourceChannel;
 import dev.faultline.platform.vault.FieldCipher;
 import dev.faultline.platform.vault.FieldCipher.Place;
 import java.nio.charset.StandardCharsets;
@@ -50,35 +51,47 @@ class JdbcRegistryStore implements RegistryStore {
   private record Range(UUID tenant, AddressRange range) {}
 
   @Override
-  public Found load() {
-    return new Found(engines(), communities(), ranges());
+  public Found load(EngineId own) {
+    return new Found(engines(own), communities(), ranges());
   }
 
-  private List<Engine> engines() {
+  private List<Engine> engines(EngineId own) {
     return whole(
             "engines",
             database
                 .sql(
                     """
-                    select s.tenant_id, s.id as source_id, s.element_id, o.engine_id, o.created_at,
+                    select s.tenant_id, s.id as source_id, s.element_id, s.channel,
+                           b.id as binding_id, e.engine_id,
+                           coalesce(o.created_at, s.created_at) as created_at,
                            t.boots, t.engine_time, t.latest_received, t.seen_at,
-                           p.id as profile_id, p.version, p.name, p.user_name, p.auth_proto,
+                           p.id as profile_id, p.version, p.name, e.user_name, p.auth_proto,
                            p.priv_proto, p.key_extension,
                            k.id as key_id, k.auth_key_enc, k.priv_key_enc,
                            case when k.id is null then p.auth_secret_enc end as auth_secret_enc,
                            case when k.id is null then p.priv_secret_enc end as priv_secret_enc
                       from event_source s
-                      join engine_owner o on o.tenant_id = s.tenant_id and o.source_id = s.id
                       join credential_profile p on p.tenant_id = s.tenant_id and p.id = s.profile_id
+                      join source_binding b
+                        on b.tenant_id = s.tenant_id and b.source_id = s.id
+                       and b.generation = 'CURRENT' and b.scheme in ('ENGINE_USER', 'INFORM_USER')
+                      left join engine_owner o
+                        on o.tenant_id = s.tenant_id and o.source_id = s.id and o.engine_id <> :own
+                      cross join lateral (
+                        select case b.scheme when 'INFORM_USER' then :own else o.engine_id end
+                                 as engine_id,
+                               case b.scheme when 'INFORM_USER' then b.value else p.user_name end
+                                 as user_name) e
                       left join engine_time t
                         on t.tenant_id = s.tenant_id and t.engine_id = o.engine_id
                       left join engine_key k
-                        on k.tenant_id = s.tenant_id and k.profile_id = p.id
-                       and k.engine_id = o.engine_id and k.user_name = p.user_name
-                     where s.enabled
-                     limit ?
+                        on k.tenant_id = b.tenant_id and k.binding_id = b.id
+                       and k.profile_id = p.id and k.engine_id = e.engine_id
+                     where s.enabled and e.engine_id is not null
+                     limit :most
                     """)
-                .param(MOST)
+                .param("own", own.bytes())
+                .param("most", MOST)
                 .query((row, number) -> engine(row))
                 .list())
         .stream()
@@ -141,6 +154,8 @@ class JdbcRegistryStore implements RegistryStore {
     try {
       return new Engine(
           sender(row),
+          SourceChannel.valueOf(row.getString("channel")),
+          row.getObject("binding_id", UUID.class),
           EngineId.of(row.getBytes("engine_id")),
           Rows.moment(row, "created_at"),
           clock(row),

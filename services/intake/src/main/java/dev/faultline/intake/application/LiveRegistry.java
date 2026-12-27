@@ -3,6 +3,7 @@ package dev.faultline.intake.application;
 import dev.faultline.intake.application.KeyStore.Made;
 import dev.faultline.intake.application.RegistryStore.Engine;
 import dev.faultline.intake.application.RegistryStore.Found;
+import dev.faultline.intake.domain.EngineId;
 import dev.faultline.intake.domain.EngineLogin;
 import dev.faultline.intake.domain.LocalKeys;
 import dev.faultline.intake.domain.Registry;
@@ -43,6 +44,7 @@ public class LiveRegistry {
   private final Clock clock;
   private final AtomicBoolean changed = new AtomicBoolean();
   private Instant loadedAt = Instant.MIN;
+  private @Nullable EngineId own;
   private @Nullable Consumer<Registry> follower;
 
   LiveRegistry(
@@ -54,7 +56,8 @@ public class LiveRegistry {
     this.clock = clock;
   }
 
-  public synchronized void follow(Consumer<Registry> follower) {
+  public synchronized void follow(EngineId own, Consumer<Registry> follower) {
+    this.own = own;
     follower.accept(load());
     this.follower = follower;
   }
@@ -80,7 +83,7 @@ public class LiveRegistry {
 
   private Registry load() {
     Instant now = clock.instant();
-    Found found = store.load();
+    Found found = store.load(Objects.requireNonNull(own));
     Set<UUID> legacy = tenants.having("allowLegacySnmp");
     List<EngineLogin> logins =
         withKeys(
@@ -119,6 +122,7 @@ public class LiveRegistry {
             engine ->
                 new EngineLogin(
                     engine.sender(),
+                    engine.channel(),
                     engine.engine(),
                     engine.ownedSince(),
                     engine.clock() == null ? null : engine.clock().at(now),
@@ -139,10 +143,6 @@ public class LiveRegistry {
 
   private static Made made(Engine engine, LocalKeys keys) {
     return new Made(
-        engine.profile(),
-        engine.profileVersion(),
-        engine.engine(),
-        engine.login().userName(),
-        keys);
+        engine.binding(), engine.profile(), engine.profileVersion(), engine.engine(), keys);
   }
 }

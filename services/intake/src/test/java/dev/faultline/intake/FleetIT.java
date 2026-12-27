@@ -42,7 +42,9 @@ class FleetIT extends RegistryTest {
   @Autowired private QuarantineStore quarantine;
   @Autowired private ApplicationContext context;
 
-  private record Device(UUID source, EngineId engine) {}
+  private record Device(UUID source, UUID binding, EngineId engine) {}
+
+  private static final EngineId OWN = new EngineId("80007ed90500");
 
   @Test
   void f08T09_twoThousandEnginesAreReadyInTime() {
@@ -62,9 +64,9 @@ class FleetIT extends RegistryTest {
   private Duration isReadyAfter(List<Device> devices) {
     AtomicReference<Registry> loaded = new AtomicReference<>();
     long start = System.nanoTime();
-    live.follow(loaded::set);
+    live.follow(OWN, loaded::set);
     Duration taken = Duration.ofNanos(System.nanoTime() - start);
-    assertThat(devices).allMatch(device -> loaded.get().engine(device.engine()).isPresent());
+    assertThat(devices).allMatch(device -> loaded.get().device(device.engine()).isPresent());
     return taken;
   }
 
@@ -88,9 +90,9 @@ class FleetIT extends RegistryTest {
     assertThat(rows(tenant, "engine_key")).isEqualTo(50);
     assertThat(rows(tenant, "engine_time")).isEqualTo(50);
     assertThat(rows(tenant, "engine_owner where first_authenticated_at is not null")).isEqualTo(50);
-    int before = trips.during(registry::load).size();
+    int before = trips.during(() -> registry.load(OWN)).size();
     devices(tenant, profile, 50, Instant.now());
-    assertThat(trips.during(registry::load)).hasSize(before).isNotEmpty();
+    assertThat(trips.during(() -> registry.load(OWN))).hasSize(before).isNotEmpty();
   }
 
   @Test
@@ -106,10 +108,10 @@ class FleetIT extends RegistryTest {
                 tenant,
                 List.of(
                     new Made(
+                        device.binding(),
                         profile,
                         2,
                         device.engine(),
-                        "nms",
                         new LocalKeys(new byte[32], new byte[16])))));
 
     assertThat(rows(tenant, "engine_key")).isZero();
@@ -154,7 +156,9 @@ class FleetIT extends RegistryTest {
   private void keepKeys(UUID tenant, UUID profile, List<Device> devices) {
     LocalKeys made = new LocalKeys(new byte[32], new byte[16]);
     List<Made> all =
-        devices.stream().map(device -> new Made(profile, 1, device.engine(), "nms", made)).toList();
+        devices.stream()
+            .map(device -> new Made(device.binding(), profile, 1, device.engine(), made))
+            .toList();
     TenantContext.run(tenant, () -> keys.keep(tenant, all));
   }
 
@@ -185,10 +189,13 @@ class FleetIT extends RegistryTest {
   private List<Device> devices(UUID tenant, UUID profile, int count, Instant since) {
     List<Device> devices =
         IntStream.range(0, count)
-            .mapToObj(number -> new Device(UUID.randomUUID(), new EngineId(engine())))
+            .mapToObj(
+                number -> new Device(UUID.randomUUID(), UUID.randomUUID(), new EngineId(engine())))
             .toList();
     String[] sources =
         devices.stream().map(device -> device.source().toString()).toArray(String[]::new);
+    String[] bindings =
+        devices.stream().map(device -> device.binding().toString()).toArray(String[]::new);
     String[] engines = devices.stream().map(device -> device.engine().hex()).toArray(String[]::new);
     TenantContext.run(
         tenant,
@@ -220,10 +227,11 @@ class FleetIT extends RegistryTest {
                           """
                           insert into source_binding
                             (id, tenant_id, source_id, generation, scheme, value)
-                          select gen_random_uuid(), ?, source, 'CURRENT', 'ENGINE_USER', engine || '/nms'
-                            from unnest(?::text[], ?::uuid[]) as n (engine, source)
+                          select binding, ?, source, 'CURRENT', 'ENGINE_USER', engine || '/nms'
+                            from unnest(?::uuid[], ?::text[], ?::uuid[])
+                                   as n (binding, engine, source)
                           """)
-                      .params(tenant, engines, sources)
+                      .params(tenant, bindings, engines, sources)
                       .update();
                 }));
     return devices;

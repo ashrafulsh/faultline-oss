@@ -7,5 +7,10 @@ public interface EventPublisher {
 
   void publish(RawEvent event);
 
-  void publish(SourceEvent event);
+  void publish(SourceEvent event, Receipt receipt);
+
+  record Receipt(long heldBytes, Runnable whenStored) {
+
+    public static final Receipt NONE = new Receipt(0, () -> {});
+  }
 }

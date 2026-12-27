@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.transaction.support.TransactionOperations;
 
@@ -38,6 +39,7 @@ class TenantIsolationIT extends TenantIsolation {
   @Autowired private KeyStore keys;
   @Autowired private ClockStore clocks;
   @Autowired private TransactionOperations transactions;
+  @Autowired private JdbcClient rows;
 
   @Override
   protected void writeOneRowIntoEachTable(UUID tenant) {
@@ -74,10 +76,18 @@ class TenantIsolationIT extends TenantIsolation {
                           true,
                           null))
                   .id();
+          UUID binding =
+              transactions.execute(
+                  begun ->
+                      rows.sql("select id from source_binding where source_id = ?")
+                          .param(source)
+                          .query(UUID.class)
+                          .single());
           keys.keep(
               tenant,
               List.of(
-                  new Made(profile, 1, engine, "nms", new LocalKeys(new byte[32], new byte[16]))));
+                  new Made(
+                      binding, profile, 1, engine, new LocalKeys(new byte[32], new byte[16]))));
           clocks.keep(
               tenant, Map.of(engine, new Heard(source, new EngineClock(1, 1, 1, Instant.now()))));
           ranges.replace(

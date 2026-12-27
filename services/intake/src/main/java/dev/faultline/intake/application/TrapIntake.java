@@ -1,5 +1,6 @@
 package dev.faultline.intake.application;
 
+import dev.faultline.intake.application.EventPublisher.Receipt;
 import dev.faultline.intake.domain.EngineId;
 import dev.faultline.intake.domain.EngineLogin;
 import dev.faultline.intake.domain.Rejection;
@@ -45,16 +46,39 @@ public class TrapIntake {
 
   public void signed(EngineLogin login, int boots, Long ticks, Cut content) {
     clocks.heard(login);
-    publish(login.sender(), login.trust(), new SourceSeq(boots, ticks), content);
+    publish(
+        login.sender(),
+        login.trust(),
+        SourceChannel.SNMP_TRAP,
+        new SourceSeq(boots, ticks),
+        content,
+        Receipt.NONE);
   }
 
-  public void version2c(Sender sender, Long ticks, Cut content) {
-    publish(sender, Trust.LOW, new SourceSeq(null, ticks), content);
+  public void signedInform(EngineLogin login, Long ticks, Cut content, Receipt answer) {
+    publish(
+        login.sender(),
+        login.trust(),
+        SourceChannel.SNMP_INFORM,
+        new SourceSeq(null, ticks),
+        content,
+        answer);
   }
 
-  private void publish(Sender sender, Trust trust, SourceSeq sequence, Cut content) {
+  public void version2c(
+      Sender sender, SourceChannel channel, Long ticks, Cut content, Receipt answer) {
+    publish(sender, Trust.LOW, channel, new SourceSeq(null, ticks), content, answer);
+  }
+
+  private void publish(
+      Sender sender,
+      Trust trust,
+      SourceChannel channel,
+      SourceSeq sequence,
+      Cut content,
+      Receipt receipt) {
     Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
-    counts.received(SourceChannel.SNMP_TRAP.name());
+    counts.received(channel.name());
     publisher.publish(
         new SourceEvent(
             Uuid7.at(now),
@@ -62,14 +86,15 @@ public class TrapIntake {
             sender.source(),
             sender.element(),
             trust,
-            SourceChannel.SNMP_TRAP,
+            channel,
             now,
             null,
             sequence,
             1,
             now,
             content.truncated(),
-            content.snmp()));
+            content.snmp()),
+        receipt);
   }
 
   public void rejected(Rejection reason, Optional<EngineLogin> login) {
@@ -78,14 +103,19 @@ public class TrapIntake {
   }
 
   public void unknownSigner(
-      Rejection reason, String address, EngineId engine, String user, byte[] sample) {
+      Rejection reason,
+      String address,
+      SourceChannel channel,
+      EngineId engine,
+      String user,
+      byte[] sample) {
     counts.rejected(reason);
-    quarantine.put(address, engine.hex() + "/" + user, reason, sample);
+    quarantine.put(address, channel, engine.hex() + "/" + user, reason, sample);
   }
 
-  public void unregistered(String address) {
+  public void unregistered(String address, SourceChannel channel) {
     counts.rejected(Rejection.UNREGISTERED);
-    quarantine.put(address, VERSION_2C, Rejection.UNREGISTERED, null);
+    quarantine.put(address, channel, VERSION_2C, Rejection.UNREGISTERED, null);
   }
 
   public void discovery() {

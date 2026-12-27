@@ -48,6 +48,7 @@ public class Sources {
   private final ProfileStore profiles;
   private final RangeStore ranges;
   private final ClockStore clocks;
+  private final OwnEngineStore own;
   private final LegacySnmp legacy;
   private final Audit audit;
   private final ApplicationEventPublisher events;
@@ -59,6 +60,7 @@ public class Sources {
       ProfileStore profiles,
       RangeStore ranges,
       ClockStore clocks,
+      OwnEngineStore own,
       LegacySnmp legacy,
       Audit audit,
       ApplicationEventPublisher events,
@@ -67,6 +69,7 @@ public class Sources {
     this.profiles = profiles;
     this.ranges = ranges;
     this.clocks = clocks;
+    this.own = own;
     this.legacy = legacy;
     this.audit = audit;
     this.events = events;
@@ -219,6 +222,10 @@ public class Sources {
     Login login = login("/profileId", plan.profileId());
     login("/pollProfileId", plan.pollProfileId());
     SourcePlan standing = before == null ? null : before.plan();
+    if (plan.engineId() != null && own.has(plan.engineId())) {
+      throw Problems.refusal(
+          HttpStatus.CONFLICT, "binding-taken", "This engine ID is the one of Faultline itself.");
+    }
     boolean hasNewElement =
         plan.elementId() != null
             && (standing == null || !plan.elementId().equals(standing.elementId()));

@@ -11,6 +11,7 @@ import dev.faultline.intake.domain.LocalKeys;
 import dev.faultline.intake.domain.Login;
 import dev.faultline.intake.domain.PrivacyProtocol;
 import dev.faultline.intake.domain.Sender;
+import dev.faultline.intake.domain.SourceChannel;
 import dev.faultline.platformtest.MovingClock;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
@@ -58,6 +59,7 @@ class EngineClocksTest {
   private static EngineLogin device(UUID operator, int number) {
     return new EngineLogin(
         new Sender(operator, UUID.randomUUID(), null),
+        SourceChannel.SNMP_TRAP,
         new EngineId("80007ed905%02d".formatted(number)),
         Instant.EPOCH,
         null,

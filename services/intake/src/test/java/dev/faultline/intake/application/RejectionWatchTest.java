@@ -11,6 +11,7 @@ import dev.faultline.intake.domain.Login;
 import dev.faultline.intake.domain.PrivacyProtocol;
 import dev.faultline.intake.domain.Rejection;
 import dev.faultline.intake.domain.Sender;
+import dev.faultline.intake.domain.SourceChannel;
 import dev.faultline.platformtest.MovingClock;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
@@ -56,7 +57,7 @@ class RejectionWatchTest {
   void forgottenDeviceStartsAnew() {
     reject(device, Rejection.NOT_IN_WINDOW, 20);
 
-    watch.forget(device.engine());
+    watch.forget(device.sender().source());
 
     assertThat(watch.suspects(Rejection.NOT_IN_WINDOW)).isZero();
   }
@@ -77,6 +78,7 @@ class RejectionWatchTest {
   private static EngineLogin device(String engine) {
     return new EngineLogin(
         new Sender(UUID.randomUUID(), UUID.randomUUID(), null),
+        SourceChannel.SNMP_TRAP,
         new EngineId(engine),
         Instant.EPOCH,
         null,

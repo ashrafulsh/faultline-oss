@@ -4,6 +4,7 @@ import java.time.Instant;
 
 public record EngineLogin(
     Sender sender,
+    SourceChannel channel,
     EngineId engine,
     Instant ownedSince,
     EngineClock clock,
