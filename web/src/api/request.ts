@@ -9,12 +9,14 @@ export class RequestFailed extends Error {
   readonly traceId: string
   readonly status: number | undefined
   readonly faults: Problem['errors']
+  readonly code: string | undefined
 
-  constructor(message: string, traceId: string, status?: number, faults?: Problem['errors']) {
+  constructor(message: string, traceId: string, status?: number, faults?: Problem['errors'], code?: string) {
     super(message)
     this.traceId = traceId
     this.status = status
     this.faults = faults
+    this.code = code
   }
 }
 
@@ -45,7 +47,7 @@ async function answered(url: string, options: RequestInit) {
   if (response.status < 500 && response.status !== SIGNED_OUT) live.answeredAt = Date.now()
   if (!response.ok) {
     const problem = (await json(response)) as Problem | undefined
-    throw new RequestFailed(problem?.detail ?? `The server answered ${String(response.status)}.`, traceId, response.status, problem?.errors)
+    throw new RequestFailed(problem?.detail ?? `The server answered ${String(response.status)}.`, traceId, response.status, problem?.errors, problem?.code)
   }
   return response
 }

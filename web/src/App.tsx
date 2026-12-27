@@ -32,6 +32,9 @@ const AREAS: { label: string; pages: Page[] }[] = [
     label: 'Administration',
     pages: [
       { to: '/admin/tenants', label: 'Operators', permission: 'tenant:manage', load: async () => (await import('./tenants/TenantsPage')).TenantsPage },
+      { to: '/admin/quarantine', label: 'Quarantine', permission: 'quarantine:manage', load: async () => (await import('./quarantine/QuarantinePage')).QuarantinePage },
+      { to: '/admin/sources', label: 'Event sources', permission: 'source:manage', load: async () => (await import('./sources/SourcesPage')).SourcesPage },
+      { to: '/admin/credentials', label: 'Credentials', permission: 'credential:manage', load: async () => (await import('./credentials/CredentialsPage')).CredentialsPage },
       { to: '/admin/settings', label: 'Settings', permission: 'tenant-setting:manage', load: async () => (await import('./tenants/SettingsPage')).SettingsPage },
       { to: '/admin/audit', label: 'Audit', permission: 'audit:read', load: async () => (await import('./audit/AuditPage')).AuditPage },
       { to: '/admin/access', label: 'Access', permission: 'tenant-setting:manage', load: async () => (await import('./access/AccessPage')).AccessPage },

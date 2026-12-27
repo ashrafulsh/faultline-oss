@@ -14,8 +14,8 @@ Each line names the login, the operator and up to 20 sources that were never see
 
 ## First action
 
-- Sources are named: let the operator set the new user and passphrases on these devices, then wait for an event of each.
-- No source is named: every device uses the new user. Let the operator end the change. Its old user is refused from that moment.
+- Sources are named: let the operator set the new user and passphrases on these devices, then wait for an event of each. The event source shows under the new user when it was last seen.
+- No source is named: every device uses the new user. Let the operator end the change under **Administration, Credentials, New passphrases**. Its old user is refused from that moment.
 - A named device is gone or never sends: the change can be ended all the same. Faultline asks first, because the device would be locked out.
 
 Nothing ends by itself, so no device loses its events without a person who decided it.

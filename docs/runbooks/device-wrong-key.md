@@ -14,7 +14,7 @@ The line names the source and the operator. Two causes are possible: the passphr
 
 ## First action
 
-- Somebody changed the passphrase on the device or the profile: let the operator bring both to the same state. A profile that a source uses cannot change its passphrases; make a new profile and choose it in the source.
+- Somebody changed the passphrase on the device or the profile: let the operator bring both to the same state. The source under **Administration, Event sources** says when the last message was rejected and why. A login in use changes under **Credentials, New passphrases**, step by step, so that no other device is locked out.
 - Nobody changed anything: events of the real device still arrive in between, because each message is checked for itself. Look in the network of the operator for who sends the others.
 
 ## How to know it is over

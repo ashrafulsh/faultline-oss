@@ -19,11 +19,7 @@ The line names the source and the operator. Ask the operator:
 
 ## First action
 
-After a swap, a network engineer of the operator resets the clock of the source. The request needs a signed-in person with the permission `source:manage`:
-
-```
-POST /api/intake/v1/sources/<source id>/reset-engine-time
-```
+After a swap, a network engineer of the operator opens the source under **Administration, Event sources**. Its state is "Clock was reset?". **Reset engine time** sets the clock back; it needs the permission `source:manage`.
 
 The next signed message sets the new clock. Until it arrives, a message that somebody caught earlier would be accepted too, so reset only when the device is really sending. The reset is an entry in the audit of the operator.
 
