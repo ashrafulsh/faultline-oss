@@ -1,12 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
 import { seriousFindings } from './axe.ts'
 import { fitsEverywhere } from './fits.ts'
+import { chooseFile, COLUMNS, importFile } from './network.ts'
 import { giveCode, givePassword, LONG_ENOUGH_FOR_TWO_CODES, NOBODY } from './people.ts'
 
 test.use({ storageState: NOBODY })
 test.setTimeout(2 * LONG_ENOUGH_FOR_TWO_CODES)
-
-const COLUMNS = 'dn,kind,name,role,vendor,model,serial,lifecycle,parent_dn,mgmt_address,mgmt_port,powered_by'
 
 async function pick(page: Page, field: string, wanted: string) {
   await page.getByLabel(field, { exact: true }).fill(wanted)
@@ -63,21 +62,15 @@ test('F05 T-10 an engineer builds a site with a router and a port, renames it an
 
   await page.getByRole('link', { name: 'Import' }).click()
   const region = `Region=T10-I-${mark}`
-  const upload = (...rows: string[]) => page.getByLabel('Choose file').first().setInputFiles({ name: 'network.csv', mimeType: 'text/csv', buffer: Buffer.from([COLUMNS, ...rows, ''].join('\n')) })
   const good = `${region},REGION,T10-I-${mark},,,,,installed,,,,`
-  await upload(good, `${region}/Site=S,SITE,S,,,,!,installed,${region},,,`)
+  await chooseFile(page, 'network.csv', [COLUMNS, good, `${region}/Site=S,SITE,S,,,,!,installed,${region},,,`])
   await page.getByRole('button', { name: 'Check file' }).click()
   await expect(page.getByText('Checked, 1 row wrong. Nothing is changed yet.')).toBeVisible()
   await expect(page.getByRole('table', { name: 'Rows of the file' }).getByRole('row', { name: 'serial' })).toBeVisible()
   await fitsEverywhere(page)
   expect(await seriousFindings(page)).toEqual([])
 
-  await upload(good, `${region}/Site=S,SITE,S,,,,,installed,${region},,,`)
-  await page.getByRole('button', { name: 'Check file' }).click()
-  await expect(page.getByText('Checked, no row is wrong. Nothing is changed yet.')).toBeVisible()
-  await page.getByRole('button', { name: 'Import file' }).click()
-  await page.getByRole('dialog', { name: 'Import file: network.csv' }).getByRole('button', { name: 'Import file' }).click()
-  await expect(page.getByText('Imported, 2 rows are in the network.')).toBeVisible()
+  await importFile(page, 'network.csv', [COLUMNS, good, `${region}/Site=S,SITE,S,,,,,installed,${region},,,`], 2)
   await page.getByRole('link', { name: 'Resources' }).click()
   await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: `T10-I-${mark}`, exact: true }).click()
   await expect(page.getByRole('table', { name: 'Resources' }).getByRole('row', { name: 'Site' })).toBeVisible()
@@ -103,12 +96,7 @@ test('F06 T-08 the map of a region shows a router with its seven neighbours, as 
   await page.goto('/inventory/import')
   await givePassword(page, 'ines.varga')
   await giveCode(page, 'ines.varga')
-  await page.getByLabel('Choose file').first().setInputFiles({ name: 'map.csv', mimeType: 'text/csv', buffer: Buffer.from([...file, ''].join('\n')) })
-  await page.getByRole('button', { name: 'Check file' }).click()
-  await expect(page.getByText('Checked, no row is wrong. Nothing is changed yet.')).toBeVisible()
-  await page.getByRole('button', { name: 'Import file' }).click()
-  await page.getByRole('dialog', { name: 'Import file: map.csv' }).getByRole('button', { name: 'Import file' }).click()
-  await expect(page.getByText('Imported, 10 rows are in the network.')).toBeVisible()
+  await importFile(page, 'map.csv', file, 10)
 
   await page.getByRole('link', { name: 'Map', exact: true }).click()
   await pick(page, 'Region', `T08-${mark}`)

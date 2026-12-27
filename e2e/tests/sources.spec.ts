@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { fitsEverywhere } from './fits.ts'
+import { COLUMNS, importFile } from './network.ts'
 import { giveCode, givePassword, LONG_ENOUGH_FOR_TWO_CODES, NOBODY } from './people.ts'
 
 const DEVICE = 'NR-AGG-03'
@@ -9,7 +10,7 @@ const STRANGER = 'NR-AGG-04'
 const REGISTRY_READ_MILLIS = 20_000
 
 test.use({ storageState: NOBODY })
-test.setTimeout(2 * LONG_ENOUGH_FOR_TWO_CODES)
+test.setTimeout(3 * LONG_ENOUGH_FOR_TWO_CODES)
 
 function secret(name: string) {
   return readFileSync(`${process.env['FAULTLINE_SECRETS_DIR'] ?? '../secrets'}/${name}`, 'utf8').trim()
@@ -30,7 +31,25 @@ async function open(page: Page, address: string, person: string) {
 }
 
 test('a tenant administrator registers a device and sees its first event arrive', async ({ page }) => {
-  const login = `Core routers ${Date.now().toString(36)}`
+  const mark = Date.now().toString(36)
+  const login = `Core routers ${mark}`
+  const element = `F08-AGG-${mark}`
+  const region = `Region=F08-${mark}`
+  const site = `${region}/Site=S`
+  await open(page, '/inventory/import', 'ines.varga')
+  await importFile(
+    page,
+    'router.csv',
+    [
+      COLUMNS,
+      `${region},REGION,F08-${mark},,,,,installed,,,,`,
+      `${site},SITE,S,,,,,installed,${region},,,`,
+      `${site}/ManagedElement=${element},MANAGED_ELEMENT,${element},AGG_ROUTER,,,,installed,${site},,,`,
+    ],
+    3,
+  )
+  await page.context().clearCookies()
+
   await open(page, '/admin/credentials', 'petra.noor')
   await page.getByRole('button', { name: 'Add login' }).click()
   await page.getByLabel('Name', { exact: true }).fill(login)
@@ -44,8 +63,8 @@ test('a tenant administrator registers a device and sees its first event arrive'
 
   await page.goto('/admin/sources?new=yes')
   await page.getByLabel('Name', { exact: true }).fill(DEVICE)
-  await page.getByLabel('Network element').fill(DEVICE)
-  await page.getByText(DEVICE, { exact: true }).last().click()
+  await page.getByLabel('Network element').fill(element)
+  await page.getByText(element, { exact: true }).last().click()
   await page.getByLabel('Login of the device').click()
   await page.getByText(login, { exact: true }).last().click()
   await page.getByLabel('Engine ID').fill(`0x${engineOf(DEVICE)}`)
