@@ -47,6 +47,10 @@
       <scope>runtime</scope>
     </dependency>
     <dependency>
+      <groupId>org.snmp4j</groupId>
+      <artifactId>snmp4j</artifactId>
+    </dependency>
+    <dependency>
       <groupId>dev.faultline</groupId>
       <artifactId>platform-test</artifactId>
       <scope>test</scope>

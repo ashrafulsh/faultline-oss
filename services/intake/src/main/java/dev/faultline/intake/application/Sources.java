@@ -3,6 +3,7 @@ package dev.faultline.intake.application;
 import dev.faultline.intake.application.SourceStore.Element;
 import dev.faultline.intake.domain.Binding;
 import dev.faultline.intake.domain.Binding.Scheme;
+import dev.faultline.intake.domain.EngineId;
 import dev.faultline.intake.domain.EngineOwner;
 import dev.faultline.intake.domain.EventSource;
 import dev.faultline.intake.domain.Login;
@@ -17,6 +18,7 @@ import dev.faultline.platform.web.Problems.FieldError;
 import dev.faultline.platform.web.Versions;
 import java.security.SecureRandom;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -26,6 +28,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,12 +41,16 @@ public class Sources {
   private static final String OBJECT = "event-source";
   private static final String LETTERS = "abcdefghijklmnopqrstuvwxyz0123456789";
   private static final int MADE_LETTERS = 10;
+  private static final int MOST_RELEASED = 20;
+  private static final Duration TIME_TO_THE_FIRST_MESSAGE = Duration.ofDays(7);
 
   private final SourceStore store;
   private final ProfileStore profiles;
   private final RangeStore ranges;
+  private final ClockStore clocks;
   private final LegacySnmp legacy;
   private final Audit audit;
+  private final ApplicationEventPublisher events;
   private final Clock clock;
   private final SecureRandom random = new SecureRandom();
 
@@ -51,14 +58,18 @@ public class Sources {
       SourceStore store,
       ProfileStore profiles,
       RangeStore ranges,
+      ClockStore clocks,
       LegacySnmp legacy,
       Audit audit,
+      ApplicationEventPublisher events,
       Clock clock) {
     this.store = store;
     this.profiles = profiles;
     this.ranges = ranges;
+    this.clocks = clocks;
     this.legacy = legacy;
     this.audit = audit;
+    this.events = events;
     this.clock = clock;
   }
 
@@ -110,6 +121,7 @@ public class Sources {
     EventSource made = checked(Uuid7.at(now), plan, null, 1, now, now);
     store.add(tenant, made);
     audit.record("event-source.created", OBJECT, made.id().toString(), null, Seen.of(made), null);
+    events.publishEvent(new RegistryChanged());
     return made;
   }
 
@@ -129,6 +141,7 @@ public class Sources {
     EventSource before = expected(id, version);
     store.remove(id);
     audit.record("event-source.removed", OBJECT, id.toString(), Seen.of(before), null, null);
+    events.publishEvent(new RegistryChanged());
   }
 
   public void release(EngineOwner owner, String reason) {
@@ -153,6 +166,24 @@ public class Sources {
     replace("engine-owner.removed", before, after, reason);
   }
 
+  EngineId resetEngineTime(UUID id) {
+    EventSource source = store.lock(id).orElseThrow(Sources::notFound);
+    EngineId engine = source.plan().engineId();
+    if (engine == null) {
+      throw refusal("no-engine", "/engineId", "This source has no engine ID, so it has no clock.");
+    }
+    clocks.forget(engine);
+    audit.record("event-source.engine-time-reset", OBJECT, id.toString(), null, null, null);
+    return engine;
+  }
+
+  int releaseUnused() {
+    List<EngineOwner> unused =
+        store.unused(clock.instant().minus(TIME_TO_THE_FIRST_MESSAGE), MOST_RELEASED);
+    unused.forEach(owner -> release(owner, "No signed message came within 7 days"));
+    return unused.size();
+  }
+
   public void learn(List<Element> elements) {
     if (!elements.isEmpty()) {
       store.learn(TenantContext.current().orElseThrow(), elements);
@@ -168,6 +199,7 @@ public class Sources {
         without(before.bindings(), after.bindings()),
         without(after.bindings(), before.bindings()));
     audit.record(action, OBJECT, before.id().toString(), Seen.of(before), Seen.of(after), reason);
+    events.publishEvent(new RegistryChanged());
   }
 
   private static List<Binding> without(List<Binding> all, Collection<Binding> others) {

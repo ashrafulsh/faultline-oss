@@ -15,7 +15,8 @@ public final class IntakeServices extends LocalServices {
 
   @Override
   public void initialize(ConfigurableApplicationContext context) {
-    TestPropertyValues.of("kek-1=" + "5a".repeat(32), "faultline.syslog.udp-port=0")
+    TestPropertyValues.of(
+            "kek-1=" + "5a".repeat(32), "faultline.syslog.udp-port=0", "faultline.snmp.trap-port=0")
         .applyTo(context);
     super.initialize(context);
   }

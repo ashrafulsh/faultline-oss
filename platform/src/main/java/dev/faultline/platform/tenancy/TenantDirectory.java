@@ -44,6 +44,14 @@ public final class TenantDirectory {
         .single();
   }
 
+  public Set<UUID> having(String setting) {
+    return database
+        .sql("select tenant_id from tenant_ref where coalesce((settings ->> ?)::boolean, ?)")
+        .params(setting, SettingRules.standardOf(setting))
+        .query(UUID.class)
+        .set();
+  }
+
   public List<UUID> all() {
     return database.sql("select tenant_id from tenant_ref").query(UUID.class).list();
   }

@@ -26,7 +26,7 @@ Partitions have no policy of their own; they are safe because nobody but the own
 | Record from Kafka | the header `tenant_id`. It must stand in `tenant_ref` and at the start of the key; otherwise the record goes to the dead letter topic with the reason `bad-tenant` |
 | Page and API | the claim `tenant_id` of the token |
 
-The relay that sends messages works for all tenants, so it has a login of its own (`<service>_relay`). It may read `outbox_event` and write the time of sending there, and nothing else. The login that seals audit entries (`<service>_seal`) is of the same kind: [Audit](audit.md). `intake_platform` may read `engine_owner` for all tenants and nothing else: a platform administrator has to find out who holds an engine ID.
+The relay that sends messages works for all tenants, so it has a login of its own (`<service>_relay`). It may read `outbox_event` and write the time of sending there, and nothing else. The login that seals audit entries (`<service>_seal`) is of the same kind: [Audit](audit.md). `intake_platform` may read `engine_owner` for all tenants, because a platform administrator has to find out who holds an engine ID, and may read and empty the quarantine, which belongs to no tenant. `intake_registry` may read the event sources, logins, keys and address ranges of all tenants and write nothing: the listener has to know every device before it can say whose message it is. The logins and keys it reads are encrypted.
 
 `tenant_ref` is the list of tenants that each service keeps for itself.
 

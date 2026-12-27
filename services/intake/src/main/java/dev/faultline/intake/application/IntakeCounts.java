@@ -1,0 +1,42 @@
+package dev.faultline.intake.application;
+
+import dev.faultline.intake.domain.Rejection;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.util.EnumMap;
+import java.util.Map;
+import org.springframework.stereotype.Component;
+
+@Component
+public class IntakeCounts {
+
+  private final MeterRegistry metrics;
+  private final Map<Rejection, Counter> rejected = new EnumMap<>(Rejection.class);
+  private final Counter discovery;
+  private final Counter lost;
+
+  IntakeCounts(MeterRegistry metrics) {
+    this.metrics = metrics;
+    for (Rejection reason : Rejection.values()) {
+      rejected.put(reason, metrics.counter("faultline.intake.rejected", "reason", reason.word()));
+    }
+    discovery = metrics.counter("faultline.intake.discovery");
+    lost = metrics.counter("faultline.intake.lost");
+  }
+
+  public void received(String channel) {
+    metrics.counter("faultline.intake.received", "channel", channel).increment();
+  }
+
+  void rejected(Rejection reason) {
+    rejected.get(reason).increment();
+  }
+
+  void discovery() {
+    discovery.increment();
+  }
+
+  public void lost() {
+    lost.increment();
+  }
+}

@@ -1,7 +1,9 @@
 package dev.faultline.intake.application;
 
 import dev.faultline.intake.domain.Binding;
+import dev.faultline.intake.domain.EngineOwner;
 import dev.faultline.intake.domain.EventSource;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -28,6 +30,8 @@ public interface SourceStore {
       Collection<Binding> made);
 
   void remove(UUID id);
+
+  List<EngineOwner> unused(Instant ownedBefore, int most);
 
   boolean hasElement(UUID id);
 

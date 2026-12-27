@@ -47,3 +47,5 @@ Rules are in `deploy/observability/alerts.yaml`. They show in Grafana under Aler
 | [consumer-behind](runbooks/consumer-behind.md) | a reader has more than 1,000 unread events for five minutes |
 | [dead-letters](runbooks/dead-letters.md) | a message was put aside |
 | [audit-chain](runbooks/audit-chain.md) | the audit chain does not fit, or an entry has no seal after 60 seconds |
+| [device-not-in-window](runbooks/device-not-in-window.md) | 20 messages of one device in five minutes had an old clock |
+| [device-wrong-key](runbooks/device-wrong-key.md) | 11 messages of one device in a minute had a wrong digest |

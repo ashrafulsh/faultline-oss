@@ -1,0 +1,200 @@
+package dev.faultline.intake.adapter.out.jdbc;
+
+import dev.faultline.intake.application.RegistryStore;
+import dev.faultline.intake.domain.AddressRange;
+import dev.faultline.intake.domain.EngineClock;
+import dev.faultline.intake.domain.EngineId;
+import dev.faultline.intake.domain.LocalKeys;
+import dev.faultline.intake.domain.Passphrases;
+import dev.faultline.intake.domain.Sender;
+import dev.faultline.platform.vault.FieldCipher;
+import dev.faultline.platform.vault.FieldCipher.Place;
+import java.nio.charset.StandardCharsets;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import javax.sql.DataSource;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+
+@Repository
+@Transactional(
+    transactionManager = "registryTransactions",
+    readOnly = true,
+    isolation = Isolation.REPEATABLE_READ)
+class JdbcRegistryStore implements RegistryStore {
+
+  private static final Logger LOG = LoggerFactory.getLogger(JdbcRegistryStore.class);
+  private static final int MOST = 50_000;
+
+  private final JdbcClient database;
+  private final FieldCipher vault;
+
+  JdbcRegistryStore(@Qualifier("registryDatabase") DataSource database, FieldCipher vault) {
+    this.database = JdbcClient.create(database);
+    this.vault = vault;
+  }
+
+  private record Community(String binding, Sender sender) {}
+
+  private record Range(UUID tenant, AddressRange range) {}
+
+  @Override
+  public Found load() {
+    return new Found(engines(), communities(), ranges());
+  }
+
+  private List<Engine> engines() {
+    return whole(
+            "engines",
+            database
+                .sql(
+                    """
+                    select s.tenant_id, s.id as source_id, s.element_id, o.engine_id, o.created_at,
+                           t.boots, t.engine_time, t.latest_received, t.seen_at,
+                           p.id as profile_id, p.version, p.name, p.user_name, p.auth_proto,
+                           p.priv_proto, p.key_extension,
+                           k.id as key_id, k.auth_key_enc, k.priv_key_enc,
+                           case when k.id is null then p.auth_secret_enc end as auth_secret_enc,
+                           case when k.id is null then p.priv_secret_enc end as priv_secret_enc
+                      from event_source s
+                      join engine_owner o on o.tenant_id = s.tenant_id and o.source_id = s.id
+                      join credential_profile p on p.tenant_id = s.tenant_id and p.id = s.profile_id
+                      left join engine_time t
+                        on t.tenant_id = s.tenant_id and t.engine_id = o.engine_id
+                      left join engine_key k
+                        on k.tenant_id = s.tenant_id and k.profile_id = p.id
+                       and k.engine_id = o.engine_id and k.user_name = p.user_name
+                     where s.enabled
+                     limit ?
+                    """)
+                .param(MOST)
+                .query((row, number) -> engine(row))
+                .list())
+        .stream()
+        .filter(Objects::nonNull)
+        .toList();
+  }
+
+  private Map<String, Sender> communities() {
+    return whole(
+            "communities",
+            database
+                .sql(
+                    """
+                    select b.value, s.tenant_id, s.id as source_id, s.element_id
+                      from source_binding b
+                      join event_source s on s.tenant_id = b.tenant_id and s.id = b.source_id
+                     where b.scheme = 'V2C' and s.enabled
+                     limit ?
+                    """)
+                .param(MOST)
+                .query((row, number) -> new Community(row.getString("value"), sender(row)))
+                .list())
+        .stream()
+        .collect(Collectors.toMap(Community::binding, Community::sender));
+  }
+
+  private Map<UUID, List<AddressRange>> ranges() {
+    return whole(
+            "address ranges",
+            database
+                .sql(
+                    """
+                    select tenant_id, host(cidr) || '/' || masklen(cidr) as range
+                      from tenant_source_range limit ?
+                    """)
+                .param(MOST)
+                .query(
+                    (row, number) ->
+                        new Range(
+                            row.getObject("tenant_id", UUID.class),
+                            AddressRange.of(row.getString("range")).orElseThrow()))
+                .list())
+        .stream()
+        .collect(
+            Collectors.groupingBy(
+                Range::tenant, Collectors.mapping(Range::range, Collectors.toList())));
+  }
+
+  private static <T> List<T> whole(String what, List<T> rows) {
+    if (rows.size() == MOST) {
+      LOG.error("only the first {} {} are in use", MOST, what);
+    }
+    return rows;
+  }
+
+  private @Nullable Engine engine(ResultSet row) throws SQLException {
+    UUID tenant = row.getObject("tenant_id", UUID.class);
+    UUID profile = row.getObject("profile_id", UUID.class);
+    UUID key = row.getObject("key_id", UUID.class);
+    try {
+      return new Engine(
+          sender(row),
+          EngineId.of(row.getBytes("engine_id")),
+          Rows.moment(row, "created_at"),
+          clock(row),
+          profile,
+          row.getInt("version"),
+          Rows.login(row),
+          key == null
+              ? null
+              : new LocalKeys(
+                  shown(row, tenant, JdbcKeyStore.TABLE, JdbcKeyStore.AUTH, key),
+                  shown(row, tenant, JdbcKeyStore.TABLE, JdbcKeyStore.PRIVACY, key)),
+          key != null
+              ? null
+              : new Passphrases(
+                  text(shown(row, tenant, JdbcProfileStore.TABLE, JdbcProfileStore.AUTH, profile)),
+                  text(
+                      shown(
+                          row,
+                          tenant,
+                          JdbcProfileStore.TABLE,
+                          JdbcProfileStore.PRIVACY,
+                          profile))));
+    } catch (IllegalStateException unreadable) {
+      LOG.error(
+          "source {} is left out: {}",
+          row.getObject("source_id", UUID.class),
+          unreadable.getMessage());
+      return null;
+    }
+  }
+
+  private byte[] shown(ResultSet row, UUID tenant, String table, String column, UUID id)
+      throws SQLException {
+    return vault.decrypt(row.getString(column), new Place(tenant, table, column, id));
+  }
+
+  private static String text(byte[] bytes) {
+    return new String(bytes, StandardCharsets.UTF_8);
+  }
+
+  private static Sender sender(ResultSet row) throws SQLException {
+    return new Sender(
+        row.getObject("tenant_id", UUID.class),
+        row.getObject("source_id", UUID.class),
+        row.getObject("element_id", UUID.class));
+  }
+
+  private static @Nullable EngineClock clock(ResultSet row) throws SQLException {
+    return row.getObject("boots") == null
+        ? null
+        : new EngineClock(
+            row.getInt("boots"),
+            row.getInt("engine_time"),
+            row.getInt("latest_received"),
+            Rows.moment(row, "seen_at"));
+  }
+}

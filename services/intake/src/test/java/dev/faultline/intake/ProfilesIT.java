@@ -25,8 +25,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpMethod;
-import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 @ExtendWith(OutputCaptureExtension.class)
@@ -34,8 +32,6 @@ class ProfilesIT extends RegistryTest {
 
   @Autowired private Profiles profiles;
   @Autowired private FieldCipher vault;
-  @Autowired private JdbcClient database;
-  @Autowired private TransactionTemplate transactions;
 
   @Test
   void f08T10_passphrasesComeBackNowhere(CapturedOutput output) {

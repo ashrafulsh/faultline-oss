@@ -8,15 +8,22 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+import dev.faultline.intake.application.IntakeCounts;
 import dev.faultline.intake.application.LossReport;
+import dev.faultline.intake.domain.RawEvent;
 import dev.faultline.platform.telemetry.Traces;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.errors.SaslAuthenticationException;
 import org.apache.kafka.common.errors.TimeoutException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -35,7 +42,11 @@ class KafkaEventPublisherTest {
   void publisher() {
     publisher =
         new KafkaEventPublisher(
-            kafka, JsonMapper.shared(), new LossReport(mock(Clock.class)), Traces.NONE);
+            kafka,
+            JsonMapper.shared(),
+            new LossReport(Clock.systemUTC()),
+            Traces.NONE,
+            mock(IntakeCounts.class));
   }
 
   @Test
@@ -61,5 +72,27 @@ class KafkaEventPublisherTest {
 
     verify(kafka, times(10)).partitionsFor(KafkaEventPublisher.TOPIC);
     verify(kafka, never()).send(any(), any());
+  }
+
+  @Test
+  void sendsAgainAfterAStopAndANewStart() {
+    given(kafka.send(ArgumentMatchers.<ProducerRecord<String, String>>any()))
+        .willReturn(new CompletableFuture<>());
+    RawEvent event =
+        new RawEvent(
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            Instant.EPOCH,
+            RawEvent.Protocol.SYSLOG_UDP,
+            "link down",
+            false);
+
+    publisher.start();
+    publisher.stop();
+    publisher.start();
+    publisher.publish(event);
+    publisher.stop();
+
+    verify(kafka).send(ArgumentMatchers.<ProducerRecord<String, String>>any());
   }
 }

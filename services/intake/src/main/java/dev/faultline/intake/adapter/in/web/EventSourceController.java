@@ -7,6 +7,7 @@ import dev.faultline.intake.adapter.in.web.generated.NewEventSource;
 import dev.faultline.intake.adapter.in.web.generated.SourceChannel;
 import dev.faultline.intake.adapter.in.web.generated.SourcesApi;
 import dev.faultline.intake.adapter.in.web.generated.Trust;
+import dev.faultline.intake.application.EngineClocks;
 import dev.faultline.intake.application.Position;
 import dev.faultline.intake.application.Sources;
 import dev.faultline.intake.domain.EngineId;
@@ -26,9 +27,11 @@ import org.springframework.web.bind.annotation.RestController;
 class EventSourceController implements SourcesApi {
 
   private final Sources sources;
+  private final EngineClocks clocks;
 
-  EventSourceController(Sources sources) {
+  EventSourceController(Sources sources, EngineClocks clocks) {
     this.sources = sources;
+    this.clocks = clocks;
   }
 
   @Override
@@ -96,6 +99,13 @@ class EventSourceController implements SourcesApi {
   @RequiresPermission(Permission.SOURCE_MANAGE)
   public ResponseEntity<Void> removeEventSource(String ifMatch, UUID id) {
     sources.remove(id, Versions.wanted(ifMatch));
+    return ResponseEntity.noContent().build();
+  }
+
+  @Override
+  @RequiresPermission(Permission.SOURCE_MANAGE)
+  public ResponseEntity<Void> resetEngineTime(String idempotencyKey, UUID id) {
+    clocks.reset(id);
     return ResponseEntity.noContent().build();
   }
 

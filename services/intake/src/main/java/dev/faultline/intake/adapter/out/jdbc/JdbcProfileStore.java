@@ -2,12 +2,9 @@ package dev.faultline.intake.adapter.out.jdbc;
 
 import dev.faultline.intake.application.Position;
 import dev.faultline.intake.application.ProfileStore;
-import dev.faultline.intake.domain.AuthProtocol;
 import dev.faultline.intake.domain.CredentialProfile;
-import dev.faultline.intake.domain.KeyExtension;
 import dev.faultline.intake.domain.Login;
 import dev.faultline.intake.domain.Passphrases;
-import dev.faultline.intake.domain.PrivacyProtocol;
 import dev.faultline.platform.vault.FieldCipher;
 import dev.faultline.platform.vault.FieldCipher.Place;
 import java.nio.charset.StandardCharsets;
@@ -84,7 +81,7 @@ class JdbcProfileStore implements ProfileStore {
               from credential_profile where id = ? for share
             """)
         .param(id)
-        .query((row, number) -> login(row))
+        .query((row, number) -> Rows.login(row))
         .optional();
   }
 
@@ -155,6 +152,11 @@ class JdbcProfileStore implements ProfileStore {
   }
 
   @Override
+  public void forgetKeys(UUID id) {
+    database.sql("delete from engine_key where profile_id = ?").param(id).update();
+  }
+
+  @Override
   public void remove(UUID id) {
     database.sql("delete from credential_profile where id = ?").param(id).update();
   }
@@ -167,19 +169,10 @@ class JdbcProfileStore implements ProfileStore {
   private static CredentialProfile profile(ResultSet row, int number) throws SQLException {
     return new CredentialProfile(
         row.getObject("id", UUID.class),
-        login(row),
+        Rows.login(row),
         row.getBoolean("in_use"),
         row.getInt("version"),
         Rows.moment(row, "created_at"),
         Rows.moment(row, "updated_at"));
-  }
-
-  private static Login login(ResultSet row) throws SQLException {
-    return new Login(
-        row.getString("name"),
-        row.getString("user_name"),
-        AuthProtocol.valueOf(row.getString("auth_proto")),
-        PrivacyProtocol.valueOf(row.getString("priv_proto")),
-        KeyExtension.valueOf(row.getString("key_extension")));
   }
 }

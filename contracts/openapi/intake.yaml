@@ -12,6 +12,7 @@ tags:
   - name: Sources
   - name: TenantSourceRanges
   - name: EngineOwners
+  - name: Quarantine
 paths:
   /api/intake/v1/credential-profiles:
     get:
@@ -249,6 +250,26 @@ paths:
         "412": { $ref: "#/components/responses/ChangedMeanwhile" }
         "428": { $ref: "#/components/responses/IfMatchMissing" }
         "503": { $ref: "#/components/responses/Away" }
+  /api/intake/v1/sources/{id}/reset-engine-time:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      operationId: resetEngineTime
+      tags: [Sources]
+      summary: Forget the clock of a device that was swapped, so that its messages count again
+      x-permission: source:manage
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "204":
+          description: The next signed message sets the clock
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/NotPossible" }
+        "503": { $ref: "#/components/responses/Away" }
   /api/intake/v1/tenant-source-ranges/{tenantId}:
     parameters:
       - { name: tenantId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -343,6 +364,26 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
         "412": { $ref: "#/components/responses/ChangedMeanwhile" }
         "428": { $ref: "#/components/responses/IfMatchMissing" }
+        "503": { $ref: "#/components/responses/Away" }
+  /api/intake/v1/quarantine:
+    get:
+      operationId: listQuarantine
+      tags: [Quarantine]
+      summary: Messages of senders that nobody registered, newest first, kept for 30 days
+      x-permission: quarantine:manage
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/QuarantinedEventPage" }
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "422": { $ref: "#/components/responses/NothingToFind" }
         "503": { $ref: "#/components/responses/Away" }
 components:
   securitySchemes:
@@ -563,6 +604,25 @@ components:
         sourceId: { type: string, format: uuid }
         createdAt: { type: string, format: date-time }
         firstAuthenticatedAt: { type: [string, "null"], format: date-time, description: When the device proved for the first time that it knows the passphrases }
+    QuarantinedEvent:
+      type: object
+      required: [id, receivedAt, address, channel, identity, reason, sample]
+      properties:
+        id: { type: string, format: uuid }
+        receivedAt: { type: string, format: date-time }
+        address: { type: string, description: The address it came from }
+        channel: { $ref: "#/components/schemas/SourceChannel" }
+        identity: { type: string, description: The engine ID and the user of the message, or version 2c }
+        reason: { type: string, enum: [UNKNOWN_ENGINE, UNKNOWN_USER, UNREGISTERED] }
+        sample: { type: [string, "null"], description: The first 2,048 bytes in hex; none for version 2c, whose messages carry the community }
+    QuarantinedEventPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/QuarantinedEvent" }
+        nextCursor: { type: [string, "null"] }
     Problem:
       type: object
       required: [type, title, status, code]

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.faultline.intake.Calls.Answer;
 import dev.faultline.platform.tenancy.Tenant;
+import dev.faultline.platform.tenancy.TenantContext;
 import dev.faultline.platform.tenancy.TenantDirectory;
 import dev.faultline.platformtest.RoundTrips;
 import dev.faultline.platformtest.TestIdentity;
@@ -18,8 +19,10 @@ import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTe
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.client.RestTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @AutoConfigureRestTestClient
@@ -36,6 +39,8 @@ abstract class RegistryTest {
   @Autowired RestTestClient client;
   @Autowired TenantDirectory tenants;
   @Autowired RoundTrips trips;
+  @Autowired JdbcClient database;
+  @Autowired TransactionTemplate transactions;
 
   UUID operator(boolean allowsLegacy) {
     UUID id = UUID.randomUUID();
@@ -48,6 +53,15 @@ abstract class RegistryTest {
 
   Calls admin(UUID tenant) {
     return new Calls(client, TestIdentity.shared().staff(tenant, "tenant_admin"));
+  }
+
+  int rows(UUID tenant, String table) {
+    return TenantContext.call(
+        tenant,
+        () ->
+            transactions.execute(
+                begun ->
+                    database.sql("select count(*) from " + table).query(Integer.class).single()));
   }
 
   Calls platform() {

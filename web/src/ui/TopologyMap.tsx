@@ -37,6 +37,10 @@ const SMALLEST_NAME = 26
 const WIDEST_NAME = 14
 const STEP = 1.4
 
+function fontsFor(names: string) {
+  return Promise.allSettled([400, 600].map((weight) => document.fonts.load(`${String(weight)} ${String(onMap.part)}px ${onMap.font}`, names)))
+}
+
 function styleOf(look: Look) {
   const own = color[look]
   return [
@@ -139,8 +143,8 @@ export function TopologyMap({ label, parts, lines, chosen, onChoose }: TopologyM
   useEffect(() => {
     let isGone = false
     let made: Core | undefined
-    import('cytoscape').then(
-      ({ default: cytoscape }) => {
+    Promise.all([import('cytoscape'), fontsFor(parts.map((part) => part.label).join(''))]).then(
+      ([{ default: cytoscape }]) => {
         if (isGone || !place.current) return
         made = cytoscape({
           container: place.current,

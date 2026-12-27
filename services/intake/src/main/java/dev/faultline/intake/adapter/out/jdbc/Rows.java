@@ -1,5 +1,9 @@
 package dev.faultline.intake.adapter.out.jdbc;
 
+import dev.faultline.intake.domain.AuthProtocol;
+import dev.faultline.intake.domain.KeyExtension;
+import dev.faultline.intake.domain.Login;
+import dev.faultline.intake.domain.PrivacyProtocol;
 import dev.faultline.platform.web.Problems;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -20,6 +24,15 @@ final class Rows {
   static @Nullable Instant momentOrNull(ResultSet row, String column) throws SQLException {
     OffsetDateTime moment = row.getObject(column, OffsetDateTime.class);
     return moment == null ? null : moment.toInstant();
+  }
+
+  static Login login(ResultSet row) throws SQLException {
+    return new Login(
+        row.getString("name"),
+        row.getString("user_name"),
+        AuthProtocol.valueOf(row.getString("auth_proto")),
+        PrivacyProtocol.valueOf(row.getString("priv_proto")),
+        KeyExtension.valueOf(row.getString("key_extension")));
   }
 
   static void unlessTaken(Runnable write) {

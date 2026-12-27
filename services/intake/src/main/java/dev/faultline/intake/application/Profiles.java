@@ -80,6 +80,9 @@ public class Profiles {
         TenantContext.current().orElseThrow(),
         after,
         isRekeyed ? Optional.of(passphrases) : Optional.empty());
+    if (isRekeyed || !login.named("").equals(before.login().named(""))) {
+      store.forgetKeys(id);
+    }
     audit.record(
         "credential-profile.changed",
         OBJECT,
