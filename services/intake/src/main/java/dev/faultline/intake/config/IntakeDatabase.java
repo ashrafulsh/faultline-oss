@@ -19,7 +19,9 @@ class IntakeDatabase {
     return new VaultColumns(
         List.of(
             new Column("credential_profile", "auth_secret_enc"),
-            new Column("credential_profile", "priv_secret_enc")));
+            new Column("credential_profile", "priv_secret_enc"),
+            new Column("engine_key", "auth_key_enc"),
+            new Column("engine_key", "priv_key_enc")));
   }
 
   @Bean(defaultCandidate = false, destroyMethod = "close")
@@ -29,6 +31,20 @@ class IntakeDatabase {
     HikariDataSource login = ExtraLogin.of(url, "intake_platform", password, "platform-reader", 2);
     login.setMinimumIdle(0);
     return login;
+  }
+
+  @Bean(defaultCandidate = false, destroyMethod = "close")
+  HikariDataSource registryDatabase(
+      @Value("${spring.datasource.url}") String url,
+      @Value("${postgres_intake_registry}") String password) {
+    HikariDataSource login = ExtraLogin.of(url, "intake_registry", password, "registry-reader", 1);
+    login.setMinimumIdle(0);
+    return login;
+  }
+
+  @Bean(defaultCandidate = false)
+  JdbcTransactionManager registryTransactions(BeanFactory beans) {
+    return ExtraLogin.transactions(beans, "registryDatabase");
   }
 
   @Bean(defaultCandidate = false)

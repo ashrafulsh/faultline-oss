@@ -115,3 +115,47 @@ groups:
         annotations:
           summary: 'Entries of {{ $labels.service_name }} do not fit or wait for their seal.'
           runbook: docs/runbooks/audit-chain.md
+      - uid: device-not-in-window
+        title: Device rejected, not in time window
+        condition: over
+        data:
+          - refId: value
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: value
+              instant: true
+              expr: >-
+                max(faultline_intake_suspect_sources{reason="not_in_window"})
+          - refId: over
+            datasourceUid: __expr__
+            model: { refId: over, type: threshold, expression: value, conditions: [{ evaluator: { type: gt, params: [0] } }] }
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels: { severity: warning }
+        annotations:
+          summary: '{{ $values.value.Value }} devices send messages with an old clock.'
+          runbook: docs/runbooks/device-not-in-window.md
+      - uid: device-wrong-key
+        title: Device rejected, wrong key
+        condition: over
+        data:
+          - refId: value
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: value
+              instant: true
+              expr: >-
+                max(faultline_intake_suspect_sources{reason="bad_digest"})
+          - refId: over
+            datasourceUid: __expr__
+            model: { refId: over, type: threshold, expression: value, conditions: [{ evaluator: { type: gt, params: [0] } }] }
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels: { severity: warning }
+        annotations:
+          summary: '{{ $values.value.Value }} devices send messages with a wrong key.'
+          runbook: docs/runbooks/device-wrong-key.md

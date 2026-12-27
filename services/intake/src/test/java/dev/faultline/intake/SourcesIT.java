@@ -19,16 +19,12 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
-import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 @ExtendWith(OutputCaptureExtension.class)
 class SourcesIT extends RegistryTest {
 
   @Autowired private Sources sources;
-  @Autowired private JdbcClient database;
-  @Autowired private TransactionTemplate transactions;
 
   @Test
   void f08T11_engineBelongsToTheFirstOperatorWhateverTheOtherSends() {

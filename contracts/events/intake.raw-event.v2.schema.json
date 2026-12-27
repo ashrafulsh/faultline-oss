@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "One message of a registered event source",
+  "type": "object",
+  "required": [
+    "messageId",
+    "tenantId",
+    "sourceId",
+    "elementId",
+    "trust",
+    "channel",
+    "receivedAt",
+    "sourceTime",
+    "sourceSeq",
+    "repeatCount",
+    "firstReceivedAt",
+    "truncated",
+    "snmp"
+  ],
+  "properties": {
+    "messageId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "tenantId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "sourceId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "elementId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid",
+      "description": "The network element the source belongs to"
+    },
+    "trust": {
+      "enum": [
+        "HIGH",
+        "LOW"
+      ],
+      "description": "LOW for version 2c and SHA-1"
+    },
+    "channel": {
+      "enum": [
+        "SNMP_TRAP"
+      ]
+    },
+    "receivedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "sourceTime": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "description": "The time the device names; traps name none"
+    },
+    "sourceSeq": {
+      "type": "object",
+      "description": "The restarts of the device and its time since the last one in hundredths of a second",
+      "properties": {
+        "boots": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "ticks": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      }
+    },
+    "repeatCount": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "firstReceivedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "truncated": {
+      "type": "boolean",
+      "description": "The message had more than 64 values or 32 KiB"
+    },
+    "snmp": {
+      "type": "object",
+      "description": "The trap and its values without sysUpTime and snmpTrapOID",
+      "required": [
+        "trapOid",
+        "varbinds"
+      ],
+      "properties": {
+        "trapOid": {
+          "type": "string"
+        },
+        "varbinds": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "required": [
+              "oid",
+              "type",
+              "value"
+            ],
+            "properties": {
+              "oid": {
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "Integer32",
+                  "Counter32",
+                  "Gauge32",
+                  "TimeTicks",
+                  "Counter64",
+                  "IpAddress",
+                  "ObjectIdentifier",
+                  "OctetString",
+                  "OctetStringHex",
+                  "Opaque",
+                  "Null"
+                ]
+              },
+              "value": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

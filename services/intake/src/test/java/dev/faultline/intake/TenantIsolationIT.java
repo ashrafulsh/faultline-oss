@@ -1,13 +1,19 @@
 package dev.faultline.intake;
 
 import dev.faultline.intake.application.AddressRanges;
+import dev.faultline.intake.application.ClockStore;
+import dev.faultline.intake.application.ClockStore.Heard;
+import dev.faultline.intake.application.KeyStore;
+import dev.faultline.intake.application.KeyStore.Made;
 import dev.faultline.intake.application.Profiles;
 import dev.faultline.intake.application.SourceStore.Element;
 import dev.faultline.intake.application.Sources;
 import dev.faultline.intake.domain.AddressRange;
 import dev.faultline.intake.domain.AuthProtocol;
+import dev.faultline.intake.domain.EngineClock;
 import dev.faultline.intake.domain.EngineId;
 import dev.faultline.intake.domain.KeyExtension;
+import dev.faultline.intake.domain.LocalKeys;
 import dev.faultline.intake.domain.Login;
 import dev.faultline.intake.domain.Passphrases;
 import dev.faultline.intake.domain.PrivacyProtocol;
@@ -15,7 +21,9 @@ import dev.faultline.intake.domain.SourceChannel;
 import dev.faultline.intake.domain.SourcePlan;
 import dev.faultline.platform.tenancy.TenantContext;
 import dev.faultline.platformtest.TenantIsolation;
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.ContextConfiguration;
@@ -27,6 +35,8 @@ class TenantIsolationIT extends TenantIsolation {
   @Autowired private Profiles profiles;
   @Autowired private Sources sources;
   @Autowired private AddressRanges ranges;
+  @Autowired private KeyStore keys;
+  @Autowired private ClockStore clocks;
   @Autowired private TransactionOperations transactions;
 
   @Override
@@ -48,18 +58,28 @@ class TenantIsolationIT extends TenantIsolation {
                   .id();
           UUID element = UUID.randomUUID();
           sources.learn(List.of(new Element(element, name, null, null, "installed", 1)));
-          sources.create(
-              new SourcePlan(
-                  name,
-                  SourceChannel.SNMP_TRAP,
-                  profile,
-                  null,
-                  element,
-                  new EngineId(RegistryTest.engine()),
-                  null,
-                  null,
-                  true,
-                  null));
+          EngineId engine = new EngineId(RegistryTest.engine());
+          UUID source =
+              sources
+                  .create(
+                      new SourcePlan(
+                          name,
+                          SourceChannel.SNMP_TRAP,
+                          profile,
+                          null,
+                          element,
+                          engine,
+                          null,
+                          null,
+                          true,
+                          null))
+                  .id();
+          keys.keep(
+              tenant,
+              List.of(
+                  new Made(profile, 1, engine, "nms", new LocalKeys(new byte[32], new byte[16]))));
+          clocks.keep(
+              tenant, Map.of(engine, new Heard(source, new EngineClock(1, 1, 1, Instant.now()))));
           ranges.replace(
               AddressRange.tag(ranges.ofThisTenant()),
               List.of(tenant.equals(VELDMARK) ? "10.211.7.0/25" : "10.211.7.128/25"));

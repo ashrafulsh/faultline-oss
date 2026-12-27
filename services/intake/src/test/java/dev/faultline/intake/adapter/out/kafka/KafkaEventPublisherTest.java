@@ -8,6 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+import dev.faultline.intake.application.IntakeCounts;
 import dev.faultline.intake.application.LossReport;
 import dev.faultline.platform.telemetry.Traces;
 import java.time.Clock;
@@ -35,7 +36,11 @@ class KafkaEventPublisherTest {
   void publisher() {
     publisher =
         new KafkaEventPublisher(
-            kafka, JsonMapper.shared(), new LossReport(mock(Clock.class)), Traces.NONE);
+            kafka,
+            JsonMapper.shared(),
+            new LossReport(mock(Clock.class)),
+            Traces.NONE,
+            mock(IntakeCounts.class));
   }
 
   @Test

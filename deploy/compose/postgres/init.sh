@@ -49,7 +49,9 @@ for service in "${services[@]}"; do
   runtime_login "fl_$service" "${service}_relay"
   runtime_login "fl_$service" "${service}_seal"
 done
-role intake_platform
-runtime_login fl_intake intake_platform
+for login in platform registry; do
+  role "intake_$login"
+  runtime_login fl_intake "intake_$login"
+done
 role keycloak_owner
 database fl_keycloak keycloak_owner

@@ -21,5 +21,7 @@ public interface ProfileStore {
 
   void replace(UUID tenant, CredentialProfile profile, Optional<Passphrases> passphrases);
 
+  void forgetKeys(UUID id);
+
   void remove(UUID id);
 }

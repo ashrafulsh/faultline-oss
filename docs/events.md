@@ -17,6 +17,26 @@ A line exactly as a device sent it.
 | `rawText` | string, at most 8,192 characters | yes |  |
 | `truncated` | boolean | yes | The line was longer than rawText may be |
 
+## `intake.raw-event.v2`
+
+One message of a registered event source.
+
+| Field | Kind | Always there | |
+|---|---|---|---|
+| `messageId` | uuid | yes |  |
+| `tenantId` | uuid | yes |  |
+| `sourceId` | uuid | yes |  |
+| `elementId` | uuid or empty | yes | The network element the source belongs to |
+| `trust` | one of `HIGH`, `LOW` | yes | LOW for version 2c and SHA-1 |
+| `channel` | one of `SNMP_TRAP` | yes |  |
+| `receivedAt` | date-time | yes |  |
+| `sourceTime` | date-time or empty | yes | The time the device names; traps name none |
+| `sourceSeq` | object | yes | The restarts of the device and its time since the last one in hundredths of a second |
+| `repeatCount` | integer | yes |  |
+| `firstReceivedAt` | date-time | yes |  |
+| `truncated` | boolean | yes | The message had more than 64 values or 32 KiB |
+| `snmp` | object | yes | The trap and its values without sysUpTime and snmpTrapOID |
+
 ## `inventory.relation-changed.v1`
 
 Two parts of the network were joined or taken apart: the whole state, the newest version counts.

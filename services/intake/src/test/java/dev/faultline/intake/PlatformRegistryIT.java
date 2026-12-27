@@ -121,7 +121,7 @@ class PlatformRegistryIT extends RegistryTest {
   }
 
   @Test
-  void loginOfThePlatformReadsTheOwnersAndNothingElse() {
+  void loginOfThePlatformReadsTheOwnersAndTheQuarantineAndNothingElse() {
     JdbcClient platform = JdbcClient.create(platformLogin);
     TransactionTemplate transactions = new TransactionTemplate(platformTransactions);
 
@@ -139,7 +139,9 @@ class PlatformRegistryIT extends RegistryTest {
                     .query(String.class)
                     .list());
 
-    assertThat(rights).containsExactly("engine_owner SELECT");
+    assertThat(rights)
+        .containsExactly(
+            "engine_owner SELECT", "quarantined_event DELETE", "quarantined_event SELECT");
   }
 
   @Test

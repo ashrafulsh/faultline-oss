@@ -5,6 +5,7 @@ import dev.faultline.intake.application.SourceStore;
 import dev.faultline.intake.domain.Binding;
 import dev.faultline.intake.domain.Binding.Scheme;
 import dev.faultline.intake.domain.EngineId;
+import dev.faultline.intake.domain.EngineOwner;
 import dev.faultline.intake.domain.EventSource;
 import dev.faultline.intake.domain.SourceChannel;
 import dev.faultline.intake.domain.SourcePlan;
@@ -214,6 +215,26 @@ class JdbcSourceStore implements SourceStore {
   @Override
   public void remove(UUID id) {
     database.sql("delete from event_source where id = ?").param(id).update();
+  }
+
+  @Override
+  public List<EngineOwner> unused(Instant ownedBefore, int most) {
+    return database
+        .sql(
+            """
+            select engine_id, tenant_id, source_id, created_at from engine_owner
+             where first_authenticated_at is null and created_at < ? order by created_at limit ?
+            """)
+        .params(Timestamp.from(ownedBefore), most)
+        .query(
+            (row, number) ->
+                new EngineOwner(
+                    EngineId.of(row.getBytes("engine_id")),
+                    row.getObject("tenant_id", UUID.class),
+                    row.getObject("source_id", UUID.class),
+                    Rows.moment(row, "created_at"),
+                    null))
+        .list();
   }
 
   @Override

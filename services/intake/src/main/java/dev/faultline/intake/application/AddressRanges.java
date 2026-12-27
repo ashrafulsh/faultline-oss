@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,11 +25,14 @@ public class AddressRanges {
   private final RangeStore store;
   private final TenantDirectory tenants;
   private final Audit audit;
+  private final ApplicationEventPublisher events;
 
-  AddressRanges(RangeStore store, TenantDirectory tenants, Audit audit) {
+  AddressRanges(
+      RangeStore store, TenantDirectory tenants, Audit audit, ApplicationEventPublisher events) {
     this.store = store;
     this.tenants = tenants;
     this.audit = audit;
+    this.events = events;
   }
 
   record Seen(List<String> ranges) {
@@ -61,6 +65,7 @@ public class AddressRanges {
           Seen.of(before),
           Seen.of(wanted),
           null);
+      events.publishEvent(new RegistryChanged());
     }
     return store.all();
   }

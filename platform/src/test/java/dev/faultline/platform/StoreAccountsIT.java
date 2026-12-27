@@ -69,6 +69,8 @@ class StoreAccountsIT {
     "intake_platform, fl_inventory",
     "intake_app, fl_fault",
     "intake_platform, fl_fault",
+    "intake_registry, fl_inventory",
+    "intake_registry, fl_fault",
     "fault_app, fl_keycloak"
   })
   void f03T10_loginOfAServiceCannotOpenAnotherDatabase(String login, String database)
