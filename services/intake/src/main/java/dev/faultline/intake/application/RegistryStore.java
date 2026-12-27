@@ -19,7 +19,6 @@ public interface RegistryStore {
   record Engine(
       Sender sender,
       SourceChannel channel,
-      UUID binding,
       EngineId engine,
       Instant ownedSince,
       @Nullable EngineClock clock,

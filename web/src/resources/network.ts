@@ -8,9 +8,9 @@ interface Page<Item> {
   nextCursor: string | null
 }
 
-export function useChanged() {
+export function useChanged(service = INVENTORY) {
   const client = useQueryClient()
-  return () => client.invalidateQueries({ predicate: ({ queryKey: [path] }) => typeof path === 'string' && path.startsWith(INVENTORY) })
+  return () => client.invalidateQueries({ predicate: ({ queryKey: [path] }) => typeof path === 'string' && path.startsWith(service) })
 }
 
 export function useMore<Item>(key: readonly unknown[], load: (cursor: string | undefined, signal: AbortSignal) => Promise<Page<Item>>) {
@@ -34,5 +34,6 @@ export function useSendOnce<Wanted, Made>(send: (wanted: Wanted, headers: { 'Ide
     onSuccess: () => {
       sent.current = undefined
     },
+    gcTime: 0,
   })
 }

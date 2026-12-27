@@ -26,14 +26,14 @@ public class EngineClocks {
   private final DeviceClocks live;
   private final ClockStore store;
   private final Sources sources;
-  private final RejectionWatch watch;
+  private final SourceTraffic traffic;
   private final Map<EngineId, Sender> heard = new ConcurrentHashMap<>();
 
-  EngineClocks(DeviceClocks live, ClockStore store, Sources sources, RejectionWatch watch) {
+  EngineClocks(DeviceClocks live, ClockStore store, Sources sources, SourceTraffic traffic) {
     this.live = live;
     this.store = store;
     this.sources = sources;
-    this.watch = watch;
+    this.traffic = traffic;
   }
 
   public void heard(EngineLogin login) {
@@ -44,7 +44,7 @@ public class EngineClocks {
     EngineId engine = sources.resetEngineTime(source);
     heard.remove(engine);
     live.forget(engine);
-    watch.forget(source);
+    traffic.forgetRejections(source);
   }
 
   @PreDestroy

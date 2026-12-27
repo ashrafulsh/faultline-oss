@@ -5,14 +5,24 @@ import dev.faultline.intake.adapter.in.web.generated.EventSourceChange;
 import dev.faultline.intake.adapter.in.web.generated.EventSourcePage;
 import dev.faultline.intake.adapter.in.web.generated.LoginGeneration;
 import dev.faultline.intake.adapter.in.web.generated.NewEventSource;
+import dev.faultline.intake.adapter.in.web.generated.RejectionReason;
 import dev.faultline.intake.adapter.in.web.generated.SourceChannel;
+import dev.faultline.intake.adapter.in.web.generated.SourceProfile;
+import dev.faultline.intake.adapter.in.web.generated.SourceProfilePage;
+import dev.faultline.intake.adapter.in.web.generated.SourceRejection;
 import dev.faultline.intake.adapter.in.web.generated.SourceUser;
 import dev.faultline.intake.adapter.in.web.generated.SourcesApi;
 import dev.faultline.intake.adapter.in.web.generated.Trust;
 import dev.faultline.intake.application.EngineClocks;
+import dev.faultline.intake.application.LiveRegistry;
 import dev.faultline.intake.application.Position;
+import dev.faultline.intake.application.Profiles;
+import dev.faultline.intake.application.SourceTraffic;
+import dev.faultline.intake.application.SourceTraffic.Latest;
+import dev.faultline.intake.application.SourceTraffic.Rejected;
 import dev.faultline.intake.application.Sources;
 import dev.faultline.intake.domain.Binding;
+import dev.faultline.intake.domain.CredentialProfile;
 import dev.faultline.intake.domain.EngineId;
 import dev.faultline.intake.domain.SourcePlan;
 import dev.faultline.platform.identity.Permission;
@@ -31,10 +41,21 @@ class EventSourceController implements SourcesApi {
 
   private final Sources sources;
   private final EngineClocks clocks;
+  private final Profiles profiles;
+  private final SourceTraffic traffic;
+  private final LiveRegistry registry;
 
-  EventSourceController(Sources sources, EngineClocks clocks) {
+  EventSourceController(
+      Sources sources,
+      EngineClocks clocks,
+      Profiles profiles,
+      SourceTraffic traffic,
+      LiveRegistry registry) {
     this.sources = sources;
     this.clocks = clocks;
+    this.profiles = profiles;
+    this.traffic = traffic;
+    this.registry = registry;
   }
 
   @Override
@@ -47,8 +68,7 @@ class EventSourceController implements SourcesApi {
             limit,
             last -> Pages.placeOf(last.plan().name(), last.id()));
     return ResponseEntity.ok(
-        new EventSourcePage(
-            page.items().stream().map(EventSourceController::shown).toList(), page.nextCursor()));
+        new EventSourcePage(page.items().stream().map(this::shown).toList(), page.nextCursor()));
   }
 
   @Override
@@ -112,6 +132,24 @@ class EventSourceController implements SourcesApi {
     return ResponseEntity.noContent().build();
   }
 
+  @Override
+  @RequiresPermission(Permission.SOURCE_MANAGE)
+  public ResponseEntity<SourceProfilePage> listSourceProfiles(
+      Integer limit, @Nullable String cursor) {
+    Pages<CredentialProfile> page =
+        Pages.of(
+            profiles.page(
+                Pages.after(cursor, Position.START, Fields::position), Pages.oneMoreThan(limit)),
+            limit,
+            last -> Pages.placeOf(last.login().name(), last.id()));
+    return ResponseEntity.ok(
+        new SourceProfilePage(
+            page.items().stream()
+                .map(profile -> new SourceProfile(profile.id(), profile.login().name()))
+                .toList(),
+            page.nextCursor()));
+  }
+
   private static dev.faultline.intake.domain.@Nullable SourceChannel channel(
       @Nullable SourceChannel channel) {
     return Fields.same(dev.faultline.intake.domain.SourceChannel.class, channel);
@@ -128,7 +166,7 @@ class EventSourceController implements SourcesApi {
     return wanted;
   }
 
-  private static ResponseEntity<EventSource> answer(
+  private ResponseEntity<EventSource> answer(
       HttpStatus status, dev.faultline.intake.domain.EventSource source) {
     return ResponseEntity.status(status).eTag(Versions.tag(source.version())).body(shown(source));
   }
@@ -138,8 +176,11 @@ class EventSourceController implements SourcesApi {
         LoginGeneration.valueOf(binding.generation().name()), binding.user(), binding.seenAt());
   }
 
-  private static EventSource shown(dev.faultline.intake.domain.EventSource source) {
+  private EventSource shown(dev.faultline.intake.domain.EventSource source) {
     SourcePlan plan = source.plan();
+    Latest latest = traffic.of(source);
+    Rejected rejected = latest.rejected();
+    EngineId own = registry.ownEngine();
     return new EventSource(
         source.id(),
         plan.name(),
@@ -149,6 +190,7 @@ class EventSourceController implements SourcesApi {
         plan.elementId(),
         plan.engineId() == null ? null : plan.engineId().hex(),
         source.informUser(),
+        source.informUser() == null || own == null ? null : own.hex(),
         source.bindings().stream()
             .filter(Binding::isSigned)
             .map(EventSourceController::shown)
@@ -157,6 +199,12 @@ class EventSourceController implements SourcesApi {
         Trust.valueOf(source.trust().name()),
         plan.enabled(),
         plan.expectedIntervalSeconds(),
+        latest.event(),
+        latest.eventsPerMinute(),
+        rejected == null
+            ? null
+            : new SourceRejection(rejected.at(), RejectionReason.valueOf(rejected.reason().name())),
+        latest.isClockSuspect(),
         source.version(),
         source.createdAt(),
         source.updatedAt());

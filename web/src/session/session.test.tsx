@@ -86,7 +86,7 @@ test('a platform administrator gets no page of an operator', async () => {
 })
 
 test('a person whose role has no page yet is told so', async () => {
-  session = () => answer(200, { ...ROOT, permissions: ['quarantine:manage'] })
+  session = () => answer(200, { ...ROOT, permissions: ['hub:manage'] })
   open('/')
 
   expect(await screen.findByText('There is no page for your role yet')).toBeTruthy()

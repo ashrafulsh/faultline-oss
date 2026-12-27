@@ -77,9 +77,8 @@ class RejectionWatchTest {
 
   private static EngineLogin device(String engine) {
     return new EngineLogin(
-        new Sender(UUID.randomUUID(), UUID.randomUUID(), null),
+        new Sender(UUID.randomUUID(), UUID.randomUUID(), null, UUID.randomUUID()),
         SourceChannel.SNMP_TRAP,
-        UUID.randomUUID(),
         new EngineId(engine),
         Instant.EPOCH,
         null,

@@ -79,6 +79,10 @@ public class RejectionWatch {
         .count();
   }
 
+  synchronized boolean isSuspect(UUID source, Rejection reason) {
+    return isSuspect(new Watched(source, reason));
+  }
+
   private boolean isSuspect(Watched watched) {
     Limit limit = LIMITS.get(watched.reason());
     Deque<Instant> times = latest.get(watched);

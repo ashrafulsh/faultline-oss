@@ -44,7 +44,7 @@ public class LiveRegistry {
   private final Clock clock;
   private final AtomicBoolean changed = new AtomicBoolean();
   private Instant loadedAt = Instant.MIN;
-  private @Nullable EngineId own;
+  private volatile @Nullable EngineId own;
   private @Nullable Consumer<Registry> follower;
 
   LiveRegistry(
@@ -60,6 +60,10 @@ public class LiveRegistry {
     this.own = own;
     follower.accept(load());
     this.follower = follower;
+  }
+
+  public @Nullable EngineId ownEngine() {
+    return own;
   }
 
   @TransactionalEventListener
@@ -123,7 +127,6 @@ public class LiveRegistry {
                 new EngineLogin(
                     engine.sender(),
                     engine.channel(),
-                    engine.binding(),
                     engine.engine(),
                     engine.ownedSince(),
                     engine.clock() == null ? null : engine.clock().at(now),
@@ -144,6 +147,10 @@ public class LiveRegistry {
 
   private static Made made(Engine engine, LocalKeys keys) {
     return new Made(
-        engine.binding(), engine.profile(), engine.profileVersion(), engine.engine(), keys);
+        engine.sender().binding(),
+        engine.profile(),
+        engine.profileVersion(),
+        engine.engine(),
+        keys);
   }
 }

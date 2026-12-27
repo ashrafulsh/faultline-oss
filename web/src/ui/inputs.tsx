@@ -27,15 +27,12 @@ export function Choice({ options, ...rest }: ChoiceProps) {
   return <Select<string> showSearch={{ optionFilterProp: 'label' }} options={options.map((option) => (typeof option === 'string' ? { value: option, label: option } : option))} {...rest} />
 }
 
-interface SearchPickProps {
-  label: string
-  options: readonly { value: string; label: string }[]
+interface SearchProps {
   isLoading?: boolean
-  onSearch?: (text: string) => void
-  onPick: (value: string) => void
+  onSearch?: ((text: string) => void) | undefined
 }
 
-export function SearchPick({ label, options, isLoading = false, onSearch, onPick }: SearchPickProps) {
+function useSearch({ isLoading = false, onSearch }: SearchProps) {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(
     () => () => {
@@ -47,15 +44,33 @@ export function SearchPick({ label, options, isLoading = false, onSearch, onPick
     clearTimeout(timer.current)
     timer.current = setTimeout(() => onSearch?.(text), SETTLE_MILLIS)
   }
+  return {
+    showSearch: onSearch ? { filterOption: false as const, onSearch: settle } : { optionFilterProp: 'label' },
+    loading: isLoading,
+    notFoundContent: isLoading ? 'Searching' : 'Nothing found',
+  }
+}
+
+type SearchChoiceProps = SearchProps & Omit<ComponentProps<typeof Select<string>>, 'showSearch' | 'loading' | 'notFoundContent' | 'onSearch'>
+
+export function SearchChoice({ isLoading = false, onSearch, ...rest }: SearchChoiceProps) {
+  return <Select<string> allowClear {...useSearch({ isLoading, onSearch })} {...rest} />
+}
+
+interface SearchPickProps extends SearchProps {
+  label: string
+  options: readonly { value: string; label: string }[]
+  onPick: (value: string) => void
+}
+
+export function SearchPick({ label, options, isLoading = false, onSearch, onPick }: SearchPickProps) {
   return (
     <Select<string>
       aria-label={label}
       placeholder={label}
       className="fl-search-pick"
       value={null}
-      showSearch={onSearch ? { filterOption: false, onSearch: settle } : { optionFilterProp: 'label' }}
-      loading={isLoading}
-      notFoundContent={isLoading ? 'Searching' : 'Nothing found'}
+      {...useSearch({ isLoading, onSearch })}
       options={[...options]}
       onChange={onPick}
     />

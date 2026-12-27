@@ -1,6 +1,6 @@
 package dev.faultline.intake.application;
 
-import dev.faultline.intake.domain.EngineLogin;
+import dev.faultline.intake.domain.Sender;
 import dev.faultline.platform.tenancy.TenantContext;
 import jakarta.annotation.PreDestroy;
 import java.time.Clock;
@@ -33,8 +33,8 @@ public class SeenUsers {
     this.clock = clock;
   }
 
-  void heard(EngineLogin login) {
-    seen.put(login.binding(), new Seen(login.sender().tenant(), clock.instant()));
+  void heard(Sender sender) {
+    seen.put(sender.binding(), new Seen(sender.tenant(), clock.instant()));
   }
 
   @PreDestroy

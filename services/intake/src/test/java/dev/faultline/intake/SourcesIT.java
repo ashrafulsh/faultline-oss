@@ -9,6 +9,7 @@ import dev.faultline.intake.application.Sources;
 import dev.faultline.intake.domain.SourceChannel;
 import dev.faultline.intake.domain.SourcePlan;
 import dev.faultline.platform.tenancy.TenantContext;
+import dev.faultline.platformtest.TestIdentity;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -259,6 +260,21 @@ class SourcesIT extends RegistryTest {
         admin.post(Calls.SOURCES, without(trap("NR-AGG-03", profile, engine()), "engineId")),
         "validation",
         "/engineId");
+  }
+
+  @Test
+  void engineerPicksAProfileByItsNameAndLearnsNothingElse() {
+    UUID tenant = operator(false);
+    String profile = profileOf(admin(tenant), "nms");
+    admin(operator(false)).made(Calls.PROFILES, profile("Of another operator"));
+    Calls engineer = new Calls(client, TestIdentity.shared().staff(tenant, "network_engineer"));
+
+    JsonNode found = engineer.get("/api/intake/v1/source-profiles").body().get("items");
+
+    assertThat(found).hasSize(1);
+    assertThat(found.get(0).propertyNames()).containsExactlyInAnyOrder("id", "name");
+    assertThat(found.get(0).get("id").asString()).isEqualTo(profile);
+    assertThat(engineer.get(Calls.PROFILES).status()).isEqualTo(403);
   }
 
   @Test

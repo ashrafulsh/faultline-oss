@@ -6,7 +6,7 @@ import { asFailure, type Failure } from './failure'
 import { Trace } from './StateView'
 
 type Values = Record<string, unknown>
-type Check = (value: unknown) => string | undefined
+type Check = (value: unknown, all: Values) => string | undefined
 
 interface FormPageProps<V extends object> {
   submit: string
@@ -43,8 +43,9 @@ interface FormFieldProps {
 }
 
 export function FormField({ name, label, help, check, hidden = false, children }: FormFieldProps) {
+  const form = Form.useFormInstance<Values>()
   const validator = (_rule: unknown, value: unknown) => {
-    const fault = check?.(value)
+    const fault = check?.(value, form.getFieldsValue())
     return fault ? Promise.reject(new Error(fault)) : Promise.resolve()
   }
   return (

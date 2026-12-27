@@ -232,6 +232,26 @@ paths:
         "415": { $ref: "#/components/responses/NotJson" }
         "422": { $ref: "#/components/responses/NotPossible" }
         "503": { $ref: "#/components/responses/Away" }
+  /api/intake/v1/source-profiles:
+    get:
+      operationId: listSourceProfiles
+      tags: [Sources]
+      summary: The names of the credential profiles that a source can use
+      x-permission: source:manage
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SourceProfilePage" }
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "422": { $ref: "#/components/responses/NothingToFind" }
+        "503": { $ref: "#/components/responses/Away" }
   /api/intake/v1/sources/{id}:
     parameters:
       - $ref: "#/components/parameters/Id"
@@ -635,7 +655,7 @@ components:
         expectedIntervalSeconds: { type: [integer, "null"], format: int32, minimum: 30, maximum: 86400, description: How often at least something should arrive }
     EventSource:
       type: object
-      required: [id, name, channel, profileId, pollProfileId, elementId, engineId, informUser, users, v2cAddress, trust, enabled, expectedIntervalSeconds, version, createdAt, updatedAt]
+      required: [id, name, channel, profileId, pollProfileId, elementId, engineId, informUser, informEngineId, users, v2cAddress, trust, enabled, expectedIntervalSeconds, lastEventAt, eventsPerMinute, lastRejection, clockSuspect, version, createdAt, updatedAt]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -645,6 +665,7 @@ components:
         elementId: { type: [string, "null"], format: uuid }
         engineId: { type: [string, "null"] }
         informUser: { type: [string, "null"], description: The user name to set on a device that sends informs }
+        informEngineId: { type: [string, "null"], description: Our engine ID, for a device that sends informs and does not ask for it itself }
         users:
           type: array
           description: The users that may sign for this source; two while its login changes
@@ -653,9 +674,37 @@ components:
         trust: { $ref: "#/components/schemas/Trust" }
         enabled: { type: boolean }
         expectedIntervalSeconds: { type: [integer, "null"], format: int32 }
+        lastEventAt: { type: [string, "null"], format: date-time, description: When an event of this source was accepted last }
+        eventsPerMinute: { type: integer, format: int32, description: About how many events were accepted in the last minute }
+        lastRejection: { oneOf: [{ $ref: "#/components/schemas/SourceRejection" }, { type: "null" }] }
+        clockSuspect: { type: boolean, description: "The clock of the device seems to be reset, so its messages count as recorded ones" }
         version: { type: integer, format: int32 }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+    RejectionReason:
+      type: string
+      enum: [UNKNOWN_ENGINE, UNKNOWN_USER, BAD_DIGEST, NOT_IN_WINDOW, DECRYPT, UNSUPPORTED_LEVEL, MALFORMED, UNREGISTERED]
+    SourceRejection:
+      type: object
+      description: The last message with the engine ID or the made user of this source that was not accepted; anybody can send one
+      required: [at, reason]
+      properties:
+        at: { type: string, format: date-time }
+        reason: { $ref: "#/components/schemas/RejectionReason" }
+    SourceProfile:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+    SourceProfilePage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/SourceProfile" }
+        nextCursor: { type: [string, "null"] }
     SourceUser:
       type: object
       required: [generation, userName, seenAt]

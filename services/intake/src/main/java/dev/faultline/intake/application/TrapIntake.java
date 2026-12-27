@@ -25,7 +25,7 @@ public class TrapIntake {
   private final EventPublisher publisher;
   private final EngineClocks clocks;
   private final SeenUsers users;
-  private final RejectionWatch watch;
+  private final SourceTraffic traffic;
   private final Quarantine quarantine;
   private final IntakeCounts counts;
   private final Clock clock;
@@ -34,14 +34,14 @@ public class TrapIntake {
       EventPublisher publisher,
       EngineClocks clocks,
       SeenUsers users,
-      RejectionWatch watch,
+      SourceTraffic traffic,
       Quarantine quarantine,
       IntakeCounts counts,
       Clock clock) {
     this.publisher = publisher;
     this.clocks = clocks;
     this.users = users;
-    this.watch = watch;
+    this.traffic = traffic;
     this.quarantine = quarantine;
     this.counts = counts;
     this.clock = clock;
@@ -49,7 +49,6 @@ public class TrapIntake {
 
   public void signed(EngineLogin login, int boots, Long ticks, Cut content) {
     clocks.heard(login);
-    users.heard(login);
     publish(
         login.sender(),
         login.trust(),
@@ -60,7 +59,6 @@ public class TrapIntake {
   }
 
   public void signedInform(EngineLogin login, Long ticks, Cut content, Receipt answer) {
-    users.heard(login);
     publish(
         login.sender(),
         login.trust(),
@@ -83,6 +81,8 @@ public class TrapIntake {
       Cut content,
       Receipt receipt) {
     Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+    users.heard(sender);
+    traffic.heard(sender.source());
     counts.received(channel.name());
     publisher.publish(
         new SourceEvent(
@@ -104,17 +104,18 @@ public class TrapIntake {
 
   public void rejected(Rejection reason, Optional<EngineLogin> login) {
     counts.rejected(reason);
-    login.ifPresent(known -> watch.rejected(known, reason));
+    login.ifPresent(known -> traffic.rejected(known, reason));
   }
 
   public void unknownSigner(
       Rejection reason,
+      Optional<EngineLogin> login,
       String address,
       SourceChannel channel,
       EngineId engine,
       String user,
       byte[] sample) {
-    counts.rejected(reason);
+    rejected(reason, login);
     quarantine.put(address, channel, engine.hex() + "/" + user, reason, sample);
   }
 
