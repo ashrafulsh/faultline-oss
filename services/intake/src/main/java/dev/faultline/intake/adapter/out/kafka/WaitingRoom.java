@@ -43,6 +43,10 @@ final class WaitingRoom<T> {
     return seat.guest();
   }
 
+  synchronized void open() {
+    closed = false;
+  }
+
   synchronized void close() {
     closed = true;
     notifyAll();

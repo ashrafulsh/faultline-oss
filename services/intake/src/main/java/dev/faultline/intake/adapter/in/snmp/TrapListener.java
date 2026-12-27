@@ -110,6 +110,7 @@ public class TrapListener implements SmartLifecycle, CommandResponder {
     socket = null;
     try {
       if (open != null) {
+        dispatcher.removeTransportMapping(open);
         open.close();
       }
     } catch (IOException ignored) {

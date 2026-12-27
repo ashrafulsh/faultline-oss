@@ -85,6 +85,7 @@ class KafkaEventPublisher implements EventPublisher, SmartLifecycle {
 
   @Override
   public void start() {
+    waiting.open();
     sender = Thread.ofPlatform().name("raw-events").start(this::send);
   }
 

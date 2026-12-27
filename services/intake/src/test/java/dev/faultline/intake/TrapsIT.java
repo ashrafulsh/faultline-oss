@@ -33,6 +33,7 @@ import org.snmp4j.smi.OctetString;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.context.ConfigurableApplicationContext;
 import tools.jackson.databind.JsonNode;
 
 @ExtendWith(OutputCaptureExtension.class)
@@ -40,6 +41,21 @@ class TrapsIT extends ListenerTest {
 
   @Autowired private ClockStore clocks;
   @Autowired private USM trapUsm;
+  @Autowired private ConfigurableApplicationContext service;
+
+  @Test
+  void trapsArriveAgainAfterAPauseOfTheService() throws Exception {
+    String engine = engine();
+    String source = source(admin(operator(false)), profile("Core routers"), engine);
+    byte[] message = Signer.standard(engine).linkDown(1, 1_000);
+    arrives(source, message);
+
+    service.pause();
+    service.restart();
+    records.of(source).clear();
+
+    arrives(source, message);
+  }
 
   @Test
   void f08T02_signedTrapArrivesUnderItsOperatorWithItsValues() throws Exception {
