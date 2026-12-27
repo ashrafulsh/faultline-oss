@@ -12,7 +12,7 @@ Many operators share one address that receives events. Each event has to end up 
 
 **One engine ID, one source.** `engine_owner` has the engine ID as its key over all operators. The user name is not part of it, because the receiver keeps one clock per engine ID: a second operator with a user of its own on the same engine ID could push that clock forward and lock the real device out.
 
-**Names of our own for INFORM.** In an INFORM the engine ID is ours and the same for every device, so only the user name is left to tell operators apart. We make that name.
+**Names of our own for INFORM.** In an INFORM the engine ID is ours and the same for every device, so only the user name is left to tell operators apart. We make that name. It counts for INFORMs only, and the user of a device that sends traps counts for traps only. Our own engine ID cannot be registered as the one of a device.
 
 **Addresses only where nothing else exists.** Version 2c and plain syslog prove nothing. They are off until the operator allows them, need an address inside a range that the platform gave to that operator, and their events carry the trust `LOW`.
 
