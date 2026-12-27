@@ -36,3 +36,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - `scripts/seed.sh` loads the invented networks of Veldmark Telecom and Ostrel Fiber through the same import.
 - Each change of the inventory is a message on Kafka that keeps only the newest state; a resource removed seven days ago leaves an empty message.
 - `scripts/sim.sh` breaks the invented network on purpose: 19 stories with recorded truth, from one cut fibre to a storm of 60,000 alarms. The simulator answers SNMP polls for 220 devices and sends traps, informs, syslog, VES events and performance files.
+- Devices are registered as event sources with an encrypted login. Signed SNMP traps and informs of registered devices are accepted, an INFORM is answered only after Kafka has the event, and messages of everybody else are kept apart in a quarantine.
+- The login of a device can be changed over up to 14 days in which both the old and the new one are good.
+- Syslog lines of RFC 5424 and RFC 3164 are taken apart into their fields. Only a registered host name at its registered address counts; the line of a stranger, or of somebody who writes in a device's name from another address, goes to the quarantine.
+
+### Changed
+
+- The syslog port is no longer published on the computer, because Docker replaces the address of the sender. `scripts/seed.sh devices` registers one device, and `scripts/sim.sh syslog` sends its lines.
+- Pages write out signs that a browser would hide, such as terminal codes and marks that turn the direction of a text.

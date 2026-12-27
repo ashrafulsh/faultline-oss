@@ -2,7 +2,7 @@
 
 Faultline is an operations support system for telecom networks: it takes what network devices report, and is being built to turn it into alarms with a known cause, an affected service and a person who works on it.
 
-**State**: under construction. One thin path works end to end: a syslog line arrives over UDP, travels through Kafka, is stored in Postgres and shows in the browser. Everything else arrives one pull request at a time, and [CHANGELOG.md](CHANGELOG.md) says what is there.
+**State**: under construction. Devices are registered and send signed traps, informs and syslog lines. One thin path works end to end: a line of a registered device arrives over UDP, travels through Kafka, is stored in Postgres and shows in the browser. Everything else arrives one pull request at a time, and [CHANGELOG.md](CHANGELOG.md) says what is there.
 
 > **Do not expose it.** It speaks HTTP without encryption and starts with invented logins. Every port is bound to `127.0.0.1`; keep it that way.
 
@@ -15,13 +15,19 @@ git clone https://github.com/ashrafulsh/faultline-oss.git && cd faultline-oss
 scripts/up.sh core
 ```
 
-Open <http://localhost:21100> and sign in. `scripts/passwords.sh` shows one invented login per role; `mira.holt` is an operator and needs no one-time code. Then send a line to the syslog port:
+Register one device of the invented network and open <http://localhost:21100>:
 
 ```
-printf '<34>1 2027-01-01T00:00:00Z demo app - - - hello' | nc -u -w1 127.0.0.1 21131
+scripts/seed.sh devices
 ```
 
-It is on the page within a few seconds.
+Sign in. `scripts/passwords.sh` shows one invented login per role; `mira.holt` is an operator and needs no one-time code. Then let the device say something:
+
+```
+scripts/sim.sh syslog NR-ACC-010 "link flap"
+```
+
+It is on the page within a few seconds. Lines of senders that nobody registered go to a quarantine: [connect a device](docs/connect-a-device.md).
 
 `up.sh` checks memory and ports first, makes random passwords in `secrets/`, builds the images, and returns when every container is healthy. If something is missing it says so in one line and starts nothing. With Java 25 and Node 24 on the machine the build uses them, otherwise it runs in containers. `scripts/down.sh` stops the stack and keeps its data; `--delete-data` removes the data too.
 
@@ -30,7 +36,7 @@ It is on the page within a few seconds.
 | Service | Port | Job |
 |---|---|---|
 | gateway | 21100 | the only entry for browsers: signs people in, serves the pages |
-| intake | 21131/udp | listens to the network |
+| intake | none | listens to the network of the devices |
 | inventory | none | knows the operators and their settings |
 | fault | none | keeps what arrived |
 | simnet | 21140 | a test tool, no part of the product: plays the network of two invented operators |
@@ -41,8 +47,8 @@ Two more follow. Why they are separate: [ADR-002](docs/adr/002-services.md). Who
 
 ```
 scripts/sql.sh fault "select received_at, body from slice_event order by id desc limit 5"
-scripts/topic.sh intake.raw-event.v1 1
-scripts/topic.sh intake.raw-event.v1.dlt.fault-normaliser 5
+scripts/topic.sh intake.raw-event.v3 1
+scripts/topic.sh intake.raw-event.v3.dlt.fault-normaliser 5
 scripts/queue.sh list
 scripts/redis.sh --scan --pattern 'fl:sess:*'
 ```
@@ -77,7 +83,8 @@ cd e2e && npm ci --ignore-scripts && npx playwright install chromium && npm test
 
 - The settings of an operator are stored and sent to every service. The features that follow them (SNMP, tickets, paging) are not built yet.
 - While Kafka is down, `intake` drops what arrives and logs how much it dropped. Lines that the system threw away before `intake` could read them are not in that number yet.
-- Syslog over UDP has no login and can be forged. It is meant for a closed device network.
+- Syslog over UDP has no login. Whoever can send from the address of a device can write in its name, so its events count as low trust. It is meant for a closed device network.
+- The listeners are reachable only from the two device networks of the stack, where the simulator stands. Docker replaces the sender's address of anything that comes through a published port, and without that address no syslog line can be tied to its device.
 - All data in this repository is invented.
 
 ## Licence

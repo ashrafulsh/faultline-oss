@@ -26,18 +26,20 @@ Backups made before this still need the old key.
 - An engine ID belongs to one source of one operator, whatever the user name. Engine IDs are no secret, so somebody could register a foreign one. A platform administrator finds the holder with `GET /api/intake/v1/engine-owners?engineId=` and takes it away with `DELETE /api/intake/v1/engine-owners/{engineId}` and a reason.
 - A source for INFORM gets a user name made by us. Two operators may use the same user name for their devices; for an INFORM this name alone tells them apart.
 - Version 2c and SHA-1 need the setting `allowLegacySnmp` of the operator. A version 2c device also needs an address inside the ranges that a platform administrator gave to the operator (`/api/intake/v1/tenant-source-ranges/{tenantId}`). The ranges of two operators cannot overlap.
+- A syslog source is a host name at an address inside those ranges. The address is compared again for each line.
 - An engine ID that sent no signed message within 7 days after it was registered is given free again, with an entry in the audit.
 
 ## What the listener refuses
 | Reason | Meaning |
 |---|---|
 | `unknown_engine`, `unknown_user` | Nobody registered this engine ID, or not with this user |
-| `unregistered` | Version 2c with a community and address that belong together nowhere, or an address outside the ranges of the operator |
+| `unregistered` | Version 2c with a community and address that belong together nowhere, or an address outside the ranges of the operator. For syslog: a host name that nobody registered, or no host name at all |
+| `address_mismatch` | A syslog line with a host name that is registered at another address |
 | `bad_digest`, `decrypt` | The keys do not fit |
 | `not_in_window` | The clock of the message is more than 150 seconds behind, or its restart counter went backwards |
 | `unsupported_level` | Not signed and encrypted |
 | `malformed` | No message of SNMP, or no trap |
 
-Each refusal is counted in `faultline_intake_rejected_total`. The first three also go to the quarantine for 30 days: the address, the names and the first 2,048 bytes, at most 10 a minute from one address and 1,000 a minute in all. A message of version 2c is kept without its bytes, because the community stands in them in clear. A platform administrator reads the list with `GET /api/intake/v1/quarantine`.
+Each refusal is counted in `faultline_intake_rejected_total`. The first three and `address_mismatch` also go to the quarantine for 30 days: the address, the names and the first 2,048 bytes, at most 10 a minute from one address and 1,000 a minute in all. A message of version 2c is kept without its bytes, because the community stands in them in clear. A platform administrator reads the list with `GET /api/intake/v1/quarantine`.
 
 Why it is made this way: [ADR-015](../adr/015-who-a-device-is.md) and [ADR-003](../adr/003-snmp-library.md).

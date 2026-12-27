@@ -64,7 +64,7 @@ function NewSource() {
         <FormPage<Typed>
           submit="Add event source"
           saved="Event source added."
-          initial={{ channel: 'SNMP_TRAP', enabled: true }}
+          initial={{ channel: 'SNMP_TRAP', enabled: true, syslog: { zone: 'UTC' } }}
           onSave={async (typed) => {
             const made = await create.mutateAsync(writtenOf(typed))
             await changed()

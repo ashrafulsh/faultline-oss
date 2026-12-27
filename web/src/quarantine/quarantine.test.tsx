@@ -88,6 +88,18 @@ test('a kept message shows its first bytes and who holds its engine', async () =
   expect(await drawer.findByRole('heading', { name: 'Veldmark Telecom holds this engine ID' })).toBeTruthy()
 })
 
+test('a kept syslog line is shown as text and not looked up as an engine', async () => {
+  const line = Buffer.from('<34>1 - NR-ACC-010 - - - - up \u202E').toString('hex')
+  intake(held, { ...EVENT, channel: 'SYSLOG_UDP', identity: 'NR-ACC-010', reason: 'ADDRESS_MISMATCH', sample: line })
+  open('/admin/quarantine')
+  await userEvent.click(await screen.findByText('10.9.0.7'))
+  const drawer = within(await screen.findByRole('dialog', { name: 'Message from 10.9.0.7' }))
+
+  expect(await drawer.findByText('<34>1 - NR-ACC-010 - - - - up <U+202E>')).toBeTruthy()
+  expect(drawer.getByText('Its host name is registered at another address')).toBeTruthy()
+  expect(server.mock.calls.filter(([url]) => String(url).includes('engine'))).toEqual([])
+})
+
 test('a message that comes while the page is open shows without a reload', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   const kept: object[] = []

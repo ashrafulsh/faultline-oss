@@ -4,10 +4,13 @@ import { expect, test, type Page } from '@playwright/test'
 import { fitsEverywhere } from './fits.ts'
 import { COLUMNS, importFile } from './network.ts'
 import { giveCode, givePassword, LONG_ENOUGH_FOR_TWO_CODES, NOBODY } from './people.ts'
+import { sendSyslog } from './syslog.ts'
 
 const DEVICE = 'NR-AGG-03'
 const STRANGER = 'NR-AGG-04'
+const TALKER = 'NR-ACC-011'
 const REGISTRY_READ_MILLIS = 20_000
+const WRITTEN_MILLIS = 1_500
 
 test.use({ storageState: NOBODY })
 test.setTimeout(3 * LONG_ENOUGH_FOR_TWO_CODES)
@@ -117,4 +120,51 @@ test('a platform administrator finds the message of a device that nobody registe
   await page.getByLabel('Who holds this engine ID?').fill(engineOf(STRANGER))
   await expect(page.getByText('No operator holds this engine ID')).toBeVisible()
   await fitsEverywhere(page)
+})
+
+test('the lines of a registered device arrive, and the same name from elsewhere is kept apart', async ({ page }) => {
+  const mark = Date.now().toString(36)
+  const name = `SPEAKER-${mark}`
+  await open(page, '/admin/sources?new=yes', 'petra.noor')
+  await page.getByLabel('Name', { exact: true }).fill(name)
+  await page.getByLabel('Kind of message').click()
+  await page.getByText('Syslog', { exact: true }).last().click()
+  await page.getByLabel('Host name in the lines').fill(TALKER)
+  await page.getByLabel('Address of the device').fill('10.211.7.10')
+  await fitsEverywhere(page)
+  await page.getByRole('button', { name: 'Add event source' }).click()
+  const drawer = page.getByRole('dialog', { name, exact: true })
+  await drawer.getByRole('button', { name: 'Test' }).click()
+  await expect(drawer.getByText('Waiting for an event of this device')).toBeVisible()
+  await expect(async () => {
+    sendSyslog(TALKER, `up ${mark}`)
+    await expect(drawer.getByText('Event received')).toBeVisible({ timeout: 4_000 })
+  }).toPass({ timeout: REGISTRY_READ_MILLIS })
+  await fitsEverywhere(page)
+
+  await drawer.getByRole('tab', { name: 'Change' }).click()
+  await drawer.getByLabel('Address of the device').fill('10.211.7.11')
+  await fitsEverywhere(page)
+  await drawer.getByRole('button', { name: 'Save source' }).click()
+  await expect(drawer.getByText('Source saved.')).toBeVisible()
+
+  await page.context().clearCookies()
+  await open(page, '/admin/quarantine', 'root.platform')
+  const kept = page.getByRole('dialog', { name: 'Message from 10.211.7.10' })
+  await expect(async () => {
+    sendSyslog(TALKER, `forged ${mark}`)
+    await page.waitForTimeout(WRITTEN_MILLIS)
+    await page.goto('/admin/quarantine')
+    await page.getByText(TALKER, { exact: true }).first().click()
+    await expect(kept.getByText(`forged ${mark}`)).toBeVisible({ timeout: 2_000 })
+  }).toPass({ timeout: REGISTRY_READ_MILLIS, intervals: [2_000] })
+  await expect(kept.getByText('Its host name is registered at another address')).toBeVisible()
+  await fitsEverywhere(page)
+  await page.context().clearCookies()
+
+  await open(page, '/admin/sources', 'petra.noor')
+  await page.getByText(name, { exact: true }).click()
+  await drawer.getByRole('button', { name: 'Remove source' }).click()
+  await page.getByRole('dialog', { name: `Remove source: ${name}` }).getByRole('button', { name: 'Remove source' }).click()
+  await expect(drawer).toBeHidden()
 })

@@ -96,6 +96,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: "24", cache: npm, cache-dependency-path: "*/package-lock.json" }
       - run: scripts/up.sh core --no-build
+      - run: scripts/seed.sh devices
       - run: |
           npm --prefix e2e ci --ignore-scripts --no-fund
           (cd e2e && npx playwright install --with-deps --only-shell chromium && npm test)

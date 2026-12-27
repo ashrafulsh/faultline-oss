@@ -60,7 +60,6 @@ services:
       IDENTITY_KEYS: http://keycloak:8080/realms/faultline/protocol/openid-connect/certs
     secrets: [postgres_intake_owner, postgres_intake_app, postgres_intake_relay, postgres_intake_seal, postgres_intake_platform, postgres_intake_registry, kafka_intake, { source: intake_kek_1, target: kek-1 }]
     mem_limit: 512m
-    ports: ["127.0.0.1:21131:5514/udp"]
     networks:
       devices: { ipv4_address: 10.211.7.20 }
       devices-ostrel: { ipv4_address: 10.211.7.148 }

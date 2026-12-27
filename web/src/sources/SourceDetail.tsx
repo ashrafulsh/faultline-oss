@@ -69,7 +69,7 @@ function Steps({ source }: { source: EventSource }) {
 
 function Details({ source }: { source: EventSource }) {
   const rejection = rejectionOf(source)
-  const { lastEventAt, eventsPerMinute, trust, engineId, informEngineId, v2cAddress } = source
+  const { lastEventAt, eventsPerMinute, trust, engineId, informEngineId, v2cAddress, syslog } = source
   return (
     <>
       <Facts
@@ -81,6 +81,7 @@ function Details({ source }: { source: EventSource }) {
           ...(engineId ? { 'Engine ID': <IdText id={engineId} whole /> } : {}),
           ...(informEngineId ? { 'Engine ID of Faultline': <IdText id={informEngineId} whole /> } : {}),
           ...(v2cAddress ? { 'Version 2c from': v2cAddress } : {}),
+          ...(syslog ? { 'Host name in the lines': syslog.host, Address: syslog.address, 'Time zone': syslog.zone } : {}),
         }}
       />
       {rejection ? (
