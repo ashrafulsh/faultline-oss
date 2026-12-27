@@ -159,3 +159,25 @@ groups:
         annotations:
           summary: '{{ $values.value.Value }} devices send messages with a wrong key.'
           runbook: docs/runbooks/device-wrong-key.md
+      - uid: login-change-overdue
+        title: Change of a device login never ended
+        condition: over
+        data:
+          - refId: value
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: value
+              instant: true
+              expr: >-
+                max(faultline_intake_rotations_overdue)
+          - refId: over
+            datasourceUid: __expr__
+            model: { refId: over, type: threshold, expression: value, conditions: [{ evaluator: { type: gt, params: [0] } }] }
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels: { severity: warning }
+        annotations:
+          summary: '{{ $values.value.Value }} logins have had two users for more than 14 days.'
+          runbook: docs/runbooks/login-change-overdue.md

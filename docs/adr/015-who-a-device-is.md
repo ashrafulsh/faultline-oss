@@ -14,6 +14,8 @@ Many operators share one address that receives events. Each event has to end up 
 
 **Names of our own for INFORM.** In an INFORM the engine ID is ours and the same for every device, so only the user name is left to tell operators apart. We make that name. It counts for INFORMs only, and the user of a device that sends traps counts for traps only. Our own engine ID cannot be registered as the one of a device.
 
+**Two users while a login changes.** The receiver knows one key per engine and user, so new passphrases always come with a new user name. For up to 14 days a source has both users, and we note when each was last seen. A person ends the change. When that would lock devices out, the answer is a refusal that names them, until the person says it is meant. The change can also be given up, which keeps the old user.
+
 **Addresses only where nothing else exists.** Version 2c and plain syslog prove nothing. They are off until the operator allows them, need an address inside a range that the platform gave to that operator, and their events carry the trust `LOW`.
 
 **The refusal does not name the other side.** An engine ID or address that is taken gives 409 without saying by whom. A platform administrator can look it up.
