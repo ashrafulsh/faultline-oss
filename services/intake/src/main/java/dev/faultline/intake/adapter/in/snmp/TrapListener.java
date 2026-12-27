@@ -18,7 +18,6 @@ import dev.faultline.intake.domain.SourceChannel;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.net.InetAddress;
 import java.net.SocketException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -161,7 +160,7 @@ public class TrapListener implements SmartLifecycle, CommandResponder {
       isMisplaced = false;
       decode.run();
       if (!isAnswered) {
-        explain(address(sender.getInetAddress()), copy);
+        explain(AddressRange.sender(sender.getInetAddress()), copy);
       }
     }
   }
@@ -183,7 +182,8 @@ public class TrapListener implements SmartLifecycle, CommandResponder {
             : Receipt.NONE;
     Long ticks = Varbinds.ticks(message).orElse(null);
     if (event.getMessageProcessingModel() == MessageProcessingModel.MPv2c) {
-      String address = address(((UdpAddress) (Address) event.getPeerAddress()).getInetAddress());
+      String address =
+          AddressRange.sender(((UdpAddress) (Address) event.getPeerAddress()).getInetAddress());
       String community = new String(event.getSecurityName(), StandardCharsets.UTF_8);
       registry
           .version2c(community, address)
@@ -300,10 +300,6 @@ public class TrapListener implements SmartLifecycle, CommandResponder {
               ? Rejection.UNSUPPORTED_LEVEL
               : isDecoded ? Rejection.MALFORMED : Rejection.DECRYPT;
     };
-  }
-
-  private static String address(InetAddress address) {
-    return AddressRange.canonical(address.getHostAddress().replaceFirst("%.*", "")).orElseThrow();
   }
 
   private static String name(byte[] user) {

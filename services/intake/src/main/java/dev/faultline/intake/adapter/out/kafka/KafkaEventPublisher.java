@@ -3,7 +3,6 @@ package dev.faultline.intake.adapter.out.kafka;
 import dev.faultline.intake.application.EventPublisher;
 import dev.faultline.intake.application.IntakeCounts;
 import dev.faultline.intake.application.LossReport;
-import dev.faultline.intake.domain.RawEvent;
 import dev.faultline.intake.domain.SourceEvent;
 import dev.faultline.platform.messaging.Headers;
 import dev.faultline.platform.telemetry.Traces;
@@ -11,10 +10,8 @@ import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -37,9 +34,8 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 class KafkaEventPublisher implements EventPublisher, SmartLifecycle {
 
-  static final String TOPIC = "intake.raw-event.v1";
+  static final String TOPIC = "intake.raw-event.v3";
   static final long MOST_HELD_BYTES = 32L * 1024 * 1024;
-  static final String SOURCE_EVENTS = "intake.raw-event.v2";
 
   private static final int BEFORE_THE_LISTENERS = DEFAULT_PHASE - 1;
   private static final Duration LONGEST_GOODBYE = Duration.ofSeconds(10);
@@ -124,49 +120,17 @@ class KafkaEventPublisher implements EventPublisher, SmartLifecycle {
   }
 
   @Override
-  public void publish(RawEvent event) {
-    counts.received(event.protocol().name());
-    offer(
-        TOPIC,
-        "1",
-        event.tenantId() + ":dev",
-        event.messageId(),
-        event.tenantId(),
-        event.receivedAt(),
-        json.writeValueAsString(event),
-        Receipt.NONE);
-  }
-
-  @Override
   public void publish(SourceEvent event, Receipt receipt) {
-    offer(
-        SOURCE_EVENTS,
-        "2",
-        event.tenantId() + ":" + event.sourceId(),
-        event.messageId(),
-        event.tenantId(),
-        event.receivedAt(),
-        json.writeValueAsString(event),
-        receipt);
-  }
-
-  private void offer(
-      String topic,
-      String version,
-      String key,
-      UUID message,
-      UUID tenant,
-      Instant receivedAt,
-      String content,
-      Receipt receipt) {
-    ProducerRecord<String, String> record = new ProducerRecord<>(topic, key, content);
+    String content = json.writeValueAsString(event);
+    ProducerRecord<String, String> record =
+        new ProducerRecord<>(TOPIC, event.tenantId() + ":" + event.sourceId(), content);
     Headers.write(
         record,
-        message,
-        tenant,
+        event.messageId(),
+        event.tenantId(),
         "raw-event",
-        Map.of(Headers.SCHEMA_VERSION, version, Headers.OCCURRED_AT, receivedAt.toString()));
-    String trace = traces.ofRawEvent(topic);
+        Map.of(Headers.SCHEMA_VERSION, "3", Headers.OCCURRED_AT, event.receivedAt().toString()));
+    String trace = traces.ofRawEvent(TOPIC);
     if (trace != null) {
       record.headers().add(Traces.HEADER, trace.getBytes(StandardCharsets.US_ASCII));
     }

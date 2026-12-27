@@ -10,7 +10,8 @@ public enum Rejection {
   DECRYPT,
   UNSUPPORTED_LEVEL,
   MALFORMED,
-  UNREGISTERED;
+  UNREGISTERED,
+  ADDRESS_MISMATCH;
 
   public String word() {
     return name().toLowerCase(Locale.ROOT);

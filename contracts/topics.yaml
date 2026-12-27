@@ -11,6 +11,12 @@ topics:
     days: 3
     readers:
       fault: [fault-normaliser]
+  - name: intake.raw-event.v3
+    owner: intake
+    partitions: 12
+    days: 3
+    readers:
+      fault: [fault-normaliser]
   - name: intake.source-status.v1
     owner: intake
     partitions: 3

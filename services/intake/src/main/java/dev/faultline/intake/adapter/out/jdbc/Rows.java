@@ -47,7 +47,7 @@ final class Rows {
         throw Problems.refusal(
             HttpStatus.CONFLICT,
             "binding-taken",
-            "This engine ID, or this community with this address, belongs to a source already.");
+            "This engine ID, or this community or host name with this address, belongs to a source already.");
       }
       throw taken;
     }

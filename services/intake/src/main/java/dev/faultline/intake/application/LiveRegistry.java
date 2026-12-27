@@ -45,6 +45,7 @@ public class LiveRegistry {
   private final AtomicBoolean changed = new AtomicBoolean();
   private Instant loadedAt = Instant.MIN;
   private volatile @Nullable EngineId own;
+  private volatile Registry current = Registry.EMPTY;
   private @Nullable Consumer<Registry> follower;
 
   LiveRegistry(
@@ -58,12 +59,16 @@ public class LiveRegistry {
 
   public synchronized void follow(EngineId own, Consumer<Registry> follower) {
     this.own = own;
-    follower.accept(load());
+    use(follower);
     this.follower = follower;
   }
 
   public @Nullable EngineId ownEngine() {
     return own;
+  }
+
+  Registry current() {
+    return current;
   }
 
   @TransactionalEventListener
@@ -78,11 +83,17 @@ public class LiveRegistry {
       return;
     }
     try {
-      follower.accept(load());
+      use(follower);
     } catch (DataAccessException | TransactionException away) {
       changed.set(true);
       LOG.warn("the event sources of a moment ago stay in use: {}", away.toString());
     }
+  }
+
+  private void use(Consumer<Registry> follower) {
+    Registry loaded = load();
+    follower.accept(loaded);
+    current = loaded;
   }
 
   private Registry load() {
@@ -102,7 +113,7 @@ public class LiveRegistry {
             .filter(entry -> legacy.contains(entry.getValue().tenant()))
             .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     loadedAt = now;
-    return new Registry(logins, communities, found.ranges());
+    return new Registry(logins, communities, found.syslog(), found.ranges());
   }
 
   private List<EngineLogin> withKeys(List<Engine> engines, Instant now) {

@@ -131,6 +131,18 @@ abstract class RegistryTest {
         true);
   }
 
+  static Map<String, Object> syslog(String name, String host, String address) {
+    return Map.of(
+        "name",
+        name,
+        "channel",
+        "SYSLOG_UDP",
+        "syslog",
+        Map.of("host", host, "address", address),
+        "enabled",
+        true);
+  }
+
   static Map<String, Object> with(Map<String, Object> body, Map<String, Object> more) {
     Map<String, Object> all = new HashMap<>(body);
     all.putAll(more);

@@ -109,6 +109,57 @@ class SourcesIT extends RegistryTest {
   }
 
   @Test
+  void f09T08_syslogSourceIsAHostAtAnAddressOfTheOperator() {
+    UUID tenant = operator(false);
+    Calls admin = admin(tenant);
+    String mine = block();
+    setRanges(tenant, List.of(mine + "0/24"));
+    Map<String, Object> wanted = syslog("NR-ACC-010", "NR-ACC-010", mine + "7");
+
+    JsonNode made = admin.made(Calls.SOURCES, wanted);
+
+    assertThat(made.get("trust").asString()).isEqualTo("LOW");
+    assertThat(made.get("syslog"))
+        .isEqualTo(
+            Calls.JSON.valueToTree(
+                Map.of("host", "nr-acc-010", "address", mine + "7", "zone", "UTC")));
+    assertThat(binding(tenant)).isEqualTo("nr-acc-010@" + mine + "7");
+    refused(
+        admin.post(Calls.SOURCES, syslog("NR-ACC-011", "nr-acc-011", "192.0.2.7")),
+        "address-not-yours",
+        "/syslog/address");
+    refused(
+        admin.post(Calls.SOURCES, syslog("NR-ACC-011", "nr-acc-010", mine + "7")),
+        409,
+        "binding-taken");
+    refused(admin.post(Calls.SOURCES, without(wanted, "syslog")), "validation", "/syslog");
+
+    String path = path(made);
+    Map<String, Object> lisbon =
+        with(
+            wanted,
+            Map.of(
+                "syslog",
+                Map.of("host", "nr-acc-010", "address", mine + "8", "zone", "Europe/Lisbon")));
+    Answer changed = admin.put(path, "\"1\"", lisbon);
+    assertThat(changed.status()).as(changed.body().toString()).isEqualTo(200);
+    assertThat(changed.body().get("syslog").get("zone").asString()).isEqualTo("Europe/Lisbon");
+    assertThat(binding(tenant)).isEqualTo("nr-acc-010@" + mine + "8");
+    assertThat(
+            admin.get("/api/intake/v1/audit-events?objectId=" + made.get("id").asString()).body())
+        .asString()
+        .contains("nr-acc-010@" + mine + "8 Europe/Lisbon");
+
+    setRanges(tenant, List.of());
+    refused(
+        admin.put(path, "\"2\"", with(lisbon, Map.of("name", "NR-ACC-012"))),
+        "address-not-yours",
+        "/syslog/address");
+    assertThat(admin.put(path, "\"2\"", with(lisbon, Map.of("enabled", false))).tag())
+        .isEqualTo("\"3\"");
+  }
+
+  @Test
   void f08T10_communityComesBackNowhereAndMovesWithItsSource(CapturedOutput output) {
     UUID tenant = operator(true);
     Calls admin = admin(tenant);
@@ -354,7 +405,7 @@ class SourcesIT extends RegistryTest {
 
   private static SourcePlan plan(String name, UUID profile) {
     return new SourcePlan(
-        name, SourceChannel.SNMP_INFORM, profile, null, null, null, null, null, true, null);
+        name, SourceChannel.SNMP_INFORM, profile, null, null, null, null, null, null, true, null);
   }
 
   private static String profileOf(Calls admin, String user) {

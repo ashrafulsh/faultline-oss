@@ -3,19 +3,23 @@ package dev.faultline.intake.adapter.out.jdbc;
 import dev.faultline.intake.application.RegistryStore;
 import dev.faultline.intake.domain.AddressRange;
 import dev.faultline.intake.domain.Binding.Generation;
+import dev.faultline.intake.domain.Binding.Scheme;
 import dev.faultline.intake.domain.EngineClock;
 import dev.faultline.intake.domain.EngineId;
 import dev.faultline.intake.domain.LocalKeys;
 import dev.faultline.intake.domain.Passphrases;
 import dev.faultline.intake.domain.Sender;
 import dev.faultline.intake.domain.SourceChannel;
+import dev.faultline.intake.domain.SyslogSource;
 import dev.faultline.platform.vault.FieldCipher;
 import dev.faultline.platform.vault.FieldCipher.Place;
 import java.nio.charset.StandardCharsets;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.DateTimeException;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -49,13 +53,32 @@ class JdbcRegistryStore implements RegistryStore {
     this.vault = vault;
   }
 
-  private record Community(String binding, Sender sender) {}
+  private record Named(Scheme scheme, String binding, Sender sender, @Nullable ZoneId zone) {
+
+    boolean isIn(Map<UUID, List<AddressRange>> ranges) {
+      String address = binding.substring(binding.lastIndexOf('@') + 1);
+      return ranges.getOrDefault(sender.tenant(), List.of()).stream()
+          .anyMatch(range -> range.contains(address));
+    }
+  }
 
   private record Range(UUID tenant, AddressRange range) {}
 
   @Override
   public Found load(EngineId own) {
-    return new Found(engines(own), communities(), ranges());
+    Map<UUID, List<AddressRange>> ranges = ranges();
+    List<Named> named = named().stream().filter(one -> one.isIn(ranges)).toList();
+    return new Found(
+        engines(own),
+        named.stream()
+            .filter(one -> one.scheme() == Scheme.V2C)
+            .collect(Collectors.toMap(Named::binding, Named::sender)),
+        named.stream()
+            .filter(one -> one.zone() != null)
+            .collect(
+                Collectors.toMap(
+                    Named::binding, one -> new SyslogSource(one.sender(), one.zone()))),
+        ranges);
   }
 
   @Override
@@ -139,23 +162,28 @@ class JdbcRegistryStore implements RegistryStore {
         .toList();
   }
 
-  private Map<String, Sender> communities() {
+  private List<Named> named() {
     return whole(
-            "communities",
-            database
-                .sql(
-                    """
-                    select b.value, b.id as binding_id, s.tenant_id, s.id as source_id, s.element_id
-                      from source_binding b
-                      join event_source s on s.tenant_id = b.tenant_id and s.id = b.source_id
-                     where b.scheme = 'V2C' and s.enabled
-                     limit ?
-                    """)
-                .param(MOST)
-                .query((row, number) -> new Community(row.getString("value"), sender(row)))
-                .list())
-        .stream()
-        .collect(Collectors.toMap(Community::binding, Community::sender));
+        "communities and syslog hosts",
+        database
+            .sql(
+                """
+                select b.scheme, b.value, b.id as binding_id, s.tenant_id, s.id as source_id,
+                       s.element_id, s.syslog_zone
+                  from source_binding b
+                  join event_source s on s.tenant_id = b.tenant_id and s.id = b.source_id
+                 where b.scheme in ('V2C', 'SYSLOG_HOST') and s.enabled
+                 limit ?
+                """)
+            .param(MOST)
+            .query(
+                (row, number) ->
+                    new Named(
+                        Scheme.valueOf(row.getString("scheme")),
+                        row.getString("value"),
+                        sender(row),
+                        zone(row)))
+            .list());
   }
 
   private Map<UUID, List<AddressRange>> ranges() {
@@ -238,6 +266,19 @@ class JdbcRegistryStore implements RegistryStore {
       throws SQLException {
     return new String(
         shown(row, tenant, JdbcProfileStore.TABLE, column, profile), StandardCharsets.UTF_8);
+  }
+
+  private static @Nullable ZoneId zone(ResultSet row) throws SQLException {
+    String zone = row.getString("syslog_zone");
+    try {
+      return zone == null ? null : ZoneId.of(zone);
+    } catch (DateTimeException unknown) {
+      LOG.error(
+          "source {} is left out: {}",
+          row.getObject("source_id", UUID.class),
+          unknown.getMessage());
+      return null;
+    }
   }
 
   private static Sender sender(ResultSet row) throws SQLException {

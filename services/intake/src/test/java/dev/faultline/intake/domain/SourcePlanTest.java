@@ -2,6 +2,7 @@ package dev.faultline.intake.domain;
 
 import static dev.faultline.intake.domain.SourceChannel.SNMP_INFORM;
 import static dev.faultline.intake.domain.SourceChannel.SNMP_TRAP;
+import static dev.faultline.intake.domain.SourceChannel.SYSLOG_UDP;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.faultline.intake.domain.Binding.Generation;
@@ -56,6 +57,43 @@ class SourcePlanTest {
   }
 
   @Test
+  void syslogNeedsAHostAndAnAddressAndNothingOfSnmp() {
+    SyslogOrigin origin = new SyslogOrigin("NR-ACC-010", ADDRESS, null);
+    assertThat(origin).isEqualTo(new SyslogOrigin("nr-acc-010", ADDRESS, "UTC"));
+    assertThat(syslog(origin).faults(false)).isEmpty();
+    assertThat(syslog(null).faults(false)).containsOnlyKeys("syslog");
+    assertThat(syslog(new SyslogOrigin("a@b", "router", "Mars/North")).faults(false))
+        .containsOnlyKeys("syslog/host", "syslog/address", "syslog/zone");
+    assertThat(
+            new SourcePlan(
+                    "NR-ACC-010",
+                    SYSLOG_UDP,
+                    PROFILE,
+                    null,
+                    null,
+                    new EngineId(ENGINE),
+                    ADDRESS,
+                    "invented",
+                    origin,
+                    true,
+                    null)
+                .faults(false))
+        .containsOnlyKeys("profileId", "engineId", "v2cAddress", "v2cCommunity");
+    assertThat(
+            new SourcePlan(
+                    "NR-1", SNMP_INFORM, PROFILE, null, null, null, null, null, origin, true, null)
+                .faults(false))
+        .containsOnlyKeys("syslog");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"", "-", "a b", "a@b", "ä", "a/b"})
+  void hostHasLettersDigitsAndFewSigns(String host) {
+    assertThat(syslog(new SyslogOrigin(host, ADDRESS, null)).faults(false))
+        .containsOnlyKeys("syslog/host");
+  }
+
+  @Test
   void nameAndIntervalHaveLimits() {
     assertThat(named("NR-AGG_03", 30).faults(false)).isEmpty();
     assertThat(named("-NR", 86_400).faults(false)).containsOnlyKeys("name");
@@ -97,16 +135,23 @@ class SourcePlanTest {
         engine == null ? null : new EngineId(engine),
         null,
         null,
+        null,
         true,
         null);
   }
 
   private static SourcePlan v2c(@Nullable String address, @Nullable String community) {
     return new SourcePlan(
-        "NR-AGG-03", SNMP_TRAP, null, null, null, null, address, community, true, null);
+        "NR-AGG-03", SNMP_TRAP, null, null, null, null, address, community, null, true, null);
+  }
+
+  private static SourcePlan syslog(@Nullable SyslogOrigin origin) {
+    return new SourcePlan(
+        "NR-ACC-010", SYSLOG_UDP, null, null, null, null, null, null, origin, true, null);
   }
 
   private static SourcePlan named(String name, @Nullable Integer interval) {
-    return new SourcePlan(name, SNMP_INFORM, PROFILE, null, null, null, null, null, true, interval);
+    return new SourcePlan(
+        name, SNMP_INFORM, PROFILE, null, null, null, null, null, null, true, interval);
   }
 }

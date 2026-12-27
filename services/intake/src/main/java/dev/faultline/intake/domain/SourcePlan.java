@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 public record SourcePlan(
     String name,
@@ -15,6 +16,7 @@ public record SourcePlan(
     EngineId engineId,
     String v2cAddress,
     String v2cCommunity,
+    SyslogOrigin syslog,
     boolean enabled,
     Integer expectedIntervalSeconds) {
 
@@ -43,6 +45,10 @@ public record SourcePlan(
         && Objects.equals(v2cAddress, standing.v2cAddress);
   }
 
+  public boolean onlySwitchesOffTheHostOf(SourcePlan standing) {
+    return !enabled && standing != null && Objects.equals(syslog, standing.syslog);
+  }
+
   public SourcePlan withoutEngine() {
     return new SourcePlan(
         name,
@@ -53,6 +59,7 @@ public record SourcePlan(
         null,
         v2cAddress,
         v2cCommunity,
+        syslog,
         enabled,
         expectedIntervalSeconds);
   }
@@ -69,16 +76,38 @@ public record SourcePlan(
           "name", "must have 1 to 64 letters, digits, - or _ and begin with a letter or digit");
     }
     if (channel == null) {
-      faults.put("channel", "must be SNMP_TRAP or SNMP_INFORM");
+      faults.put("channel", "must be SNMP_TRAP, SNMP_INFORM or SYSLOG_UDP");
     }
-    signature(faults);
-    v2c(faults, keepsACommunity);
+    if (channel == SourceChannel.SYSLOG_UDP) {
+      syslog(faults);
+    } else {
+      signature(faults);
+      v2c(faults, keepsACommunity);
+      if (syslog != null) {
+        faults.put("syslog", "belongs to a source of the channel SYSLOG_UDP");
+      }
+    }
     if (expectedIntervalSeconds != null
         && (expectedIntervalSeconds < SHORTEST_INTERVAL
             || expectedIntervalSeconds > LONGEST_INTERVAL)) {
       faults.put("expectedIntervalSeconds", "must be between 30 and 86,400");
     }
     return faults;
+  }
+
+  private void syslog(Map<String, String> faults) {
+    if (syslog == null) {
+      faults.put("syslog", "give the host name and the address of the device");
+    } else {
+      faults.putAll(syslog.faults());
+    }
+    Stream.of(
+            Map.entry("profileId", profileId != null),
+            Map.entry("engineId", engineId != null),
+            Map.entry("v2cAddress", v2cAddress != null),
+            Map.entry("v2cCommunity", v2cCommunity != null))
+        .filter(Map.Entry::getValue)
+        .forEach(field -> faults.put(field.getKey(), "belongs to SNMP; leave it empty"));
   }
 
   private void signature(Map<String, String> faults) {

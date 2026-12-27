@@ -37,6 +37,10 @@ public record AddressRange(String address, int bits) {
     return literal(address.strip()).map(AddressRange::shown);
   }
 
+  public static String sender(InetAddress address) {
+    return canonical(address.getHostAddress().replaceFirst("%.*", "")).orElseThrow();
+  }
+
   public static int tag(List<AddressRange> ranges) {
     CRC32 sum = new CRC32();
     sum.update(

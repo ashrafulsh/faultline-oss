@@ -16,4 +16,5 @@ public record SourceEvent(
     int repeatCount,
     Instant firstReceivedAt,
     boolean truncated,
-    Snmp snmp) {}
+    Snmp snmp,
+    Syslog syslog) {}

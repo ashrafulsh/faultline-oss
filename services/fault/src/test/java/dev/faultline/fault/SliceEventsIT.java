@@ -45,7 +45,7 @@ import tools.jackson.databind.json.JsonMapper;
 @ContextConfiguration(initializers = FaultServices.class)
 class SliceEventsIT {
 
-  private static final String TOPIC = "intake.raw-event.v1";
+  private static final String TOPIC = "intake.raw-event.v3";
   private static final Supplier<KafkaProducer<String, String>> INTAKE =
       SingletonSupplier.of(() -> LocalService.kafka().producerOf("intake"));
   private static final String EVENTS = "/api/fault/v1/slice-events";
@@ -137,6 +137,28 @@ class SliceEventsIT {
         Arguments.of("x".repeat(8_193), usual),
         Arguments.of("nul \u0000 inside", usual),
         Arguments.of("too far away", "+999999-01-01T00:00:00Z"));
+  }
+
+  @Test
+  void trapHasNoLineToShowAndIsPassedOver() throws Exception {
+    UUID trap = UUID.randomUUID();
+    UUID after = UUID.randomUUID();
+
+    send(
+        json.writeValueAsString(
+            Map.of(
+                "messageId",
+                trap,
+                "receivedAt",
+                "2027-01-01T00:00:00Z",
+                "channel",
+                "SNMP_TRAP",
+                "snmp",
+                Map.of("trapOid", "1.3.6.1.6.3.1.1.5.3", "varbinds", List.of()))));
+    send(message(after, "after the trap"));
+
+    await().atMost(LIMIT).until(() -> rowsWith(after) == 1);
+    assertThat(rowsWith(trap)).isZero();
   }
 
   @Test
@@ -302,7 +324,7 @@ class SliceEventsIT {
             Headers.MESSAGE_ID, id,
             Headers.TENANT_ID, tenant.toString(),
             Headers.TYPE, "raw-event",
-            Headers.SCHEMA_VERSION, "1",
+            Headers.SCHEMA_VERSION, "3",
             Headers.OCCURRED_AT, "2027-01-01T00:00:00Z")
         .forEach((name, value) -> stored.headers().add(name, value.getBytes(UTF_8)));
     INTAKE.get().send(stored).get(20, TimeUnit.SECONDS);
@@ -317,10 +339,10 @@ class SliceEventsIT {
             TENANT,
             "receivedAt",
             "2027-01-01T00:00:00Z",
-            "protocol",
+            "channel",
             "SYSLOG_UDP",
-            "rawText",
-            text,
+            "syslog",
+            Map.of("text", text),
             "truncated",
             false));
   }

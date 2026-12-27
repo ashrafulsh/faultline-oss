@@ -67,9 +67,13 @@ class PollIT {
         .isEmpty();
   }
 
+  @Test
+  void lineWithoutAMessageIsPassedOverWithoutAStatement() {
+    assertThat(tripsFor(List.of(message("", USUAL)))).isEmpty();
+  }
+
   static Stream<Arguments> refusedByTheDatabase() {
     return Stream.of(
-        Arguments.of("", USUAL),
         Arguments.of("x".repeat(8_193), USUAL),
         Arguments.of("nul \\u0000 inside", USUAL),
         Arguments.of("too far away", "+999999-01-01T00:00:00Z"));
@@ -93,11 +97,11 @@ class PollIT {
         id,
         VELDMARK,
         "raw-event",
-        1,
+        3,
         Instant.parse(USUAL),
         VELDMARK + ":dev",
         """
-        {"messageId":"%s","tenantId":"%s","receivedAt":"%s","rawText":"%s"}
+        {"messageId":"%s","tenantId":"%s","receivedAt":"%s","syslog":{"text":"%s"}}
         """
             .formatted(id, VELDMARK, receivedAt, text));
   }
