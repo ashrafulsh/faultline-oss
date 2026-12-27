@@ -201,6 +201,15 @@ test('digits have the same width', async ({ page }) => {
   expect(ones).toBe(eights)
 })
 
+test('map looks the same when its fonts come late', async ({ page }) => {
+  await page.route('**/*.woff2', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1_500))
+    await route.continue()
+  })
+  await open(page, 'map')
+  await expect(page).toHaveScreenshot('map-1440.png', { fullPage: true })
+})
+
 test('without its fonts the page keeps its layout', async ({ page }) => {
   const widths = () =>
     page.evaluate(() => {

@@ -24,3 +24,5 @@ globalThis.matchMedia = (media) => ({
   removeEventListener: () => undefined,
   dispatchEvent: () => false,
 })
+
+Object.defineProperty(document, 'fonts', { value: { load: () => Promise.resolve([]) } })
