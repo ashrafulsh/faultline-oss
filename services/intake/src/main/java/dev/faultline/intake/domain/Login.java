@@ -50,6 +50,10 @@ public record Login(
     return authProtocol == AuthProtocol.SHA_1;
   }
 
+  public Login ofUser(String other) {
+    return new Login(name, other, authProtocol, privacyProtocol, keyExtension);
+  }
+
   public Login named(String other) {
     return new Login(other, userName, authProtocol, privacyProtocol, keyExtension);
   }

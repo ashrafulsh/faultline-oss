@@ -20,6 +20,8 @@ class IntakeDatabase {
         List.of(
             new Column("credential_profile", "auth_secret_enc"),
             new Column("credential_profile", "priv_secret_enc"),
+            new Column("credential_profile", "next_auth_secret_enc"),
+            new Column("credential_profile", "next_priv_secret_enc"),
             new Column("engine_key", "auth_key_enc"),
             new Column("engine_key", "priv_key_enc")));
   }

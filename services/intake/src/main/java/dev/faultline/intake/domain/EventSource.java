@@ -1,7 +1,9 @@
 package dev.faultline.intake.domain;
 
+import dev.faultline.intake.domain.Binding.Generation;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public record EventSource(
@@ -20,8 +22,15 @@ public record EventSource(
   public String informUser() {
     return bindings.stream()
         .filter(binding -> binding.scheme() == Binding.Scheme.INFORM_USER)
+        .filter(binding -> binding.generation() == Generation.CURRENT)
         .map(Binding::value)
         .findFirst()
         .orElse(null);
+  }
+
+  public Optional<Binding> signer(Generation generation) {
+    return bindings.stream()
+        .filter(binding -> binding.isSigned() && binding.generation() == generation)
+        .findFirst();
   }
 }

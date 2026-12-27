@@ -24,6 +24,7 @@ public class TrapIntake {
 
   private final EventPublisher publisher;
   private final EngineClocks clocks;
+  private final SeenUsers users;
   private final RejectionWatch watch;
   private final Quarantine quarantine;
   private final IntakeCounts counts;
@@ -32,12 +33,14 @@ public class TrapIntake {
   TrapIntake(
       EventPublisher publisher,
       EngineClocks clocks,
+      SeenUsers users,
       RejectionWatch watch,
       Quarantine quarantine,
       IntakeCounts counts,
       Clock clock) {
     this.publisher = publisher;
     this.clocks = clocks;
+    this.users = users;
     this.watch = watch;
     this.quarantine = quarantine;
     this.counts = counts;
@@ -46,6 +49,7 @@ public class TrapIntake {
 
   public void signed(EngineLogin login, int boots, Long ticks, Cut content) {
     clocks.heard(login);
+    users.heard(login);
     publish(
         login.sender(),
         login.trust(),
@@ -56,6 +60,7 @@ public class TrapIntake {
   }
 
   public void signedInform(EngineLogin login, Long ticks, Cut content, Receipt answer) {
+    users.heard(login);
     publish(
         login.sender(),
         login.trust(),

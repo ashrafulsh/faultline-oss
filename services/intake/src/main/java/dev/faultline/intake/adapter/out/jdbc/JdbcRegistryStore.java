@@ -2,6 +2,7 @@ package dev.faultline.intake.adapter.out.jdbc;
 
 import dev.faultline.intake.application.RegistryStore;
 import dev.faultline.intake.domain.AddressRange;
+import dev.faultline.intake.domain.Binding.Generation;
 import dev.faultline.intake.domain.EngineClock;
 import dev.faultline.intake.domain.EngineId;
 import dev.faultline.intake.domain.LocalKeys;
@@ -13,6 +14,8 @@ import dev.faultline.platform.vault.FieldCipher.Place;
 import java.nio.charset.StandardCharsets;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -55,6 +58,37 @@ class JdbcRegistryStore implements RegistryStore {
     return new Found(engines(own), communities(), ranges());
   }
 
+  @Override
+  public List<Overdue> overdue(Instant now) {
+    return whole(
+        "logins that change for too long",
+        database
+            .sql(
+                """
+                select p.tenant_id, p.id, count(s.id) as sources,
+                       coalesce((array_agg(s.name order by s.name)
+                                   filter (where s.id is not null))[1:20], '{}') as names
+                  from credential_profile p
+                  left join (event_source s
+                             join source_binding b
+                               on b.tenant_id = s.tenant_id and b.source_id = s.id
+                              and b.generation = 'NEXT' and b.seen_at is null)
+                    on s.tenant_id = p.tenant_id and s.profile_id = p.id
+                 where p.next_until < ?
+                 group by p.tenant_id, p.id
+                 limit ?
+                """)
+            .params(Timestamp.from(now), MOST)
+            .query(
+                (row, number) ->
+                    new Overdue(
+                        row.getObject("tenant_id", UUID.class),
+                        row.getObject("id", UUID.class),
+                        row.getInt("sources"),
+                        List.of((String[]) row.getArray("names").getArray())))
+            .list());
+  }
+
   private List<Engine> engines(EngineId own) {
     return whole(
             "engines",
@@ -62,25 +96,31 @@ class JdbcRegistryStore implements RegistryStore {
                 .sql(
                     """
                     select s.tenant_id, s.id as source_id, s.element_id, s.channel,
-                           b.id as binding_id, e.engine_id,
+                           b.id as binding_id, b.generation, e.engine_id,
                            coalesce(o.created_at, s.created_at) as created_at,
                            t.boots, t.engine_time, t.latest_received, t.seen_at,
                            p.id as profile_id, p.version, p.name, e.user_name, p.auth_proto,
                            p.priv_proto, p.key_extension,
                            k.id as key_id, k.auth_key_enc, k.priv_key_enc,
                            case when k.id is null then p.auth_secret_enc end as auth_secret_enc,
-                           case when k.id is null then p.priv_secret_enc end as priv_secret_enc
+                           case when k.id is null then p.priv_secret_enc end as priv_secret_enc,
+                           case when k.id is null then p.next_auth_secret_enc end
+                             as next_auth_secret_enc,
+                           case when k.id is null then p.next_priv_secret_enc end
+                             as next_priv_secret_enc
                       from event_source s
                       join credential_profile p on p.tenant_id = s.tenant_id and p.id = s.profile_id
                       join source_binding b
                         on b.tenant_id = s.tenant_id and b.source_id = s.id
-                       and b.generation = 'CURRENT' and b.scheme in ('ENGINE_USER', 'INFORM_USER')
+                       and b.scheme in ('ENGINE_USER', 'INFORM_USER')
                       left join engine_owner o
                         on o.tenant_id = s.tenant_id and o.source_id = s.id and o.engine_id <> :own
                       cross join lateral (
                         select case b.scheme when 'INFORM_USER' then :own else o.engine_id end
                                  as engine_id,
-                               case b.scheme when 'INFORM_USER' then b.value else p.user_name end
+                               case when b.scheme = 'INFORM_USER' then b.value
+                                    when b.generation = 'NEXT' then p.next_user_name
+                                    else p.user_name end
                                  as user_name) e
                       left join engine_time t
                         on t.tenant_id = s.tenant_id and t.engine_id = o.engine_id
@@ -151,6 +191,7 @@ class JdbcRegistryStore implements RegistryStore {
     UUID tenant = row.getObject("tenant_id", UUID.class);
     UUID profile = row.getObject("profile_id", UUID.class);
     UUID key = row.getObject("key_id", UUID.class);
+    boolean isNext = Generation.NEXT.name().equals(row.getString("generation"));
     try {
       return new Engine(
           sender(row),
@@ -170,14 +211,16 @@ class JdbcRegistryStore implements RegistryStore {
           key != null
               ? null
               : new Passphrases(
-                  text(shown(row, tenant, JdbcProfileStore.TABLE, JdbcProfileStore.AUTH, profile)),
-                  text(
-                      shown(
-                          row,
-                          tenant,
-                          JdbcProfileStore.TABLE,
-                          JdbcProfileStore.PRIVACY,
-                          profile))));
+                  passphrase(
+                      row,
+                      tenant,
+                      isNext ? JdbcProfileStore.NEXT_AUTH : JdbcProfileStore.AUTH,
+                      profile),
+                  passphrase(
+                      row,
+                      tenant,
+                      isNext ? JdbcProfileStore.NEXT_PRIVACY : JdbcProfileStore.PRIVACY,
+                      profile)));
     } catch (IllegalStateException unreadable) {
       LOG.error(
           "source {} is left out: {}",
@@ -192,8 +235,10 @@ class JdbcRegistryStore implements RegistryStore {
     return vault.decrypt(row.getString(column), new Place(tenant, table, column, id));
   }
 
-  private static String text(byte[] bytes) {
-    return new String(bytes, StandardCharsets.UTF_8);
+  private String passphrase(ResultSet row, UUID tenant, String column, UUID profile)
+      throws SQLException {
+    return new String(
+        shown(row, tenant, JdbcProfileStore.TABLE, column, profile), StandardCharsets.UTF_8);
   }
 
   private static Sender sender(ResultSet row) throws SQLException {

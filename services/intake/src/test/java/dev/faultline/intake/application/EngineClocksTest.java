@@ -60,6 +60,7 @@ class EngineClocksTest {
     return new EngineLogin(
         new Sender(operator, UUID.randomUUID(), null),
         SourceChannel.SNMP_TRAP,
+        UUID.randomUUID(),
         new EngineId("80007ed905%02d".formatted(number)),
         Instant.EPOCH,
         null,

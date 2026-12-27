@@ -123,6 +123,7 @@ public class LiveRegistry {
                 new EngineLogin(
                     engine.sender(),
                     engine.channel(),
+                    engine.binding(),
                     engine.engine(),
                     engine.ownedSince(),
                     engine.clock() == null ? null : engine.clock().at(now),

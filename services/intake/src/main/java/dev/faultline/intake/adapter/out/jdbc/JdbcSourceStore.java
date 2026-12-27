@@ -3,6 +3,7 @@ package dev.faultline.intake.adapter.out.jdbc;
 import dev.faultline.intake.application.Position;
 import dev.faultline.intake.application.SourceStore;
 import dev.faultline.intake.domain.Binding;
+import dev.faultline.intake.domain.Binding.Generation;
 import dev.faultline.intake.domain.Binding.Scheme;
 import dev.faultline.intake.domain.EngineId;
 import dev.faultline.intake.domain.EngineOwner;
@@ -17,7 +18,9 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -36,14 +39,16 @@ class JdbcSourceStore implements SourceStore {
       """
       select s.id, s.name, s.channel, s.profile_id, s.poll_profile_id, s.element_id, s.trust,
              s.enabled, s.expected_interval_s, s.version, s.created_at, s.updated_at, o.engine_id,
-             b.schemes, b.bound
+             b.generations, b.schemes, b.bound, b.seen
         from event_source s
         left join engine_owner o on o.tenant_id = s.tenant_id and o.source_id = s.id
         cross join lateral (
-          select array_agg(scheme order by scheme, value) as schemes,
-                 array_agg(value order by scheme, value) as bound
+          select array_agg(generation order by generation, scheme, value) as generations,
+                 array_agg(scheme order by generation, scheme, value) as schemes,
+                 array_agg(value order by generation, scheme, value) as bound,
+                 array_agg(seen_at order by generation, scheme, value) as seen
             from source_binding
-           where tenant_id = s.tenant_id and source_id = s.id and generation = 'CURRENT') b
+           where tenant_id = s.tenant_id and source_id = s.id) b
       """;
 
   private final JdbcClient database;
@@ -81,6 +86,85 @@ class JdbcSourceStore implements SourceStore {
   }
 
   @Override
+  public List<EventSource> lockAllOf(UUID profile, int most) {
+    database
+        .sql(
+            """
+            select count(*) from (
+              select id from event_source where profile_id = ? order by id for update) locked
+            """)
+        .param(profile)
+        .query(Long.class)
+        .single();
+    return database
+        .sql(SOURCE + "where s.profile_id = ? order by s.name limit ?")
+        .params(profile, most)
+        .query(JdbcSourceStore::source)
+        .list();
+  }
+
+  @Override
+  public void bind(UUID tenant, Map<UUID, Binding> perSource, Instant now) {
+    List<UUID> sources = List.copyOf(perSource.keySet());
+    Rows.unlessTaken(
+        () -> bind(tenant, sources, sources.stream().map(perSource::get).toList(), now));
+  }
+
+  @Override
+  public void keepOnly(UUID profile, Generation kept) {
+    database
+        .sql(
+            """
+            select count(*) from (
+              select b.id from source_binding b
+                join event_source s on s.tenant_id = b.tenant_id and s.id = b.source_id
+               where s.profile_id = ? order by b.id for update of b) locked
+            """)
+        .param(profile)
+        .query(Long.class)
+        .single();
+    database
+        .sql(
+            """
+            delete from source_binding b using event_source s
+             where s.tenant_id = b.tenant_id and s.id = b.source_id and s.profile_id = ?
+               and b.scheme in ('ENGINE_USER', 'INFORM_USER') and b.generation <> ?
+            """)
+        .params(profile, kept.name())
+        .update();
+    if (kept == Generation.NEXT) {
+      database
+          .sql(
+              """
+              update source_binding b set generation = 'CURRENT' from event_source s
+               where s.tenant_id = b.tenant_id and s.id = b.source_id and s.profile_id = ?
+                 and b.generation = 'NEXT'
+              """)
+          .param(profile)
+          .update();
+    }
+  }
+
+  @Override
+  public void seen(Map<UUID, Instant> perBinding) {
+    List<UUID> bindings = List.copyOf(perBinding.keySet());
+    database
+        .sql(
+            """
+            with heard as (
+              select b.id, n.seen
+                from unnest(?::uuid[], ?::timestamptz[]) as n (id, seen)
+                join source_binding b on b.id = n.id
+               order by b.id for update of b)
+            update source_binding b set seen_at = heard.seen from heard where b.id = heard.id
+            """)
+        .params(
+            bindings.toArray(UUID[]::new),
+            bindings.stream().map(id -> perBinding.get(id).toString()).toArray(String[]::new))
+        .update();
+  }
+
+  @Override
   public void add(UUID tenant, EventSource source) {
     SourcePlan plan = source.plan();
     Rows.unlessTaken(
@@ -109,7 +193,7 @@ class JdbcSourceStore implements SourceStore {
                   Timestamp.from(source.updatedAt()))
               .update();
           own(tenant, source);
-          bind(tenant, source, source.bindings());
+          bind(tenant, source.id(), source.bindings(), source.updatedAt());
         });
   }
 
@@ -150,7 +234,7 @@ class JdbcSourceStore implements SourceStore {
             database.sql("delete from engine_owner where source_id = ?").param(after.id()).update();
             own(tenant, after);
           }
-          bind(tenant, after, made);
+          bind(tenant, after.id(), made, after.updatedAt());
         });
   }
 
@@ -168,22 +252,27 @@ class JdbcSourceStore implements SourceStore {
     }
   }
 
-  private void bind(UUID tenant, EventSource source, Collection<Binding> made) {
+  private void bind(UUID tenant, UUID source, Collection<Binding> made, Instant now) {
+    bind(tenant, Collections.nCopies(made.size(), source), made, now);
+  }
+
+  private void bind(UUID tenant, List<UUID> sources, Collection<Binding> made, Instant now) {
     if (made.isEmpty()) {
       return;
     }
-    Instant now = source.updatedAt();
     database
         .sql(
             """
             insert into source_binding (id, tenant_id, source_id, generation, scheme, value)
-            select id, ?, ?, 'CURRENT', scheme, value
-              from unnest(?::uuid[], ?::text[], ?::text[]) as made (id, scheme, value)
+            select id, ?, source, generation, scheme, value
+              from unnest(?::uuid[], ?::uuid[], ?::text[], ?::text[], ?::text[])
+                     as made (id, source, generation, scheme, value)
             """)
         .params(
             tenant,
-            source.id(),
             made.stream().map(binding -> Uuid7.at(now)).toArray(UUID[]::new),
+            sources.toArray(UUID[]::new),
+            made.stream().map(binding -> binding.generation().name()).toArray(String[]::new),
             schemes(made),
             values(made))
         .update();
@@ -196,9 +285,12 @@ class JdbcSourceStore implements SourceStore {
     database
         .sql(
             """
-            delete from source_binding
-             where source_id = ?
-               and (scheme, value) in (select * from unnest(?::text[], ?::text[]))
+            with gone as (
+              select id from source_binding
+               where source_id = ?
+                 and (scheme, value) in (select * from unnest(?::text[], ?::text[]))
+               order by id for update)
+            delete from source_binding b using gone where b.id = gone.id
             """)
         .params(source, schemes(gone), values(gone))
         .update();
@@ -222,8 +314,11 @@ class JdbcSourceStore implements SourceStore {
     return database
         .sql(
             """
-            select engine_id, tenant_id, source_id, created_at from engine_owner
-             where first_authenticated_at is null and created_at < ? order by created_at limit ?
+            select * from (
+              select engine_id, tenant_id, source_id, created_at from engine_owner
+               where first_authenticated_at is null and created_at < ?
+               order by created_at limit ?) oldest
+             order by source_id
             """)
         .params(Timestamp.from(ownedBefore), most)
         .query(
@@ -313,11 +408,18 @@ class JdbcSourceStore implements SourceStore {
     if (row.getArray("schemes") == null) {
       return List.of();
     }
+    String[] generations = (String[]) row.getArray("generations").getArray();
+    Timestamp[] seen = (Timestamp[]) row.getArray("seen").getArray();
     String[] schemes = (String[]) row.getArray("schemes").getArray();
     String[] values = (String[]) row.getArray("bound").getArray();
     List<Binding> bindings = new ArrayList<>(schemes.length);
     for (int number = 0; number < schemes.length; number++) {
-      bindings.add(new Binding(Scheme.valueOf(schemes[number]), values[number]));
+      bindings.add(
+          new Binding(
+              Generation.valueOf(generations[number]),
+              Scheme.valueOf(schemes[number]),
+              values[number],
+              seen[number] == null ? null : seen[number].toInstant()));
     }
     return bindings;
   }

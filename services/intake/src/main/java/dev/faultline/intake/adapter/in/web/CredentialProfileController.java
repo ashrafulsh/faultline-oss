@@ -5,13 +5,20 @@ import dev.faultline.intake.adapter.in.web.generated.CredentialProfile;
 import dev.faultline.intake.adapter.in.web.generated.CredentialProfileChange;
 import dev.faultline.intake.adapter.in.web.generated.CredentialProfilePage;
 import dev.faultline.intake.adapter.in.web.generated.CredentialProfilesApi;
+import dev.faultline.intake.adapter.in.web.generated.CredentialRotation;
 import dev.faultline.intake.adapter.in.web.generated.KeyExtension;
+import dev.faultline.intake.adapter.in.web.generated.LoginGeneration;
 import dev.faultline.intake.adapter.in.web.generated.NewCredentialProfile;
+import dev.faultline.intake.adapter.in.web.generated.NewCredentialRotation;
 import dev.faultline.intake.adapter.in.web.generated.PrivacyProtocol;
 import dev.faultline.intake.application.Position;
 import dev.faultline.intake.application.Profiles;
+import dev.faultline.intake.application.Rotations;
+import dev.faultline.intake.application.SeenUsers;
+import dev.faultline.intake.domain.Binding.Generation;
 import dev.faultline.intake.domain.Login;
 import dev.faultline.intake.domain.Passphrases;
+import dev.faultline.intake.domain.Rotation;
 import dev.faultline.platform.identity.Permission;
 import dev.faultline.platform.identity.RequiresPermission;
 import dev.faultline.platform.web.Pages;
@@ -26,9 +33,13 @@ import org.springframework.web.bind.annotation.RestController;
 class CredentialProfileController implements CredentialProfilesApi {
 
   private final Profiles profiles;
+  private final Rotations rotations;
+  private final SeenUsers users;
 
-  CredentialProfileController(Profiles profiles) {
+  CredentialProfileController(Profiles profiles, Rotations rotations, SeenUsers users) {
     this.profiles = profiles;
+    this.rotations = rotations;
+    this.users = users;
   }
 
   @Override
@@ -94,6 +105,27 @@ class CredentialProfileController implements CredentialProfilesApi {
     return ResponseEntity.noContent().build();
   }
 
+  @Override
+  @RequiresPermission(Permission.CREDENTIAL_MANAGE)
+  public ResponseEntity<CredentialProfile> startCredentialRotation(
+      String idempotencyKey, UUID id, NewCredentialRotation body) {
+    return answer(
+        HttpStatus.CREATED,
+        rotations.start(
+            id,
+            body.getUserName(),
+            new Passphrases(body.getAuthPassphrase(), body.getPrivacyPassphrase())));
+  }
+
+  @Override
+  @RequiresPermission(Permission.CREDENTIAL_MANAGE)
+  public ResponseEntity<Void> endCredentialRotation(
+      String ifMatch, UUID id, LoginGeneration keep, Boolean lockOut) {
+    users.keep();
+    rotations.end(id, Versions.wanted(ifMatch), Generation.valueOf(keep.name()), lockOut);
+    return ResponseEntity.noContent().build();
+  }
+
   private static Login login(
       @Nullable String name,
       @Nullable String user,
@@ -115,6 +147,7 @@ class CredentialProfileController implements CredentialProfilesApi {
 
   private static CredentialProfile shown(dev.faultline.intake.domain.CredentialProfile profile) {
     Login login = profile.login();
+    Rotation rotation = profile.rotation();
     return new CredentialProfile(
         profile.id(),
         login.name(),
@@ -124,6 +157,10 @@ class CredentialProfileController implements CredentialProfilesApi {
         KeyExtension.valueOf(login.keyExtension().name()),
         true,
         profile.inUse(),
+        rotation == null
+            ? null
+            : new CredentialRotation(
+                rotation.userName(), rotation.until(), rotation.sources(), rotation.seenSources()),
         profile.version(),
         profile.createdAt(),
         profile.updatedAt());

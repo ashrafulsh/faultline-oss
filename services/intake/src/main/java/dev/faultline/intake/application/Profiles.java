@@ -55,7 +55,7 @@ public class Profiles {
     refuse(login, passphrases, true);
     UUID tenant = TenantContext.current().orElseThrow();
     Instant now = now();
-    CredentialProfile made = new CredentialProfile(Uuid7.at(now), login, false, 1, now, now);
+    CredentialProfile made = new CredentialProfile(Uuid7.at(now), login, null, false, 1, now, now);
     store.add(tenant, made, passphrases);
     audit.record("credential-profile.created", OBJECT, made.id().toString(), null, login, null);
     return made;
@@ -65,7 +65,14 @@ public class Profiles {
     refuse(login, passphrases, passphrases.areGiven());
     CredentialProfile before = expected(id, version);
     boolean isRekeyed = passphrases.areGiven();
-    if (before.inUse() && (isRekeyed || !login.named("").equals(before.login().named("")))) {
+    boolean isOther = isRekeyed || !login.named("").equals(before.login().named(""));
+    if (before.rotation() != null && isOther) {
+      throw Problems.refusal(
+          HttpStatus.CONFLICT,
+          "rotation-running",
+          "This login is being changed, so only its name can change. End the rotation first.");
+    }
+    if (before.inUse() && isOther) {
       throw Problems.refusal(
           HttpStatus.CONFLICT,
           "in-use",
@@ -75,12 +82,13 @@ public class Profiles {
       return before;
     }
     CredentialProfile after =
-        new CredentialProfile(id, login, before.inUse(), version + 1, before.createdAt(), now());
+        new CredentialProfile(
+            id, login, before.rotation(), before.inUse(), version + 1, before.createdAt(), now());
     store.replace(
         TenantContext.current().orElseThrow(),
         after,
         isRekeyed ? Optional.of(passphrases) : Optional.empty());
-    if (isRekeyed || !login.named("").equals(before.login().named(""))) {
+    if (isOther) {
       store.forgetKeys(id);
     }
     audit.record(
@@ -122,7 +130,7 @@ public class Profiles {
     return profile;
   }
 
-  private static ErrorResponseException notFound() {
+  static ErrorResponseException notFound() {
     return Problems.refusal(
         HttpStatus.NOT_FOUND, "profile-not-found", "There is no credential profile with this id.");
   }

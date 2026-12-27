@@ -34,5 +34,9 @@ public interface RegistryStore {
       Map<String, Sender> communities,
       Map<UUID, List<AddressRange>> ranges) {}
 
+  record Overdue(UUID tenant, UUID profile, int sources, List<String> names) {}
+
   Found load(EngineId own);
+
+  List<Overdue> overdue(Instant now);
 }

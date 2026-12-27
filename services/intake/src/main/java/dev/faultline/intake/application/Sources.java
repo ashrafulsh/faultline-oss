@@ -1,7 +1,9 @@
 package dev.faultline.intake.application;
 
+import dev.faultline.intake.application.ProfileStore.Used;
 import dev.faultline.intake.application.SourceStore.Element;
 import dev.faultline.intake.domain.Binding;
+import dev.faultline.intake.domain.Binding.Generation;
 import dev.faultline.intake.domain.Binding.Scheme;
 import dev.faultline.intake.domain.EngineId;
 import dev.faultline.intake.domain.EngineOwner;
@@ -16,7 +18,6 @@ import dev.faultline.platform.tenancy.TenantContext;
 import dev.faultline.platform.web.Problems;
 import dev.faultline.platform.web.Problems.FieldError;
 import dev.faultline.platform.web.Versions;
-import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -24,9 +25,10 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
@@ -39,8 +41,6 @@ import org.springframework.web.ErrorResponseException;
 public class Sources {
 
   private static final String OBJECT = "event-source";
-  private static final String LETTERS = "abcdefghijklmnopqrstuvwxyz0123456789";
-  private static final int MADE_LETTERS = 10;
   private static final int MOST_RELEASED = 20;
   private static final Duration TIME_TO_THE_FIRST_MESSAGE = Duration.ofDays(7);
 
@@ -53,7 +53,6 @@ public class Sources {
   private final Audit audit;
   private final ApplicationEventPublisher events;
   private final Clock clock;
-  private final SecureRandom random = new SecureRandom();
 
   Sources(
       SourceStore store,
@@ -129,6 +128,8 @@ public class Sources {
   }
 
   public EventSource change(UUID id, int version, SourcePlan plan) {
+    profiles.hold(
+        Stream.of(plan.profileId(), plan.pollProfileId()).filter(Objects::nonNull).toList());
     EventSource before = expected(id, version);
     EventSource after = checked(id, plan, before, version + 1, before.createdAt(), now());
     if (after.plan().equals(before.plan())
@@ -219,9 +220,12 @@ public class Sources {
     List<Binding> known = before == null ? List.of() : before.bindings();
     Optional<Binding> knownV2c = find(known, Scheme.V2C);
     Problems.refuse(plan.faults(knownV2c.isPresent()));
-    Login login = login("/profileId", plan.profileId());
+    Used used = login("/profileId", plan.profileId());
     login("/pollProfileId", plan.pollProfileId());
+    Login login = used == null ? null : used.login();
     SourcePlan standing = before == null ? null : before.plan();
+    boolean hasSameProfile =
+        standing != null && Objects.equals(plan.profileId(), standing.profileId());
     if (plan.engineId() != null && own.has(plan.engineId())) {
       throw Problems.refusal(
           HttpStatus.CONFLICT, "binding-taken", "This engine ID is the one of Faultline itself.");
@@ -249,20 +253,26 @@ public class Sources {
         id,
         plan,
         isLow ? Trust.LOW : Trust.HIGH,
-        bindings(plan, login, known, knownV2c),
+        bindings(
+            plan,
+            used,
+            known.stream()
+                .filter(binding -> hasSameProfile || binding.generation() == Generation.CURRENT)
+                .toList(),
+            knownV2c),
         version,
         createdAt,
         updatedAt);
   }
 
   private List<Binding> bindings(
-      SourcePlan plan, @Nullable Login login, List<Binding> known, Optional<Binding> knownV2c) {
+      SourcePlan plan, @Nullable Used used, List<Binding> known, Optional<Binding> knownV2c) {
     List<Binding> bindings = new ArrayList<>();
-    if (login != null) {
-      bindings.add(
-          plan.channel() == SourceChannel.SNMP_TRAP
-              ? Binding.engine(plan.engineId(), login.userName())
-              : find(known, Scheme.INFORM_USER).orElseGet(this::informUser));
+    if (used != null) {
+      bindings.add(signer(Generation.CURRENT, plan, used.login().userName(), known));
+      if (used.nextUser() != null) {
+        bindings.add(signer(Generation.NEXT, plan, used.nextUser(), known));
+      }
     }
     if (plan.hasV2c()) {
       bindings.add(
@@ -277,16 +287,20 @@ public class Sources {
     return bindings.stream().filter(binding -> binding.scheme() == scheme).findFirst();
   }
 
-  private Binding informUser() {
-    return Binding.inform(
-        random
-            .ints(MADE_LETTERS, 0, LETTERS.length())
-            .mapToObj(LETTERS::charAt)
-            .map(String::valueOf)
-            .collect(Collectors.joining("", "fl", "")));
+  private static Binding signer(
+      Generation generation, SourcePlan plan, String user, List<Binding> known) {
+    if (plan.channel() == SourceChannel.SNMP_INFORM) {
+      return known.stream()
+          .filter(binding -> binding.scheme() == Scheme.INFORM_USER)
+          .filter(binding -> binding.generation() == generation)
+          .findFirst()
+          .orElseGet(() -> Binding.inform(generation, MadeUsers.one()));
+    }
+    Binding made = Binding.engine(generation, plan.engineId(), user);
+    return known.stream().filter(made::isSameAs).findFirst().orElse(made);
   }
 
-  private @Nullable Login login(String pointer, @Nullable UUID profile) {
+  private @Nullable Used login(String pointer, @Nullable UUID profile) {
     return profile == null
         ? null
         : profiles
