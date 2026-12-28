@@ -71,11 +71,11 @@ class SourceTrafficTest {
   void rejectionStandsBesideTheEventsAndTwentyOldMessagesMakeTheClockSuspect() {
     hear(3);
     for (int time = 0; time < 19; time++) {
-      traffic.rejected(device(), Rejection.NOT_IN_WINDOW);
+      traffic.rejected(device().sender(), Rejection.NOT_IN_WINDOW);
     }
     assertThat(traffic.of(source()).isClockSuspect()).isFalse();
     clock.advance(Duration.ofSeconds(1));
-    traffic.rejected(device(), Rejection.NOT_IN_WINDOW);
+    traffic.rejected(device().sender(), Rejection.NOT_IN_WINDOW);
     assertThat(traffic.of(source()).isClockSuspect()).isTrue();
     assertThat(traffic.of(source()).rejected())
         .isEqualTo(new Rejected(NOON.plusSeconds(1), Rejection.NOT_IN_WINDOW));
@@ -121,7 +121,7 @@ class SourceTrafficTest {
             null),
         Trust.HIGH,
         Arrays.stream(seen)
-            .map(at -> new Binding(Generation.CURRENT, Scheme.ENGINE_USER, "a/b", at))
+            .map(at -> new Binding(Generation.CURRENT, Scheme.ENGINE_USER, "a/b", null, at))
             .toList(),
         1,
         NOON,

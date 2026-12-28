@@ -10,6 +10,8 @@ import dev.faultline.intake.domain.Snmp.Cut;
 import dev.faultline.intake.domain.SourceChannel;
 import dev.faultline.intake.domain.SourceSeq;
 import dev.faultline.intake.domain.Trust;
+import dev.faultline.platform.Uuid7;
+import java.time.Instant;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
 
@@ -43,7 +45,7 @@ public class TrapIntake {
         login.sender(),
         login.trust(),
         SourceChannel.SNMP_TRAP,
-        new SourceSeq(boots, ticks),
+        new SourceSeq(boots, ticks, null, null),
         content,
         Receipt.NONE);
   }
@@ -53,14 +55,14 @@ public class TrapIntake {
         login.sender(),
         login.trust(),
         SourceChannel.SNMP_INFORM,
-        new SourceSeq(null, ticks),
+        new SourceSeq(null, ticks, null, null),
         content,
         answer);
   }
 
   public void version2c(
       Sender sender, SourceChannel channel, Long ticks, Cut content, Receipt answer) {
-    accept(sender, Trust.LOW, channel, new SourceSeq(null, ticks), content, answer);
+    accept(sender, Trust.LOW, channel, new SourceSeq(null, ticks, null, null), content, answer);
   }
 
   private void accept(
@@ -70,18 +72,19 @@ public class TrapIntake {
       SourceSeq sequence,
       Cut cut,
       Receipt receipt) {
+    Instant now = arrivals.now();
     arrivals.accept(
-        arrivals.now(),
+        now,
         sender,
         trust,
         channel,
-        new Content(null, sequence, cut.truncated(), cut.snmp(), null),
+        new Content(Uuid7.at(now), null, sequence, cut.truncated(), cut.snmp(), null, null),
         receipt);
   }
 
   public void rejected(Rejection reason, Optional<EngineLogin> login) {
     counts.rejected(reason);
-    login.ifPresent(known -> traffic.rejected(known, reason));
+    login.ifPresent(known -> traffic.rejected(known.sender(), reason));
   }
 
   public void unknownSigner(

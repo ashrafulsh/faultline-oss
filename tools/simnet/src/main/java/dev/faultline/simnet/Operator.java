@@ -18,12 +18,14 @@ import java.nio.file.StandardCopyOption;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import javax.net.ssl.SSLContext;
 import org.snmp4j.MessageDispatcherImpl;
 import org.snmp4j.PDU;
 import org.snmp4j.Snmp;
@@ -70,6 +72,7 @@ final class Operator implements AutoCloseable {
   private final DefaultUdpTransportMapping traps;
   private final DatagramSocket syslog;
   private final HttpClient ves;
+  private final Map<String, String> vesLogins = new ConcurrentHashMap<>();
 
   Operator(
       InetAddress address,
@@ -77,7 +80,8 @@ final class Operator implements AutoCloseable {
       Users users,
       Targets targets,
       Path inbox,
-      Clock clock)
+      Clock clock,
+      SSLContext trust)
       throws IOException {
     this.address = address;
     this.network = network;
@@ -92,6 +96,7 @@ final class Operator implements AutoCloseable {
             .localAddress(address)
             .connectTimeout(Duration.ofSeconds(5))
             .version(HttpClient.Version.HTTP_1_1)
+            .sslContext(trust)
             .build();
     for (Element element : network.agents()) {
       Device device =
@@ -113,6 +118,11 @@ final class Operator implements AutoCloseable {
   Device device(String element) {
     return devices.computeIfAbsent(
         element, name -> new Device(name, name, clock, users.poller(), users.traps()));
+  }
+
+  void giveVesLogin(String element, String user, String password) {
+    byte[] login = (user + ":" + password).getBytes(StandardCharsets.UTF_8);
+    vesLogins.put(element, "Basic " + Base64.getEncoder().encodeToString(login));
   }
 
   Agent agent(String element) {
@@ -156,7 +166,7 @@ final class Operator implements AutoCloseable {
       }
       case VES -> {
         String body = Messages.ves(event, moment.begin(), moment.now());
-        yield Optional.of(new Message(Channel.VES, () -> post(body)));
+        yield Optional.of(new Message(Channel.VES, () -> post(event.element(), body)));
       }
       case PM_FILE -> {
         Messages.File file = Messages.performance(event, moment.periodEnd());
@@ -232,14 +242,15 @@ final class Operator implements AutoCloseable {
     }
   }
 
-  private void post(String body) {
-    HttpRequest request =
+  private void post(String element, String body) {
+    HttpRequest.Builder request =
         HttpRequest.newBuilder(targets.ves())
             .timeout(Duration.ofSeconds(30))
             .header("Content-Type", "application/json")
-            .POST(BodyPublishers.ofString(body))
-            .build();
-    ves.sendAsync(request, BodyHandlers.discarding());
+            .POST(BodyPublishers.ofString(body));
+    Optional.ofNullable(vesLogins.get(element))
+        .ifPresent(login -> request.header("Authorization", login));
+    ves.sendAsync(request.build(), BodyHandlers.discarding());
   }
 
   private void write(String element, Messages.File file) throws IOException {

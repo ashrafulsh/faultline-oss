@@ -24,6 +24,7 @@ public final class IntakeServices extends LocalServices {
             "kek-1=" + "5a".repeat(32),
             "faultline.syslog.udp-port=0",
             "faultline.syslog.tls-port=0",
+            "faultline.ves.port=0",
             "faultline.snmp.trap-port=0",
             "intake_syslog_certificate=" + SERVER.certificate(),
             "intake_syslog_key=" + SERVER.key())

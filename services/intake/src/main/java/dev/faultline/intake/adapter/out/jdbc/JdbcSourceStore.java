@@ -42,13 +42,14 @@ class JdbcSourceStore implements SourceStore {
       select s.id, s.name, s.channel, s.profile_id, s.poll_profile_id, s.element_id, s.trust,
              s.enabled, s.expected_interval_s, s.syslog_zone, s.authority_id, s.version, s.created_at,
              s.updated_at, o.engine_id,
-             b.generations, b.schemes, b.bound, b.seen
+             b.generations, b.schemes, b.bound, b.secrets, b.seen
         from event_source s
         left join engine_owner o on o.tenant_id = s.tenant_id and o.source_id = s.id
         cross join lateral (
           select array_agg(generation order by generation, scheme, value) as generations,
                  array_agg(scheme order by generation, scheme, value) as schemes,
                  array_agg(value order by generation, scheme, value) as bound,
+                 array_agg(encode(secret_hash, 'hex') order by generation, scheme, value) as secrets,
                  array_agg(seen_at order by generation, scheme, value) as seen
             from source_binding
            where tenant_id = s.tenant_id and source_id = s.id) b
@@ -272,10 +273,11 @@ class JdbcSourceStore implements SourceStore {
     database
         .sql(
             """
-            insert into source_binding (id, tenant_id, source_id, generation, scheme, value)
-            select id, ?, source, generation, scheme, value
-              from unnest(?::uuid[], ?::uuid[], ?::text[], ?::text[], ?::text[])
-                     as made (id, source, generation, scheme, value)
+            insert into source_binding
+              (id, tenant_id, source_id, generation, scheme, value, secret_hash)
+            select id, ?, source, generation, scheme, value, decode(secret, 'hex')
+              from unnest(?::uuid[], ?::uuid[], ?::text[], ?::text[], ?::text[], ?::text[])
+                     as made (id, source, generation, scheme, value, secret)
             """)
         .params(
             tenant,
@@ -283,7 +285,8 @@ class JdbcSourceStore implements SourceStore {
             sources.toArray(UUID[]::new),
             made.stream().map(binding -> binding.generation().name()).toArray(String[]::new),
             schemes(made),
-            values(made))
+            values(made),
+            made.stream().map(Binding::secretHash).toArray(String[]::new))
         .update();
   }
 
@@ -440,6 +443,7 @@ class JdbcSourceStore implements SourceStore {
     Timestamp[] seen = (Timestamp[]) row.getArray("seen").getArray();
     String[] schemes = (String[]) row.getArray("schemes").getArray();
     String[] values = (String[]) row.getArray("bound").getArray();
+    String[] secrets = (String[]) row.getArray("secrets").getArray();
     List<Binding> bindings = new ArrayList<>(schemes.length);
     for (int number = 0; number < schemes.length; number++) {
       bindings.add(
@@ -447,6 +451,7 @@ class JdbcSourceStore implements SourceStore {
               Generation.valueOf(generations[number]),
               Scheme.valueOf(schemes[number]),
               values[number],
+              secrets[number],
               seen[number] == null ? null : seen[number].toInstant()));
     }
     return bindings;

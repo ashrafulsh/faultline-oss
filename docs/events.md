@@ -51,12 +51,13 @@ One message of a registered event source, by SNMP, syslog or VES.
 | `channel` | one of `SNMP_TRAP`, `SNMP_INFORM`, `SYSLOG_UDP`, `SYSLOG_TLS`, `VES` | yes |  |
 | `receivedAt` | date-time | yes |  |
 | `sourceTime` | date-time or empty | yes | The time the device names; traps name none |
-| `sourceSeq` | object | yes | The restarts of the device and its time since the last one in hundredths of a second; empty for syslog |
+| `sourceSeq` | object | yes | The restarts of the device and its time since the last one in hundredths of a second for SNMP, the sequence and the id of the event for VES; empty for syslog |
 | `repeatCount` | integer | yes |  |
 | `firstReceivedAt` | date-time | yes |  |
 | `truncated` | boolean | yes | A trap had more than 64 values or 32 KiB, a line more than 8,192 bytes |
 | `snmp` | object or empty | yes | The trap and its values without sysUpTime and snmpTrapOID |
 | `syslog` | object or empty | yes | A line of RFC 5424 or RFC 3164 |
+| `ves` | object or empty | no | The VES event as the device sent it, in the ONAP Common Event Format 30.2.1 |
 
 ## `inventory.relation-changed.v1`
 

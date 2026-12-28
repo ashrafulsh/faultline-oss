@@ -60,7 +60,7 @@ services:
       IDENTITY_KEYS: http://keycloak:8080/realms/faultline/protocol/openid-connect/certs
     secrets: [postgres_intake_owner, postgres_intake_app, postgres_intake_relay, postgres_intake_seal, postgres_intake_platform, postgres_intake_registry, kafka_intake, intake_syslog_certificate, intake_syslog_key, { source: intake_kek_1, target: kek-1 }]
     mem_limit: 512m
-    ports: ["127.0.0.1:21132:6514"]
+    ports: ["127.0.0.1:21132:6514", "127.0.0.1:21102:21102"]
     networks:
       devices: { ipv4_address: 10.211.7.20 }
       devices-ostrel: { ipv4_address: 10.211.7.148 }
@@ -112,7 +112,8 @@ services:
       - operators=veldmark@10.211.7.10>10.211.7.20,ostrel@10.211.7.138>10.211.7.148
       - agents=${SIMNET_AGENTS:-220}
       - drift=${SIMNET_DRIFT:-false}
-    secrets: [snmp_poller_auth, snmp_poller_privacy, snmp_trap_auth, snmp_trap_privacy, simnet_token]
+      - trust=/run/secrets/intake_syslog_certificate
+    secrets: [snmp_poller_auth, snmp_poller_privacy, snmp_trap_auth, snmp_trap_privacy, simnet_token, intake_syslog_certificate]
     mem_limit: 320m
     ports: ["127.0.0.1:21140:21140"]
     networks:

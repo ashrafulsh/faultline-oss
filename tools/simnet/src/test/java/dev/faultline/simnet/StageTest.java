@@ -2,6 +2,7 @@ package dev.faultline.simnet;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
@@ -22,8 +23,11 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
+import javax.net.ssl.SSLContext;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -80,6 +84,7 @@ class StageTest {
   private static Operator operator;
   private static Stage stage;
   private static Control control;
+  private static int collector;
 
   @BeforeAll
   static void start() throws Exception {
@@ -99,8 +104,10 @@ class StageTest {
     InetAddress here = InetAddress.getByName("127.0.0.1");
     syslog = new DatagramSocket(new InetSocketAddress(here, 0));
     syslog.setSoTimeout(5_000);
+    collector = Networks.freePort();
     Targets targets =
-        Targets.of("127.0.0.1", port, syslog.getLocalPort(), "http://127.0.0.1:1/events");
+        Targets.of(
+            "127.0.0.1", port, syslog.getLocalPort(), "http://127.0.0.1:" + collector + "/events");
     operator =
         new Operator(
             here,
@@ -108,7 +115,8 @@ class StageTest {
             new Operator.Users(poller, traps),
             targets,
             Files.createDirectories(files.resolve("inbox")),
-            Clock.systemUTC());
+            Clock.systemUTC(),
+            SSLContext.getDefault());
     stage =
         new Stage(
             List.of(operator), Path.of("scenarios"), files.resolve("truth"), Clock.systemUTC());
@@ -378,6 +386,34 @@ class StageTest {
     JsonNode counted = JSON.readTree(ask("GET", "/counters", "").body());
     assertThat(counted.get(0).get("channel").asString()).isEqualTo("VES");
     assertThat(counted.get(0).get("sent").asInt()).isEqualTo(2);
+  }
+
+  @Test
+  void eventCarriesTheLoginThatItsElementWasGiven() throws Exception {
+    LinkedBlockingQueue<List<String>> logins = new LinkedBlockingQueue<>();
+    HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", collector), 0);
+    server.createContext(
+        "/events",
+        exchange -> {
+          logins.add(exchange.getRequestHeaders().getOrDefault("Authorization", List.of()));
+          exchange.sendResponseHeaders(202, -1);
+          exchange.close();
+        });
+    server.start();
+    try {
+      String event = "{at: 0s, element: %s, emit: ves, code: cellDown}";
+      String path = "/elements/NR-GNB-031/ves-login";
+      assertThat(ask("PUT", path, "{\"user\":\"gnb\",\"password\":\"invented\"}").statusCode())
+          .isEqualTo(204);
+      waitFor(byHand(event.formatted("NR-GNB-031")), "DONE");
+      assertThat(logins.poll(5, TimeUnit.SECONDS)).containsExactly("Basic Z25iOmludmVudGVk");
+      waitFor(byHand(event.formatted("NR-GNB-032")), "DONE");
+      assertThat(logins.poll(5, TimeUnit.SECONDS)).isEmpty();
+    } finally {
+      server.stop(0);
+    }
+    assertThat(ask("PUT", "/elements/none/ves-login", "{}").statusCode()).isEqualTo(404);
+    assertThat(ask("PUT", "/elements/NR-GNB-031/ves-login", "{}").statusCode()).isEqualTo(400);
   }
 
   @Test

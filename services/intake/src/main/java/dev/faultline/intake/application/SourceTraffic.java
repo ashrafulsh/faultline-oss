@@ -1,9 +1,9 @@
 package dev.faultline.intake.application;
 
 import dev.faultline.intake.domain.Binding;
-import dev.faultline.intake.domain.EngineLogin;
 import dev.faultline.intake.domain.EventSource;
 import dev.faultline.intake.domain.Rejection;
+import dev.faultline.intake.domain.Sender;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Comparator;
@@ -59,11 +59,11 @@ public class SourceTraffic {
         });
   }
 
-  void rejected(EngineLogin login, Rejection reason) {
-    watch.rejected(login, reason);
+  void rejected(Sender sender, Rejection reason) {
+    watch.rejected(sender, reason);
     Rejected rejected = new Rejected(clock.instant(), reason);
     perSource.compute(
-        login.sender().source(),
+        sender.source(),
         (id, known) -> {
           Counted counted = orNothing(known);
           return new Counted(

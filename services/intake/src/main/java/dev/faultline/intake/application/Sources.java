@@ -78,6 +78,14 @@ public class Sources {
     this.clock = clock;
   }
 
+  public record VesSecret(EventSource source, String value) {
+
+    @Override
+    public String toString() {
+      return "VesSecret[" + source.id() + "]";
+    }
+  }
+
   record Seen(
       String name,
       SourceChannel channel,
@@ -86,6 +94,7 @@ public class Sources {
       @Nullable UUID elementId,
       @Nullable String engineId,
       @Nullable String informUser,
+      @Nullable String vesUser,
       @Nullable String v2cAddress,
       @Nullable String v2cCommunity,
       @Nullable String syslog,
@@ -104,6 +113,7 @@ public class Sources {
           plan.elementId(),
           plan.engineId() == null ? null : plan.engineId().hex(),
           source.informUser(),
+          source.vesUser().map(Binding::value).orElse(null),
           plan.v2cAddress(),
           plan.v2cCommunity(),
           plan.syslog() == null ? null : plan.syslog().toString(),
@@ -146,6 +156,27 @@ public class Sources {
     }
     replace("event-source.changed", before, after, null);
     return after;
+  }
+
+  public VesSecret makeVesSecret(UUID id, int version) {
+    EventSource before = expected(id, version);
+    Binding user =
+        before
+            .vesUser()
+            .orElseThrow(
+                () -> refusal("no-ves", "/channel", "Only a source of the channel VES has one."));
+    String secret = MadeUsers.secret();
+    EventSource after =
+        new EventSource(
+            id,
+            before.plan(),
+            before.trust(),
+            List.of(Binding.ves(user.value(), Binding.hash(secret))),
+            version + 1,
+            before.createdAt(),
+            now());
+    replace("event-source.ves-secret-made", before, after, null);
+    return new VesSecret(after, secret);
   }
 
   public void remove(UUID id, int version) {
@@ -297,6 +328,10 @@ public class Sources {
     }
     if (certificate != null) {
       bindings.add(known.stream().filter(certificate::isSameAs).findFirst().orElse(certificate));
+    }
+    if (plan.channel() == SourceChannel.VES) {
+      bindings.add(
+          find(known, Scheme.VES_USER).orElseGet(() -> Binding.ves(MadeUsers.one(), null)));
     }
     return bindings;
   }

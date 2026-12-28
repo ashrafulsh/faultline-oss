@@ -1,8 +1,10 @@
 package dev.faultline.intake.domain;
 
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -23,6 +25,8 @@ public record SourcePlan(
 
   private static final Pattern NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_-]{0,63}");
   private static final Pattern COMMUNITY = Pattern.compile("[\\x20-\\x7E]{1,64}");
+  private static final Set<SourceChannel> NOT_SNMP =
+      EnumSet.of(SourceChannel.SYSLOG_UDP, SourceChannel.SYSLOG_TLS, SourceChannel.VES);
   private static final int SHORTEST_INTERVAL = 30;
   private static final int LONGEST_INTERVAL = 86_400;
 
@@ -89,9 +93,9 @@ public record SourcePlan(
           "name", "must have 1 to 64 letters, digits, - or _ and begin with a letter or digit");
     }
     if (channel == null) {
-      faults.put("channel", "must be SNMP_TRAP, SNMP_INFORM, SYSLOG_UDP or SYSLOG_TLS");
+      faults.put("channel", "must be SNMP_TRAP, SNMP_INFORM, SYSLOG_UDP, SYSLOG_TLS or VES");
     }
-    if (channel == SourceChannel.SYSLOG_UDP || channel == SourceChannel.SYSLOG_TLS) {
+    if (channel != null && NOT_SNMP.contains(channel)) {
       noSnmp(faults);
     } else {
       signature(faults);

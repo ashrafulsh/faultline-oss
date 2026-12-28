@@ -1,6 +1,7 @@
 package dev.faultline.intake.domain;
 
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 
 public record SourceEvent(
@@ -17,4 +18,5 @@ public record SourceEvent(
     Instant firstReceivedAt,
     boolean truncated,
     Snmp snmp,
-    Syslog syslog) {}
+    Syslog syslog,
+    Map<String, Object> ves) {}
