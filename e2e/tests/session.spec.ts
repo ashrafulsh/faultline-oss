@@ -41,7 +41,8 @@ test.describe('without a session', () => {
     const cookies = (await context.cookies('http://localhost:21100')).filter(({ name }) => name === 'FLSESSION')
     expect(cookies).toMatchObject([{ httpOnly: true, secure: true, sameSite: 'Lax', path: '/' }])
     expect(answers.length).toBeGreaterThan(0)
-    for (const text of [kept, ...answers, ...cookies.map(({ value }) => value)]) expect(text).not.toContain('eyJ')
+    const withoutRandomToken = answers.map((answer) => answer.replace(/"csrfToken":"[\w-]+"/, ''))
+    for (const text of [kept, ...withoutRandomToken, ...cookies.map(({ value }) => value)]) expect(text).not.toContain('eyJ')
 
     await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
     await page.getByRole('button', { name: 'Sign out' }).click()
