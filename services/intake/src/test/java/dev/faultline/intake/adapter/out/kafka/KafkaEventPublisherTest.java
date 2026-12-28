@@ -95,8 +95,11 @@ class KafkaEventPublisherTest {
         .willReturn(new CompletableFuture<>())
         .willReturn(CompletableFuture.failedFuture(new TimeoutException("away")));
     CountDownLatch answered = new CountDownLatch(1);
-    Receipt whole = new Receipt(KafkaEventPublisher.MOST_HELD_BYTES, answered::countDown);
-    Receipt one = new Receipt(1, () -> {});
+    CountDownLatch lost = new CountDownLatch(1);
+    CountDownLatch refused = new CountDownLatch(1);
+    Receipt whole =
+        new Receipt(KafkaEventPublisher.MOST_HELD_BYTES, answered::countDown, lost::countDown);
+    Receipt one = new Receipt(1, () -> {}, refused::countDown);
 
     publisher.start();
     publisher.publish(inform(), whole);
@@ -105,6 +108,7 @@ class KafkaEventPublisherTest {
     verify(kafka, timeout(5_000).times(2))
         .send(ArgumentMatchers.<ProducerRecord<String, String>>any());
     assertThat(answered.getCount()).isEqualTo(1);
+    assertThat(refused.await(5, TimeUnit.SECONDS)).isTrue();
 
     kafkaAnswers.complete(null);
     assertThat(answered.await(5, TimeUnit.SECONDS)).isTrue();
@@ -116,6 +120,7 @@ class KafkaEventPublisherTest {
               verify(kafka, atLeast(4))
                   .send(ArgumentMatchers.<ProducerRecord<String, String>>any());
             });
+    assertThat(lost.await(5, TimeUnit.SECONDS)).isTrue();
     publisher.stop();
   }
 
@@ -129,11 +134,12 @@ class KafkaEventPublisherTest {
         SourceChannel.SNMP_INFORM,
         Instant.EPOCH,
         null,
-        new SourceSeq(null, 1L),
+        new SourceSeq(null, 1L, null, null),
         1,
         Instant.EPOCH,
         false,
         new Snmp("1.3.6.1.6.3.1.1.5.3", List.of()),
+        null,
         null);
   }
 

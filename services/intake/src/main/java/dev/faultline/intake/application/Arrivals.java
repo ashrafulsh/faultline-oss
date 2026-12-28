@@ -8,10 +8,11 @@ import dev.faultline.intake.domain.SourceEvent;
 import dev.faultline.intake.domain.SourceSeq;
 import dev.faultline.intake.domain.Syslog;
 import dev.faultline.intake.domain.Trust;
-import dev.faultline.platform.Uuid7;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Map;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
@@ -19,11 +20,13 @@ import org.springframework.stereotype.Component;
 class Arrivals {
 
   record Content(
+      UUID messageId,
       @Nullable Instant sourceTime,
       SourceSeq sequence,
       boolean truncated,
       @Nullable Snmp snmp,
-      @Nullable Syslog syslog) {}
+      @Nullable Syslog syslog,
+      @Nullable Map<String, Object> ves) {}
 
   private final EventPublisher publisher;
   private final SeenUsers users;
@@ -60,7 +63,7 @@ class Arrivals {
     counts.received(channel.name());
     publisher.publish(
         new SourceEvent(
-            Uuid7.at(now),
+            content.messageId(),
             sender.tenant(),
             sender.source(),
             sender.element(),
@@ -73,7 +76,8 @@ class Arrivals {
             now,
             content.truncated(),
             content.snmp(),
-            content.syslog()),
+            content.syslog(),
+            content.ves()),
         receipt);
   }
 }

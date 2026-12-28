@@ -12,6 +12,7 @@ import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 final class Stage implements AutoCloseable {
@@ -87,6 +88,12 @@ final class Stage implements AutoCloseable {
 
   void mute(String element, boolean muted) {
     operator(element).device(element).mute(muted);
+  }
+
+  void giveVesLogin(String element, JsonNode login) {
+    operator(element)
+        .giveVesLogin(
+            element, login.required("user").asString(), login.required("password").asString());
   }
 
   List<Tally.Line> counters() {

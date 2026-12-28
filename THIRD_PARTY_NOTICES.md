@@ -11,6 +11,7 @@ Faultline uses the following libraries. Each keeps its own licence. `scripts/not
 - (Apache License 2.0) Jakarta Validation API (jakarta.validation:jakarta.validation-api:3.1.1 - https://beanvalidation.org)
 - (Apache License 2.0) JBoss Logging 3 (org.jboss.logging:jboss-logging:3.6.3.Final - https://www.jboss.org)
 - (Apache License 2.0) JSON library from Android SDK (com.vaadin.external.google:android-json:0.0.20131108.vaadin1 - http://developer.android.com/sdk)
+- (Apache License Version 2.0) JsonSchemaValidator (com.networknt:json-schema-validator:3.0.9 - https://github.com/networknt/json-schema-validator)
 - (Apache License, Version 2.0) Byte Buddy (without dependencies) (net.bytebuddy:byte-buddy:1.18.17 - https://bytebuddy.net/byte-buddy)
 - (Apache License, Version 2.0) Byte Buddy agent (net.bytebuddy:byte-buddy-agent:1.18.17 - https://bytebuddy.net/byte-buddy-agent)
 - (Apache License, Version 2.0) ClassMate (com.fasterxml:classmate:1.8.0 - https://github.com/FasterXML/java-classmate)
@@ -18,6 +19,7 @@ Faultline uses the following libraries. Each keeps its own licence. `scripts/not
 - (Apache License, Version 2.0) datasource-micrometer-spring-boot (net.ttddyy.observation:datasource-micrometer-spring-boot:2.3.1 - https://github.com/jdbc-observations/datasource-micrometer/datasource-micrometer-spring-boot)
 - (Apache License, Version 2.0) flyway-core (org.flywaydb:flyway-core:12.11.0 - https://flywaydb.org/flyway-core)
 - (Apache License, Version 2.0) flyway-database-postgresql (org.flywaydb:flyway-database-postgresql:12.11.0 - https://flywaydb.org/flyway-database-postgresql)
+- (Apache License, Version 2.0) Internet Time Utility (com.ethlo.time:itu:1.17.0 - https://github.com/ethlo/itu)
 - (Apache License, Version 2.0) JCIP Annotations under Apache License (com.github.stephenc.jcip:jcip-annotations:1.0-1 - http://stephenc.github.com/jcip-annotations)
 - (Apache License, Version 2.0) LZ4 Java Compression (at.yawk.lz4:lz4-java:1.16.0 - https://github.com/yawkat/lz4-java)
 - (Apache License, Version 2.0) Netty/Buffer (io.netty:netty-buffer:4.2.22.Final - https://netty.io/netty-buffer/)
@@ -310,3 +312,7 @@ Faultline uses the following libraries. Each keeps its own licence. `scripts/not
 ## Fonts
 
 - (OFL-1.1) Barlow and Barlow Semi Condensed, copyright The Barlow Project Authors (https://github.com/jpt/barlow), licence text in web/src/ui/fonts/OFL.txt
+
+## Schemas
+
+- (Apache-2.0) Common Event Format 30.2.1, copyright AT&T Intellectual Property and Nokia Solutions and Networks (https://docs.onap.org), in contracts/ves

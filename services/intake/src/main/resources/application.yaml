@@ -19,6 +19,9 @@ faultline:
   syslog:
     udp-port: 5514
     tls-port: 6514
+  ves:
+    port: 21102
+    url: ${VES_URL:https://localhost:21102/eventListener/v7}
   snmp:
     trap-port: 1162
     instance: intake-1

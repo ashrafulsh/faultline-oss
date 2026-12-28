@@ -14,7 +14,7 @@ import java.util.stream.Stream;
 public final class Registry {
 
   public static final Registry EMPTY =
-      new Registry(List.of(), Map.of(), Map.of(), Map.of(), Anchors.NONE, Map.of());
+      new Registry(List.of(), Map.of(), Map.of(), Map.of(), Map.of(), Anchors.NONE, Map.of());
 
   private final Map<EngineId, List<EngineLogin>> devices;
   private final Map<String, EngineLogin> informers;
@@ -22,6 +22,7 @@ public final class Registry {
   private final Map<String, SyslogSource> syslog;
   private final Set<String> syslogHosts;
   private final Map<String, SyslogSource> certificates;
+  private final Map<String, VesLogin> ves;
   private final Anchors anchors;
   private final Map<UUID, List<AddressRange>> ranges;
 
@@ -30,6 +31,7 @@ public final class Registry {
       Map<String, Sender> communities,
       Map<String, SyslogSource> syslog,
       Map<String, SyslogSource> certificates,
+      Map<String, VesLogin> ves,
       Anchors anchors,
       Map<UUID, List<AddressRange>> ranges) {
     devices =
@@ -46,6 +48,7 @@ public final class Registry {
     this.syslog = Map.copyOf(syslog);
     syslogHosts = syslog.keySet().stream().map(Registry::host).collect(Collectors.toSet());
     this.certificates = Map.copyOf(certificates);
+    this.ves = Map.copyOf(ves);
     this.anchors = anchors;
     this.ranges = Map.copyOf(ranges);
   }
@@ -96,6 +99,10 @@ public final class Registry {
             certificates.get(
                 Binding.tls(device.anchor().fingerprint(), device.commonName()).value()))
         .filter(source -> source.sender().tenant().equals(device.anchor().tenant()));
+  }
+
+  public Optional<VesLogin> ves(String user) {
+    return Optional.ofNullable(ves.get(user));
   }
 
   public boolean isElsewhere(String host, String address) {

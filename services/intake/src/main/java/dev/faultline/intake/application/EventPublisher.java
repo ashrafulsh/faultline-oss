@@ -6,8 +6,8 @@ public interface EventPublisher {
 
   void publish(SourceEvent event, Receipt receipt);
 
-  record Receipt(long heldBytes, Runnable whenStored) {
+  record Receipt(long heldBytes, Runnable whenStored, Runnable whenLost) {
 
-    public static final Receipt NONE = new Receipt(0, () -> {});
+    public static final Receipt NONE = new Receipt(0, () -> {}, () -> {});
   }
 }

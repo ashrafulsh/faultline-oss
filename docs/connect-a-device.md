@@ -9,6 +9,7 @@ Faultline takes events only from devices that somebody registered. The page is *
 | SNMP version 2c traps | 1162/udp | community and address, only when the operator allows it |
 | Syslog over UDP | 5514/udp | the host name in the line and the address it came from |
 | Syslog over TLS | 6514/tcp | its certificate, signed by an authority that the operator has proven |
+| VES events | 21102/tcp, HTTPS | a user name and a password that Faultline makes |
 
 Who owns an engine ID and what is refused: [the vault and the listener](security/vault.md). Why an address alone is never enough: [ADR-015](adr/015-who-a-device-is.md).
 
@@ -67,6 +68,26 @@ Faultline takes TLS 1.2 and 1.3 and the frames of RFC 5425: the length of the li
 | The authority is renewed with the same key | Remove the old one, add and prove the new one, then choose it in each source. One key can be proven only once |
 
 Faultline warns 14 days before the end of a certificate: [runbook](runbooks/certificate-ending.md).
+
+## VES events
+
+VES is the format in which 5G radio and core equipment reports: JSON over HTTPS, in the shape that ONAP calls the Common Event Format, version 30.2.1.
+
+1. Add an event source of the kind **VES**.
+2. Press **Make password** in its details and copy the password. It is shown once; Faultline keeps only its hash. **Make new password** ends the old one at once.
+3. Let the device trust the certificate of Faultline, `secrets/intake_syslog_certificate`.
+4. Give the device the address, the user name and the password. The address that the page shows comes from the setting `VES_URL` of `intake`.
+5. Press **Test**. Many devices send a heartbeat by themselves.
+
+One event goes to `/eventListener/v7`, 1 to 100 events in one request to `/eventListener/v7/eventBatch`. One wrong event refuses the whole batch.
+
+| Answer | Meaning | What the device should do |
+|---|---|---|
+| 202 | Stored. An event that came before, with the same event ID, sequence and time, is answered like this too. It is not stored again within 15 minutes, unless `intake` started anew or the source sent 20,000 others since | Nothing |
+| 400 | Not an event of the format; the answer names the field | Do not send it again |
+| 401 | Unknown user, wrong password, or the source is switched off. After 5 wrong passwords in a minute from one address this address waits; `Retry-After` says how long | Correct the login |
+| 413 | More than 1 MiB, or one event with more than 900 KiB | Send less at once |
+| 503 | Not stored, or of a batch not all of it, for example while Kafka is away. What comes twice has the same message ID | Send it again after `Retry-After` |
 
 ## Nothing arrives
 

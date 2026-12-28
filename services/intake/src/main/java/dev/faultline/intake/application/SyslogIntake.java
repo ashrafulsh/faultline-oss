@@ -12,6 +12,7 @@ import dev.faultline.intake.domain.SourceSeq;
 import dev.faultline.intake.domain.SyslogLine;
 import dev.faultline.intake.domain.SyslogSource;
 import dev.faultline.intake.domain.Trust;
+import dev.faultline.platform.Uuid7;
 import java.security.cert.X509Certificate;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -26,7 +27,7 @@ public class SyslogIntake {
 
   private static final String NO_HOST = "-";
   private static final Pattern NOT_PRINTABLE = Pattern.compile("[^\\x21-\\x7E]");
-  private static final SourceSeq NO_SEQUENCE = new SourceSeq(null, null);
+  private static final SourceSeq NO_SEQUENCE = new SourceSeq(null, null, null, null);
 
   private final LiveRegistry sources;
   private final Arrivals arrivals;
@@ -115,11 +116,13 @@ public class SyslogIntake {
         channel == SourceChannel.SYSLOG_TLS ? Trust.HIGH : Trust.LOW,
         channel,
         new Content(
+            Uuid7.at(now),
             time == null ? null : time.truncatedTo(ChronoUnit.MICROS),
             NO_SEQUENCE,
             isTruncated,
             null,
-            line.content()),
+            line.content(),
+            null),
         Receipt.NONE);
   }
 }

@@ -1,7 +1,7 @@
 package dev.faultline.intake.application;
 
-import dev.faultline.intake.domain.EngineLogin;
 import dev.faultline.intake.domain.Rejection;
+import dev.faultline.intake.domain.Sender;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tags;
 import java.time.Clock;
@@ -45,12 +45,12 @@ public class RejectionWatch {
                     watch -> watch.suspects(reason)));
   }
 
-  public synchronized void rejected(EngineLogin login, Rejection reason) {
+  public synchronized void rejected(Sender sender, Rejection reason) {
     Limit limit = LIMITS.get(reason);
     if (limit == null) {
       return;
     }
-    Watched watched = new Watched(login.sender().source(), reason);
+    Watched watched = new Watched(sender.source(), reason);
     boolean wasSuspect = isSuspect(watched);
     Deque<Instant> times = latest.computeIfAbsent(watched, first -> new ArrayDeque<>());
     if (times.size() == limit.count()) {
@@ -60,8 +60,8 @@ public class RejectionWatch {
     if (!wasSuspect && isSuspect(watched)) {
       LOG.warn(
           "source {} of operator {}: {} messages were rejected as {} within {} seconds",
-          login.sender().source(),
-          login.sender().tenant(),
+          sender.source(),
+          sender.tenant(),
           limit.count(),
           reason.word(),
           limit.within().toSeconds());

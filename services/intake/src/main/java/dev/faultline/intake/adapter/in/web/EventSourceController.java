@@ -17,6 +17,8 @@ import dev.faultline.intake.adapter.in.web.generated.SourcesApi;
 import dev.faultline.intake.adapter.in.web.generated.SyslogOrigin;
 import dev.faultline.intake.adapter.in.web.generated.TlsOrigin;
 import dev.faultline.intake.adapter.in.web.generated.Trust;
+import dev.faultline.intake.adapter.in.web.generated.VesAccess;
+import dev.faultline.intake.adapter.in.web.generated.VesSecret;
 import dev.faultline.intake.application.Authorities;
 import dev.faultline.intake.application.EngineClocks;
 import dev.faultline.intake.application.LiveRegistry;
@@ -38,6 +40,8 @@ import dev.faultline.platform.web.Problems;
 import dev.faultline.platform.web.Versions;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
@@ -51,6 +55,7 @@ class EventSourceController implements SourcesApi {
   private final Authorities authorities;
   private final SourceTraffic traffic;
   private final LiveRegistry registry;
+  private final String vesUrl;
 
   EventSourceController(
       Sources sources,
@@ -58,13 +63,15 @@ class EventSourceController implements SourcesApi {
       Profiles profiles,
       Authorities authorities,
       SourceTraffic traffic,
-      LiveRegistry registry) {
+      LiveRegistry registry,
+      @Value("${faultline.ves.url}") String vesUrl) {
     this.sources = sources;
     this.clocks = clocks;
     this.profiles = profiles;
     this.authorities = authorities;
     this.traffic = traffic;
     this.registry = registry;
+    this.vesUrl = vesUrl;
   }
 
   @Override
@@ -136,6 +143,17 @@ class EventSourceController implements SourcesApi {
   public ResponseEntity<Void> removeEventSource(String ifMatch, UUID id) {
     sources.remove(id, Versions.wanted(ifMatch));
     return ResponseEntity.noContent().build();
+  }
+
+  @Override
+  @RequiresPermission(Permission.SOURCE_MANAGE)
+  public ResponseEntity<VesSecret> makeVesSecret(String ifMatch, UUID id) {
+    Sources.VesSecret made = sources.makeVesSecret(id, Versions.wanted(ifMatch));
+    String user = made.source().vesUser().orElseThrow().value();
+    return ResponseEntity.ok()
+        .eTag(Versions.tag(made.source().version()))
+        .cacheControl(CacheControl.noStore())
+        .body(new VesSecret(user, made.value()));
   }
 
   @Override
@@ -243,6 +261,10 @@ class EventSourceController implements SourcesApi {
             ? null
             : new TlsOrigin(plan.tls().authorityId(), plan.tls().commonName())
                 .zone(plan.tls().zone()),
+        source
+            .vesUser()
+            .map(user -> new VesAccess(vesUrl, user.value(), user.secretHash() != null))
+            .orElse(null),
         Trust.valueOf(source.trust().name()),
         plan.enabled(),
         plan.expectedIntervalSeconds(),

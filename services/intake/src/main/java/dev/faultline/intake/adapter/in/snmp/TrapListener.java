@@ -178,7 +178,8 @@ public class TrapListener implements SmartLifecycle, CommandResponder {
     SourceChannel channel = isInform ? SourceChannel.SNMP_INFORM : SourceChannel.SNMP_TRAP;
     Receipt answer =
         isInform
-            ? new Receipt((long) message.getBERLength() * HEAP_FOR_A_BYTE, () -> answer(event))
+            ? new Receipt(
+                (long) message.getBERLength() * HEAP_FOR_A_BYTE, () -> answer(event), () -> {})
             : Receipt.NONE;
     Long ticks = Varbinds.ticks(message).orElse(null);
     if (event.getMessageProcessingModel() == MessageProcessingModel.MPv2c) {

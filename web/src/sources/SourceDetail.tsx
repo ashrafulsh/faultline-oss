@@ -4,6 +4,7 @@ import { useChanged, useSendOnce } from '../resources/network'
 import { ConfirmAction, Facts, Flex, FormField, FormPage, IdText, Input, StatusTag, Tabs, useAddress, When } from '../ui'
 import { SourceFields, typedOf, writtenOf, type Typed } from './SourceFields'
 import { TestSource } from './TestSource'
+import { VesLogin } from './VesLogin'
 import { INTAKE, matching, REASONS, rejectionOf, STATES, stateOf, TRUST } from './words'
 
 const NOT_YET = 'Not yet'
@@ -97,6 +98,7 @@ function Details({ source }: { source: EventSource }) {
           The last message was rejected at <When at={rejection.at} />. {REASONS[rejection.reason]}
         </p>
       ) : null}
+      {source.ves ? <VesLogin source={source} access={source.ves} /> : null}
       <Steps source={source} />
       <TestSource source={source} />
       <Users source={source} />

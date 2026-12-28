@@ -1,9 +1,11 @@
 package dev.faultline.intake.adapter.out.kafka;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import dev.faultline.intake.application.EventPublisher;
 import dev.faultline.intake.application.IntakeCounts;
 import dev.faultline.intake.application.LossReport;
 import dev.faultline.intake.domain.SourceEvent;
+import dev.faultline.intake.domain.SourceSeq;
 import dev.faultline.platform.messaging.Headers;
 import dev.faultline.platform.telemetry.Traces;
 import jakarta.annotation.PostConstruct;
@@ -42,6 +44,14 @@ class KafkaEventPublisher implements EventPublisher, SmartLifecycle {
 
   private record Waiting(ProducerRecord<String, String> record, Receipt receipt) {}
 
+  private interface LeftOutWhenEmpty {
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    Long sequence();
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    String eventId();
+  }
+
   private static final RetryPolicy UNTIL_KAFKA_ANSWERS =
       RetryPolicy.builder().maxRetries(9).delay(Duration.ofMillis(200)).build();
   private static final Logger LOG = LoggerFactory.getLogger(KafkaEventPublisher.class);
@@ -65,7 +75,7 @@ class KafkaEventPublisher implements EventPublisher, SmartLifecycle {
       Traces traces,
       IntakeCounts counts) {
     this.kafka = kafka;
-    this.json = json;
+    this.json = json.rebuild().addMixIn(SourceSeq.class, LeftOutWhenEmpty.class).build();
     this.losses = losses;
     this.traces = traces;
     this.counts = counts;
@@ -135,11 +145,11 @@ class KafkaEventPublisher implements EventPublisher, SmartLifecycle {
       record.headers().add(Traces.HEADER, trace.getBytes(StandardCharsets.US_ASCII));
     }
     if (held.addAndGet(receipt.heldBytes()) > MOST_HELD_BYTES) {
-      held.addAndGet(-receipt.heldBytes());
+      end(receipt, receipt.whenLost());
       lost("too many events wait for an answer already");
     } else if (!waiting.offer(
         new Waiting(record, receipt), content.getBytes(StandardCharsets.UTF_8).length)) {
-      held.addAndGet(-receipt.heldBytes());
+      end(receipt, receipt.whenLost());
       lost("64 MiB of events wait already");
     }
   }
@@ -157,26 +167,26 @@ class KafkaEventPublisher implements EventPublisher, SmartLifecycle {
           .whenComplete(
               (sent, failure) -> {
                 if (failure == null) {
-                  confirm(next.receipt());
+                  end(next.receipt(), next.receipt().whenStored());
                 } else {
-                  held.addAndGet(-next.receipt().heldBytes());
+                  end(next.receipt(), next.receipt().whenLost());
                   lost(reason(failure));
                 }
               });
     } catch (KafkaException outage) {
-      held.addAndGet(-next.receipt().heldBytes());
+      end(next.receipt(), next.receipt().whenLost());
       lost(reason(outage));
     }
   }
 
-  private void confirm(Receipt receipt) {
-    if (receipt.heldBytes() == 0) {
+  private void end(Receipt receipt, Runnable answer) {
+    if (receipt == Receipt.NONE) {
       return;
     }
     receipts.execute(
         () -> {
           try {
-            receipt.whenStored().run();
+            answer.run();
           } finally {
             held.addAndGet(-receipt.heldBytes());
           }

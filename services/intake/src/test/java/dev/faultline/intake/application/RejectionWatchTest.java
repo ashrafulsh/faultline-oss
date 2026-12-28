@@ -71,7 +71,7 @@ class RejectionWatchTest {
 
   private void reject(EngineLogin login, Rejection reason, int times) {
     for (int time = 0; time < times; time++) {
-      watch.rejected(login, reason);
+      watch.rejected(login.sender(), reason);
     }
   }
 

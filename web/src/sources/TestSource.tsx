@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useEffectEvent, useState } from 'react'
 import { getEventSource, getGetEventSourceQueryKey, useGetEventSource, type EventSource, type SourceRejection } from '../../target/generated/intake'
 import { asFailure, Button, StateView, When } from '../ui'
-import { REASONS } from './words'
+import { isSnmp, REASONS } from './words'
 
 const PATIENCE = 60_000
 const BETWEEN_READS = 2_000
@@ -29,6 +29,10 @@ const HINTS = {
     now: 'Make the device send a line now, for example by saving its configuration.',
     never:
       'Look at the address and port that the device sends to: UDP port 5514, or 514 when your network translates it. The host name in its lines and the address it sends from must be the ones above.',
+  },
+  VES: {
+    now: 'Make the device send something now. Many send a heartbeat by themselves.',
+    never: 'Look at the address, user name and password on the device: they must be the ones above. The device must also trust the certificate of Faultline.',
   },
 }
 
@@ -58,7 +62,7 @@ function Waiting({ before }: { before: EventSource }) {
     )
   }
   if (error) return <StateView kind="error" title="The test stopped" failure={asFailure(error)} />
-  const hint = HINTS[before.channel === 'SYSLOG_UDP' || before.channel === 'SYSLOG_TLS' ? before.channel : 'SNMP']
+  const hint = HINTS[isSnmp(before.channel) ? 'SNMP' : before.channel]
   const rejection = data.lastRejection?.at === before.lastRejection?.at ? null : data.lastRejection
   return (
     <StateView kind="empty" title={isOver ? 'Nothing was accepted within a minute' : 'Waiting for an event of this device'}>

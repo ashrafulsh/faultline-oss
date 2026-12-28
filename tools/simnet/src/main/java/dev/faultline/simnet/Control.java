@@ -89,12 +89,7 @@ final class Control implements AutoCloseable {
       case "POST /steps" ->
           json(
               202,
-              Map.of(
-                  "runId",
-                  stage.byHand(
-                      new String(
-                          exchange.getRequestBody().readNBytes(LARGEST_BODY),
-                          StandardCharsets.UTF_8))));
+              Map.of("runId", stage.byHand(new String(body(exchange), StandardCharsets.UTF_8))));
       case "GET /runs/*" -> json(200, stage.run(asked[2]).view());
       case "DELETE /runs/*" -> {
         stage.run(asked[2]).stop();
@@ -107,6 +102,10 @@ final class Control implements AutoCloseable {
         stage.mute(asked[2], asked[0].startsWith("POST"));
         yield nothing();
       }
+      case "PUT /elements/*/ves-login" -> {
+        stage.giveVesLogin(asked[2], JSON.readTree(body(exchange)));
+        yield nothing();
+      }
       case "POST /reset" -> {
         stage.reset();
         yield nothing();
@@ -115,6 +114,10 @@ final class Control implements AutoCloseable {
       case "GET /model.csv" -> new Answer(200, "text/csv", Files.readAllBytes(model));
       default -> throw new NoSuchElementException("nothing is here");
     };
+  }
+
+  private static byte[] body(HttpExchange exchange) throws IOException {
+    return exchange.getRequestBody().readNBytes(LARGEST_BODY);
   }
 
   private static double speed(HttpExchange exchange) {

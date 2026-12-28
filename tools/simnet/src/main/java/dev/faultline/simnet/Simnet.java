@@ -5,6 +5,9 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.GeneralSecurityException;
+import java.security.KeyStore;
+import java.security.cert.CertificateFactory;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -12,6 +15,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.TrustManagerFactory;
 
 public final class Simnet {
 
@@ -20,7 +25,8 @@ public final class Simnet {
 
   private Simnet() {}
 
-  public static void main(String[] arguments) throws IOException, InterruptedException {
+  public static void main(String[] arguments)
+      throws IOException, GeneralSecurityException, InterruptedException {
     Map<String, String> given =
         Arrays.stream(arguments)
             .map(argument -> argument.split("=", 2))
@@ -42,6 +48,10 @@ public final class Simnet {
                 secret(secrets, "snmp_poller_privacy")),
             new SnmpUser(
                 TRAPS, secret(secrets, "snmp_trap_auth"), secret(secrets, "snmp_trap_privacy")));
+    SSLContext trust =
+        given.containsKey("trust")
+            ? trusting(Path.of(given.get("trust")))
+            : SSLContext.getDefault();
     List<Operator> operators = new ArrayList<>();
     int agents = 0;
     for (String part : needed(given, "operators").split(",")) {
@@ -63,7 +73,8 @@ public final class Simnet {
               users,
               targets,
               inbox,
-              Clock.systemUTC()));
+              Clock.systemUTC(),
+              trust));
     }
     Stage stage = new Stage(operators, scenarios, data.resolve("truth"), Clock.systemUTC());
     String first = needed(given, "operators").split("@", 2)[0];
@@ -84,8 +95,25 @@ public final class Simnet {
                     "usage: simnet network=<folder> secrets=<folder> data=<folder>"
                         + " scenarios=<folder> operators=<slug>@<own address>><target>,..."
                         + " [traps=<port>] [syslog=<port>] [ves=<address>] [control=<port>]"
+                        + " [trust=<certificate of the collector>]"
                         + " [agents=<most>] [drift=true]; missing: "
                         + name));
+  }
+
+  private static SSLContext trusting(Path certificate)
+      throws IOException, GeneralSecurityException {
+    KeyStore known = KeyStore.getInstance(KeyStore.getDefaultType());
+    known.load(null, null);
+    try (var pem = Files.newInputStream(certificate)) {
+      known.setCertificateEntry(
+          "collector", CertificateFactory.getInstance("X.509").generateCertificate(pem));
+    }
+    TrustManagerFactory managers =
+        TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+    managers.init(known);
+    SSLContext trust = SSLContext.getInstance("TLSv1.3");
+    trust.init(null, managers.getTrustManagers(), null);
+    return trust;
   }
 
   private static String secret(Path folder, String name) throws IOException {

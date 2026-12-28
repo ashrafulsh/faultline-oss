@@ -14,6 +14,7 @@ public class IntakeCounts {
   private final Map<Rejection, Counter> rejected = new EnumMap<>(Rejection.class);
   private final Counter discovery;
   private final Counter lost;
+  private final Counter repeated;
 
   IntakeCounts(MeterRegistry metrics) {
     this.metrics = metrics;
@@ -21,6 +22,7 @@ public class IntakeCounts {
       rejected.put(reason, metrics.counter("faultline.intake.rejected", "reason", reason.word()));
     }
     discovery = metrics.counter("faultline.intake.discovery");
+    repeated = metrics.counter("faultline.ves.repeat");
     lost = metrics.counter("faultline.intake.lost");
   }
 
@@ -38,6 +40,14 @@ public class IntakeCounts {
 
   void discovery() {
     discovery.increment();
+  }
+
+  void repeated(int events) {
+    repeated.increment(events);
+  }
+
+  public void answeredVes(int code) {
+    metrics.counter("faultline.ves.response", "code", Integer.toString(code)).increment();
   }
 
   public void lost() {

@@ -4,6 +4,7 @@ import static dev.faultline.intake.domain.SourceChannel.SNMP_INFORM;
 import static dev.faultline.intake.domain.SourceChannel.SNMP_TRAP;
 import static dev.faultline.intake.domain.SourceChannel.SYSLOG_TLS;
 import static dev.faultline.intake.domain.SourceChannel.SYSLOG_UDP;
+import static dev.faultline.intake.domain.SourceChannel.VES;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.faultline.intake.domain.Binding.Generation;
@@ -56,6 +57,15 @@ class SourcePlanTest {
     assertThat(v2c(ADDRESS, "").faults(true)).containsOnlyKeys("v2cCommunity");
     assertThat(v2c("router", "invented").faults(false)).containsOnlyKeys("v2cAddress");
     assertThat(v2c(null, "invented").faults(true)).containsOnlyKeys("profileId", "v2cCommunity");
+  }
+
+  @Test
+  void vesNeedsNothingButItsName() {
+    assertThat(ves(null, null, null).faults(false)).isEmpty();
+    assertThat(
+            ves(PROFILE, new SyslogOrigin("a", ADDRESS, null), new TlsOrigin(PROFILE, "a", null))
+                .faults(false))
+        .containsOnlyKeys("profileId", "syslog", "tls");
   }
 
   @Test
@@ -203,6 +213,12 @@ class SourcePlanTest {
   private static SourcePlan syslog(@Nullable SyslogOrigin origin) {
     return new SourcePlan(
         "NR-ACC-010", SYSLOG_UDP, null, null, null, null, null, null, origin, null, true, null);
+  }
+
+  private static SourcePlan ves(
+      @Nullable UUID profile, @Nullable SyslogOrigin syslog, @Nullable TlsOrigin tls) {
+    return new SourcePlan(
+        "NR-1", VES, profile, null, null, null, null, null, syslog, tls, true, null);
   }
 
   private static SourcePlan tls(

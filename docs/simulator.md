@@ -45,6 +45,8 @@ scripts/sim.sh ves NR-GNB-031 cellDown
 scripts/sim.sh mute NR-ACC-018
 ```
 
+VES events carry the password that `scripts/seed.sh devices` makes for NR-GNB-031. The simulator keeps it in memory only: after a restart run the script again, which makes a new one.
+
 A muted element sends nothing and answers nothing, but its faults still begin and end. `scripts/sim.sh reset` stops every run and forgets every fault.
 
 ## A network that differs from the plan

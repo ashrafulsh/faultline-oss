@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { once } from 'node:events'
+import { request } from 'node:https'
 import { connect } from 'node:tls'
 
 export const SPEAKER = 'NR-ACC-010'
@@ -43,10 +44,36 @@ export class Authority {
   }
 }
 
+function serverCertificate() {
+  return readFileSync(`${process.env['FAULTLINE_SECRETS_DIR'] ?? '../secrets'}/intake_syslog_certificate`, 'utf8')
+}
+
 export async function sendOverTls(device: { cert: string; key: string }, line: string) {
-  const ca = readFileSync(`${process.env['FAULTLINE_SECRETS_DIR'] ?? '../secrets'}/intake_syslog_certificate`, 'utf8')
+  const ca = serverCertificate()
   const socket = connect({ host: '127.0.0.1', port: TLS_PORT, servername: 'localhost', ca, ...device })
   await once(socket, 'secureConnect')
   socket.end(`${String(Buffer.byteLength(line))} ${line}`)
   await once(socket, 'close')
+}
+
+export async function sendHeartbeat(address: string, login: string, id: string) {
+  const now = Date.now() * 1_000
+  const commonEventHeader = {
+    version: '4.1',
+    vesEventListenerVersion: '7.2.1',
+    domain: 'heartbeat',
+    eventName: 'Heartbeat_Test',
+    eventId: id,
+    sequence: 0,
+    priority: 'Normal',
+    reportingEntityName: 'test',
+    sourceName: 'test',
+    startEpochMicrosec: now,
+    lastEpochMicrosec: now,
+  }
+  const sent = request(address, { method: 'POST', ca: serverCertificate(), auth: login })
+  sent.end(JSON.stringify({ event: { commonEventHeader } }))
+  const [answer] = (await once(sent, 'response')) as [{ statusCode?: number; resume: () => void }]
+  answer.resume()
+  return answer.statusCode
 }

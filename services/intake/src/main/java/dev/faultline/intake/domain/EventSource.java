@@ -28,6 +28,12 @@ public record EventSource(
         .orElse(null);
   }
 
+  public Optional<Binding> vesUser() {
+    return bindings.stream()
+        .filter(binding -> binding.scheme() == Binding.Scheme.VES_USER)
+        .findFirst();
+  }
+
   public Optional<Binding> signer(Generation generation) {
     return bindings.stream()
         .filter(binding -> binding.isSigned() && binding.generation() == generation)

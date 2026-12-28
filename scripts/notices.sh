@@ -34,6 +34,10 @@ PYTHON
   echo "## Fonts"
   echo
   echo "- (OFL-1.1) Barlow and Barlow Semi Condensed, copyright The Barlow Project Authors (https://github.com/jpt/barlow), licence text in web/src/ui/fonts/OFL.txt"
+  echo
+  echo "## Schemas"
+  echo
+  echo "- (Apache-2.0) Common Event Format 30.2.1, copyright AT&T Intellectual Property and Nokia Solutions and Networks (https://docs.onap.org), in contracts/ves"
 }
 
 refuse_copyleft() {

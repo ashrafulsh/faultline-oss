@@ -16,6 +16,7 @@ sys.dont_write_bytecode = True
 
 import demo_network
 import people
+import simnet
 
 SERVER = os.environ.get("FAULTLINE_GATEWAY", "http://localhost:21100")
 INVENTORY = f"{SERVER}/api/inventory/v1"
@@ -29,6 +30,7 @@ DEVICES = {
     "22222222-2222-7222-8222-222222222222": "10.211.7.128/25",
 }
 SPEAKER = {"name": "NR-ACC-010", "channel": "SYSLOG_UDP", "syslog": {"host": "NR-ACC-010", "address": "10.211.7.10"}, "enabled": True}
+CELLS = {"name": "NR-GNB-031", "channel": "VES", "enabled": True}
 CODE_TIME = 30
 PATIENCE = 900
 PACE = 1 / 15
@@ -132,9 +134,14 @@ class Console:
             file = json.loads(self.answer(f"{IMPORTS}/{file['id']}"))
         return file
 
-    def give_speaker(self):
-        if not any(one["name"] == SPEAKER["name"] for one in self.every("sources", service=INTAKE)):
-            self.ask("sources", SPEAKER, service=INTAKE)
+    def source(self, wanted):
+        known = [one for one in self.every("sources", service=INTAKE) if one["name"] == wanted["name"]]
+        return known[0] if known else self.ask("sources", wanted, service=INTAKE)
+
+    def let_in(self, device):
+        source = self.source(device)
+        login = self.ask(f"sources/{source['id']}/ves-secret", version=source["version"], method="PUT", service=INTAKE)
+        simnet.ask("PUT", f"/elements/{device['name']}/ves-login", {"user": login["userName"], "password": login["secret"]})
 
     def give_ranges(self):
         for tenant, wanted in DEVICES.items():
@@ -152,8 +159,9 @@ def main():
         begin = time.monotonic()
         console = Console(person)
         if slug == "veldmark":
-            console.give_speaker()
-            print(f"{SPEAKER['name']} may send syslog lines")
+            console.source(SPEAKER)
+            console.let_in(CELLS)
+            print(f"{SPEAKER['name']} may send syslog lines, {CELLS['name']} VES events")
             if sys.argv[1:]:
                 return
         file = console.load(slug)

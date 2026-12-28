@@ -433,6 +433,32 @@ paths:
         "412": { $ref: "#/components/responses/ChangedMeanwhile" }
         "428": { $ref: "#/components/responses/IfMatchMissing" }
         "503": { $ref: "#/components/responses/Away" }
+  /api/intake/v1/sources/{id}/ves-secret:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    put:
+      operationId: makeVesSecret
+      tags: [Sources]
+      summary: Make a new password for a device that sends VES events; the old one ends
+      x-permission: source:manage
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      responses:
+        "200":
+          description: The password, which is never shown again
+          headers:
+            ETag: { description: The new version of the source, schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VesSecret" }
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "412": { $ref: "#/components/responses/ChangedMeanwhile" }
+        "422": { $ref: "#/components/responses/NotPossible" }
+        "428": { $ref: "#/components/responses/IfMatchMissing" }
+        "503": { $ref: "#/components/responses/Away" }
   /api/intake/v1/sources/{id}/reset-engine-time:
     parameters:
       - $ref: "#/components/parameters/Id"
@@ -730,8 +756,8 @@ components:
         nextCursor: { type: [string, "null"] }
     SourceChannel:
       type: string
-      description: "SNMP_TRAP: the device signs with its own engine ID. SNMP_INFORM: it signs with ours, and the user name that we make tells who it is. SYSLOG_UDP: the host name in the line and the address it came from tell who it is. SYSLOG_TLS: the certificate of the device tells who it is"
-      enum: [SNMP_TRAP, SNMP_INFORM, SYSLOG_UDP, SYSLOG_TLS]
+      description: "SNMP_TRAP: the device signs with its own engine ID. SNMP_INFORM: it signs with ours, and the user name that we make tells who it is. SYSLOG_UDP: the host name in the line and the address it came from tell who it is. SYSLOG_TLS: the certificate of the device tells who it is. VES: the device signs in with a user name and a password that we make"
+      enum: [SNMP_TRAP, SNMP_INFORM, SYSLOG_UDP, SYSLOG_TLS, VES]
     Trust:
       type: string
       description: "HIGH only when all its events are signed with SHA-2 and encrypted, or come over TLS"
@@ -836,9 +862,22 @@ components:
           type: array
           maxItems: 5
           items: { $ref: "#/components/schemas/TenantCa" }
+    VesAccess:
+      type: object
+      required: [url, userName, hasSecret]
+      properties:
+        url: { type: string, description: Where the device sends its events }
+        userName: { type: string, description: The user name that we made for the device }
+        hasSecret: { type: boolean, description: Nothing is accepted before a password was made }
+    VesSecret:
+      type: object
+      required: [userName, secret]
+      properties:
+        userName: { type: string }
+        secret: { type: string }
     EventSource:
       type: object
-      required: [id, name, channel, profileId, pollProfileId, elementId, engineId, informUser, informEngineId, users, v2cAddress, syslog, tls, trust, enabled, expectedIntervalSeconds, lastEventAt, eventsPerMinute, lastRejection, clockSuspect, version, createdAt, updatedAt]
+      required: [id, name, channel, profileId, pollProfileId, elementId, engineId, informUser, informEngineId, users, v2cAddress, syslog, tls, ves, trust, enabled, expectedIntervalSeconds, lastEventAt, eventsPerMinute, lastRejection, clockSuspect, version, createdAt, updatedAt]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -856,6 +895,7 @@ components:
         v2cAddress: { type: [string, "null"] }
         syslog: { oneOf: [{ $ref: "#/components/schemas/SyslogOrigin" }, { type: "null" }] }
         tls: { oneOf: [{ $ref: "#/components/schemas/TlsOrigin" }, { type: "null" }] }
+        ves: { oneOf: [{ $ref: "#/components/schemas/VesAccess" }, { type: "null" }] }
         trust: { $ref: "#/components/schemas/Trust" }
         enabled: { type: boolean }
         expectedIntervalSeconds: { type: [integer, "null"], format: int32 }
@@ -868,7 +908,7 @@ components:
         updatedAt: { type: string, format: date-time }
     RejectionReason:
       type: string
-      enum: [UNKNOWN_ENGINE, UNKNOWN_USER, BAD_DIGEST, NOT_IN_WINDOW, DECRYPT, UNSUPPORTED_LEVEL, MALFORMED, UNREGISTERED]
+      enum: [UNKNOWN_ENGINE, UNKNOWN_USER, BAD_DIGEST, WRONG_SECRET, NOT_IN_WINDOW, DECRYPT, UNSUPPORTED_LEVEL, MALFORMED, UNREGISTERED]
     SourceRejection:
       type: object
       description: The last message with the engine ID or the made user of this source that was not accepted; anybody can send one

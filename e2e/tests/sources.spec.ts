@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { fitsEverywhere } from './fits.ts'
 import { COLUMNS, importFile } from './network.ts'
 import { giveCode, givePassword, LONG_ENOUGH_FOR_TWO_CODES, NOBODY } from './people.ts'
-import { Authority, sendOverTls, sendSyslog } from './syslog.ts'
+import { Authority, sendHeartbeat, sendOverTls, sendSyslog } from './syslog.ts'
 
 const DEVICE = 'NR-AGG-03'
 const STRANGER = 'NR-AGG-04'
@@ -220,4 +220,45 @@ test('a proven authority lets its device send over TLS', async ({ page }, { outp
   await expect(async () => {
     await expect(sendOverTls(certificate, '<13>1 - - - - - - late')).rejects.toThrow()
   }).toPass({ timeout: REGISTRY_READ_MILLIS })
+})
+
+test('a device sends VES events with the password that is shown once', async ({ page }) => {
+  const mark = Date.now().toString(36)
+  const name = `CELLS-${mark}`
+  await open(page, '/admin/sources?new=yes', 'petra.noor')
+  await page.getByLabel('Name', { exact: true }).fill(name)
+  await page.getByLabel('Kind of message').click()
+  await page.getByText('VES', { exact: true }).last().click()
+  await fitsEverywhere(page)
+  await page.getByRole('button', { name: 'Add event source' }).click()
+  const drawer = page.getByRole('dialog', { name, exact: true })
+  await expect(drawer.getByText('Not made yet. Nothing is accepted before.')).toBeVisible()
+  await fitsEverywhere(page)
+  const address = (await drawer.getByText(/^https:\/\/.*\/eventListener\/v7$/).textContent()) ?? ''
+  const user = (await drawer.getByText(/^fl[a-z0-9]{10}$/).textContent()) ?? ''
+
+  await drawer.getByRole('button', { name: 'Make password' }).click()
+  await expect(drawer.getByText('Copy the password now. It is shown only this once.')).toBeVisible()
+  await fitsEverywhere(page)
+  const password = (await drawer.getByText(/^[\w-]{43}$/).textContent()) ?? ''
+  await drawer.getByRole('button', { name: 'Test' }).click()
+  await expect(drawer.getByText('Waiting for an event of this device')).toBeVisible()
+  await expect(async () => {
+    expect(await sendHeartbeat(address, `${user}:${password}`, mark)).toBe(202)
+  }).toPass({ timeout: REGISTRY_READ_MILLIS, intervals: [2_000] })
+  await expect(drawer.getByText('Event received')).toBeVisible()
+
+  await page.reload()
+  await expect(drawer.getByText('Made. It cannot be shown again.')).toBeVisible()
+  await drawer.getByRole('button', { name: 'Make new password' }).click()
+  await page.getByRole('dialog', { name: `Make new password: ${name}` }).getByRole('button', { name: 'Make new password' }).click()
+  await expect(drawer.getByText('Copy the password now. It is shown only this once.')).toBeVisible()
+  await expect(async () => {
+    expect(await sendHeartbeat(address, `${user}:${password}`, mark)).toBe(401)
+  }).toPass({ timeout: REGISTRY_READ_MILLIS, intervals: [2_000] })
+  await fitsEverywhere(page)
+
+  await drawer.getByRole('button', { name: 'Remove source' }).click()
+  await page.getByRole('dialog', { name: `Remove source: ${name}` }).getByRole('button', { name: 'Remove source' }).click()
+  await expect(drawer).toBeHidden()
 })

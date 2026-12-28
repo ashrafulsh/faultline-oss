@@ -10,6 +10,7 @@ import dev.faultline.intake.domain.Passphrases;
 import dev.faultline.intake.domain.Sender;
 import dev.faultline.intake.domain.SourceChannel;
 import dev.faultline.intake.domain.SyslogSource;
+import dev.faultline.intake.domain.VesLogin;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +36,7 @@ public interface RegistryStore {
       Map<String, Sender> communities,
       Map<String, SyslogSource> syslog,
       Map<String, SyslogSource> certificates,
+      Map<String, VesLogin> ves,
       List<Anchor> authorities,
       Map<UUID, List<AddressRange>> ranges) {}
 

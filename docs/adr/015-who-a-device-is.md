@@ -22,6 +22,8 @@ Many operators share one address that receives events. Each event has to end up 
 
 **Addresses only where nothing else exists.** Version 2c and plain syslog prove nothing. Both need an address inside a range that the platform gave to that operator, and their events carry the trust `LOW`. Version 2c is also off until the operator allows it. A syslog source is the host name in the line together with the address it came from: RFC 5424 asks the receiver not to take the address alone, and the name alone is a word that anybody can write.
 
+**A password of ours for VES.** The format asks for a user name and a password in each request. We make both: a password that people choose is used twice and can be guessed. After 5 wrong ones in a minute the address waits, and only this address, so that nobody can lock a device out from elsewhere.
+
 **The refusal does not name the other side.** An engine ID or address that is taken gives 409 without saying by whom. A platform administrator can look it up.
 
 ## Rejected

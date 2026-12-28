@@ -67,6 +67,10 @@ public class LiveRegistry {
     return own;
   }
 
+  boolean isLoaded() {
+    return current != Registry.EMPTY;
+  }
+
   Registry current() {
     return current;
   }
@@ -118,6 +122,7 @@ public class LiveRegistry {
         communities,
         found.syslog(),
         found.certificates(),
+        found.ves(),
         new CertificatePaths(found.authorities()),
         found.ranges());
   }

@@ -13,6 +13,7 @@ import dev.faultline.intake.domain.Passphrases;
 import dev.faultline.intake.domain.Sender;
 import dev.faultline.intake.domain.SourceChannel;
 import dev.faultline.intake.domain.SyslogSource;
+import dev.faultline.intake.domain.VesLogin;
 import dev.faultline.platform.vault.FieldCipher;
 import dev.faultline.platform.vault.FieldCipher.Place;
 import java.nio.charset.StandardCharsets;
@@ -55,10 +56,15 @@ class JdbcRegistryStore implements RegistryStore {
     this.vault = vault;
   }
 
-  private record Named(Scheme scheme, String binding, Sender sender, @Nullable ZoneId zone) {
+  private record Named(
+      Scheme scheme,
+      String binding,
+      Sender sender,
+      @Nullable ZoneId zone,
+      @Nullable String secretHash) {
 
-    boolean isTls() {
-      return scheme == Scheme.TLS_CN;
+    boolean isBoundToAnAddress() {
+      return scheme == Scheme.V2C || scheme == Scheme.SYSLOG_HOST;
     }
 
     SyslogSource source() {
@@ -77,7 +83,8 @@ class JdbcRegistryStore implements RegistryStore {
   @Override
   public Found load(EngineId own) {
     Map<UUID, List<AddressRange>> ranges = ranges();
-    List<Named> named = named().stream().filter(one -> one.isTls() || one.isIn(ranges)).toList();
+    List<Named> named =
+        named().stream().filter(one -> !one.isBoundToAnAddress() || one.isIn(ranges)).toList();
     return new Found(
         engines(own),
         named.stream()
@@ -85,6 +92,11 @@ class JdbcRegistryStore implements RegistryStore {
             .collect(Collectors.toMap(Named::binding, Named::sender)),
         lines(named, Scheme.SYSLOG_HOST),
         lines(named, Scheme.TLS_CN),
+        named.stream()
+            .filter(one -> one.scheme() == Scheme.VES_USER)
+            .collect(
+                Collectors.toMap(
+                    Named::binding, one -> new VesLogin(one.sender(), one.secretHash()))),
         authorities(),
         ranges);
   }
@@ -222,18 +234,19 @@ class JdbcRegistryStore implements RegistryStore {
 
   private List<Named> named() {
     return whole(
-        "communities, syslog hosts and common names",
+        "communities, syslog hosts, common names and VES users",
         database
             .sql(
                 """
                 select b.scheme, b.value, b.id as binding_id, s.tenant_id, s.id as source_id,
-                       s.element_id, s.syslog_zone
+                       s.element_id, s.syslog_zone, encode(b.secret_hash, 'hex') as secret_hash
                   from source_binding b
                   join event_source s on s.tenant_id = b.tenant_id and s.id = b.source_id
                   left join tenant_ca a on a.tenant_id = s.tenant_id and a.id = s.authority_id
                  where s.enabled
                    and (b.scheme in ('V2C', 'SYSLOG_HOST')
-                        or b.scheme = 'TLS_CN' and a.state = 'VERIFIED')
+                        or b.scheme = 'TLS_CN' and a.state = 'VERIFIED'
+                        or b.scheme = 'VES_USER' and b.secret_hash is not null)
                  limit ?
                 """)
             .param(MOST)
@@ -243,7 +256,8 @@ class JdbcRegistryStore implements RegistryStore {
                         Scheme.valueOf(row.getString("scheme")),
                         row.getString("value"),
                         sender(row),
-                        zone(row)))
+                        zone(row),
+                        row.getString("secret_hash")))
             .list());
   }
 

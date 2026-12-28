@@ -40,6 +40,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - The login of a device can be changed over up to 14 days in which both the old and the new one are good.
 - Syslog lines of RFC 5424 and RFC 3164 are taken apart into their fields. Only a registered host name at its registered address counts; the line of a stranger, or of somebody who writes in a device's name from another address, goes to the quarantine.
 - Devices can send syslog over TLS. A certificate of an authority that the operator has proven tells whose device it is, a connection is closed within seconds when its authority is removed, and an alert warns 14 days before a certificate ends.
+- Devices can send VES events over HTTPS, one or up to 100 at once. Faultline makes the login of each device and shows its password once. An event is confirmed only after Kafka has it, and one that comes again is not stored twice.
 
 ### Changed
 
