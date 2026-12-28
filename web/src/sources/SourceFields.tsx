@@ -3,7 +3,7 @@ import { useGetResource, useListResources, type Resource, type ResourcePage } fr
 import { useListSourceAuthorities, useListSourceProfiles, type EventSource, type EventSourceChange, type SourceAuthorityList, type SourceChannel, type SourceProfilePage } from '../../target/generated/intake'
 import { choices, MOST } from '../resources/words'
 import { AmountInput, asFailure, Choice, FormField, Input, SearchChoice, StateView, Toggle } from '../ui'
-import { CHANNELS, engineOf, isSyslog } from './words'
+import { CHANNELS, engineOf, isSnmp } from './words'
 
 export interface Typed {
   name: string
@@ -22,8 +22,15 @@ export interface Typed {
 
 const FOUND = 20
 const USUAL_ZONE = 'UTC'
-const SNMP_HELP = 'The device repeats an inform until Faultline has stored it. A trap is sent once.'
+const INFORM_HELP = 'The device repeats an inform until Faultline has stored it. A trap is sent once.'
 const SYSLOG_HELP = 'With TLS a certificate shows which device sends. Without it only the address does.'
+const HELP: Record<SourceChannel, string> = {
+  SNMP_TRAP: INFORM_HELP,
+  SNMP_INFORM: INFORM_HELP,
+  SYSLOG_UDP: SYSLOG_HELP,
+  SYSLOG_TLS: SYSLOG_HELP,
+  VES: 'JSON events over HTTPS. The user name and password of the device are made after it was added.',
+}
 const ZONES = [...new Set([USUAL_ZONE, ...Intl.supportedValuesOf('timeZone')])]
 const SECONDS = { least: 30, most: 86_400 }
 
@@ -51,16 +58,16 @@ export function typedOf(source: EventSource): Typed {
 
 export function writtenOf(typed: Typed, pollProfileId: string | null = null): EventSourceChange {
   const { channel, syslog, tls } = typed
-  const isSnmp = !isSyslog(channel)
+  const hasLogin = isSnmp(channel)
   return {
     name: text(typed.name),
     channel,
-    profileId: (isSnmp && typed.profileId) || null,
+    profileId: (hasLogin && typed.profileId) || null,
     pollProfileId,
     elementId: typed.elementId ?? null,
     engineId: (channel === 'SNMP_TRAP' && engineOf(text(typed.engineId))) || null,
-    v2cAddress: (isSnmp && text(typed.v2cAddress)) || null,
-    v2cCommunity: (isSnmp && text(typed.v2cAddress) && typed.v2cCommunity) || null,
+    v2cAddress: (hasLogin && text(typed.v2cAddress)) || null,
+    v2cCommunity: (hasLogin && text(typed.v2cAddress) && typed.v2cCommunity) || null,
     syslog: channel !== 'SYSLOG_UDP' ? null : { host: text(syslog?.host), address: text(syslog?.address), zone: syslog?.zone ?? USUAL_ZONE },
     tls: channel !== 'SYSLOG_TLS' ? null : { authorityId: tls?.authorityId ?? '', commonName: text(tls?.commonName), zone: tls?.zone ?? USUAL_ZONE },
     enabled: typed.enabled,
@@ -204,7 +211,7 @@ export function SourceFields({ source }: { source?: EventSource }) {
       <FormField name="elementId" label="Network element" help="Its alarms are tied to this element.">
         <ElementPick />
       </FormField>
-      <FormField name="channel" label="Kind of message" help={isSyslog(channel) ? SYSLOG_HELP : SNMP_HELP}>
+      <FormField name="channel" label="Kind of message" help={HELP[channel]}>
         <Choice
           options={choices(CHANNELS)}
           onChange={(chosen) => {
@@ -214,7 +221,7 @@ export function SourceFields({ source }: { source?: EventSource }) {
       </FormField>
       {channel === 'SYSLOG_UDP' ? <SyslogFields /> : null}
       {channel === 'SYSLOG_TLS' ? <TlsFields source={source} /> : null}
-      {isSyslog(channel) ? null : <SnmpFields channel={channel} source={source} />}
+      {isSnmp(channel) ? <SnmpFields channel={channel} source={source} /> : null}
       <FormField name="expectedIntervalSeconds" label="Longest silence" help="How often at least something should come. Leave empty when nobody knows." check={intervalFault}>
         <AmountInput unit="s" />
       </FormField>

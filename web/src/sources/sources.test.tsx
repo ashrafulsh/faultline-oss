@@ -21,6 +21,7 @@ const AGG = {
   v2cAddress: null,
   syslog: null,
   tls: null,
+  ves: null,
   trust: 'HIGH',
   enabled: true,
   expectedIntervalSeconds: 300,
@@ -359,4 +360,77 @@ test('a source whose authority was removed says so', async () => {
   open('/admin/sources?open=s1')
 
   expect(await (await drawerOf()).findByText('Removed. Nothing is accepted until another one is chosen.')).toBeTruthy()
+})
+
+const VES = { url: 'https://faultline.example:21102/eventListener/v7', userName: 'flinvented00', hasSecret: false }
+const GNB = { ...AGG, name: 'NR-GNB-031', channel: 'VES', profileId: null, pollProfileId: null, engineId: null, users: [], ves: VES }
+
+test('a VES source is added and its password is shown once', async () => {
+  let now: object = GNB
+  intake({
+    'POST /intake/v1/sources': () => answer(201, GNB),
+    'GET /intake/v1/sources': () => page(now),
+    'GET /intake/v1/sources/s1': () => answer(200, now),
+    'PUT /intake/v1/sources/s1/ves-secret': () => {
+      now = { ...GNB, version: 4, ves: { ...VES, hasSecret: true } }
+      return answer(200, { userName: VES.userName, secret: 'invented-password' })
+    },
+  })
+  open('/admin/sources?new=yes')
+  await userEvent.type(await screen.findByLabelText('Name'), 'NR-GNB-031')
+  fireEvent.mouseDown(screen.getByLabelText('Kind of message'))
+  await userEvent.click(await screen.findByText('VES'))
+  expect(screen.getByText(/JSON events over HTTPS/)).toBeTruthy()
+  expect(screen.queryByLabelText('Login of the device')).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: 'Add event source' }))
+
+  const drawer = await drawerOf('NR-GNB-031')
+  expect(sent('POST')[0]?.body).toMatchObject({ channel: 'VES', profileId: null, engineId: null, v2cAddress: null, syslog: null, tls: null })
+  expect(await drawer.findByText(VES.url)).toBeTruthy()
+  expect(drawer.getByText(VES.userName)).toBeTruthy()
+  expect(drawer.getByText('Not made yet. Nothing is accepted before.')).toBeTruthy()
+
+  await userEvent.click(drawer.getByRole('button', { name: 'Make password' }))
+  expect(await drawer.findByText('invented-password')).toBeTruthy()
+  expect(drawer.getByText('Copy the password now. It is shown only this once.')).toBeTruthy()
+  expect(await drawer.findByRole('button', { name: 'Make new password' })).toBeTruthy()
+  expect(sent('PUT').map(({ headers }) => headers.get('if-match'))).toEqual(['"3"'])
+
+  cleanup()
+  open('/admin/sources?open=s1')
+  const again = await drawerOf('NR-GNB-031')
+  expect(await again.findByText('Made. It cannot be shown again.')).toBeTruthy()
+  expect(again.queryByText('invented-password')).toBeNull()
+})
+
+test('a new password ends the old one only after the warning', async () => {
+  const standing = { ...GNB, ves: { ...VES, hasSecret: true } }
+  intake({
+    'GET /intake/v1/sources': () => page(standing),
+    'GET /intake/v1/sources/s1': () => answer(200, standing),
+    'PUT /intake/v1/sources/s1/ves-secret': () => answer(200, { userName: VES.userName, secret: 'second-password' }),
+  })
+  open('/admin/sources?open=s1')
+  const drawer = await drawerOf('NR-GNB-031')
+  await userEvent.click(await drawer.findByRole('button', { name: 'Make new password' }))
+  const asked = await question('Make new password: NR-GNB-031')
+  expect(asked.getByText(/The password that the device uses now ends at once/)).toBeTruthy()
+  expect(sent('PUT')).toEqual([])
+
+  await userEvent.click(asked.getByRole('button', { name: 'Make new password' }))
+  expect(await drawer.findByText('second-password')).toBeTruthy()
+})
+
+test('a password that could not be made says why', async () => {
+  intake({
+    'GET /intake/v1/sources': () => page(GNB),
+    'GET /intake/v1/sources/s1': () => answer(200, GNB),
+    'PUT /intake/v1/sources/s1/ves-secret': () => answer(412, { detail: 'Somebody changed it meanwhile.' }),
+  })
+  open('/admin/sources?open=s1')
+  const drawer = await drawerOf('NR-GNB-031')
+  await userEvent.click(await drawer.findByRole('button', { name: 'Make password' }))
+
+  expect(await drawer.findByText('No password was made')).toBeTruthy()
+  expect(drawer.getByText('Somebody changed it meanwhile.')).toBeTruthy()
 })

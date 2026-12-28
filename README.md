@@ -2,7 +2,7 @@
 
 Faultline is an operations support system for telecom networks: it takes what network devices report, and is being built to turn it into alarms with a known cause, an affected service and a person who works on it.
 
-**State**: under construction. Devices are registered and send signed traps, informs and syslog lines, over TLS too. One thin path works end to end: a line of a registered device arrives over UDP, travels through Kafka, is stored in Postgres and shows in the browser. Everything else arrives one pull request at a time, and [CHANGELOG.md](CHANGELOG.md) says what is there.
+**State**: under construction. Devices are registered and send signed traps, informs, syslog lines, over TLS too, and VES events. One thin path works end to end: a line of a registered device arrives over UDP, travels through Kafka, is stored in Postgres and shows in the browser. Everything else arrives one pull request at a time, and [CHANGELOG.md](CHANGELOG.md) says what is there.
 
 > **Do not expose it.** It speaks HTTP without encryption and starts with invented logins. Every port is bound to `127.0.0.1`; keep it that way.
 
@@ -15,13 +15,13 @@ git clone https://github.com/ashrafulsh/faultline-oss.git && cd faultline-oss
 scripts/up.sh core
 ```
 
-Register one device of the invented network and open <http://localhost:21100>:
+Register two devices of the invented network and open <http://localhost:21100>:
 
 ```
 scripts/seed.sh devices
 ```
 
-Sign in. `scripts/passwords.sh` shows one invented login per role; `mira.holt` is an operator and needs no one-time code. Then let the device say something:
+Sign in. `scripts/passwords.sh` shows one invented login per role; `mira.holt` is an operator and needs no one-time code. Then let one of them say something:
 
 ```
 scripts/sim.sh syslog NR-ACC-010 "link flap"
@@ -36,7 +36,7 @@ It is on the page within a few seconds. Lines of senders that nobody registered 
 | Service | Port | Job |
 |---|---|---|
 | gateway | 21100 | the only entry for browsers: signs people in, serves the pages |
-| intake | none | listens to the network of the devices |
+| intake | 21102, 21132 | listens to the devices: VES events, syslog over TLS, and without a published port traps and syslog |
 | inventory | none | knows the operators and their settings |
 | fault | none | keeps what arrived |
 | simnet | 21140 | a test tool, no part of the product: plays the network of two invented operators |
@@ -85,6 +85,7 @@ cd e2e && npm ci --ignore-scripts && npx playwright install chromium && npm test
 - While Kafka is down, `intake` drops what arrives and logs how much it dropped. Lines that the system threw away before `intake` could read them are not in that number yet.
 - Syslog over UDP has no login. Whoever can send from the address of a device can write in its name, so its events count as low trust. It is meant for a closed device network.
 - Syslog over TLS does not read lists of revoked certificates. A stolen certificate is shut out by taking its common name out of the event source.
+- Protection of the VES port against many slow connections ends at 200 connections and timeouts of 10 and 30 seconds. Put a proxy before it when strangers can reach it.
 - The listeners for UDP are reachable only from the two device networks of the stack, where the simulator stands. Docker replaces the sender's address of anything that comes through a published port, and without that address no syslog line can be tied to its device.
 - All data in this repository is invented.
 

@@ -85,11 +85,11 @@ A new topic: add it to the file, start again with `scripts/up.sh`, and give it a
 `deploy/compose/redis/start.sh` makes a login for each service that uses Redis, each with its own keys. The gateway reaches `fl:sess:*` and `fl:rl:*`, `inventory` reaches `fl:<tenant>:inv:*`. Nobody may list keys, empty the store or read its settings.
 
 ## The network of the devices
-The networks `devices` and `devices-ostrel` are internal: a container in them reaches the two syslog ports and the trap port of `intake` and nothing else. Without that, Docker would let it reach every port that another container publishes on this computer.
+The networks `devices` and `devices-ostrel` are internal: a container in them reaches the two syslog ports, the trap port and the VES port of `intake` and nothing else. Without that, Docker would let it reach every port that another container publishes on this computer.
 
 The HTTP port of `intake` listens on its address in the network of the services (10.211.6.20) and on no address of the devices. A container in the network of the devices that has the right to change its own routes could still send to that address through `intake`. It would meet the same check of the token as everybody else; the containers of the simulator do not have that right.
 
-Syslog over TLS is the one device port that is also published, on 127.0.0.1:21132. Its connections are known by their certificate, so the address that Docker replaces does not matter.
+Two device ports are also published: syslog over TLS on 127.0.0.1:21132 and VES on 127.0.0.1:21102. Their devices are known by a certificate or a password, so the address that Docker replaces does not matter. The VES port serves its two paths and nothing else, and looks at a body only after the password was right. Behind the published port all callers have the address of Docker, so there five wrong passwords make the real device wait too.
 
 ## People and roles
 Keycloak keeps the logins in the realm `faultline` (`deploy/compose/keycloak/realm.json`). A person belongs to one tenant and has one role; platform administrators have no tenant.
