@@ -2,7 +2,7 @@
 
 Faultline is an operations support system for telecom networks: it takes what network devices report, and is being built to turn it into alarms with a known cause, an affected service and a person who works on it.
 
-**State**: under construction. Devices are registered and send signed traps, informs and syslog lines. One thin path works end to end: a line of a registered device arrives over UDP, travels through Kafka, is stored in Postgres and shows in the browser. Everything else arrives one pull request at a time, and [CHANGELOG.md](CHANGELOG.md) says what is there.
+**State**: under construction. Devices are registered and send signed traps, informs and syslog lines, over TLS too. One thin path works end to end: a line of a registered device arrives over UDP, travels through Kafka, is stored in Postgres and shows in the browser. Everything else arrives one pull request at a time, and [CHANGELOG.md](CHANGELOG.md) says what is there.
 
 > **Do not expose it.** It speaks HTTP without encryption and starts with invented logins. Every port is bound to `127.0.0.1`; keep it that way.
 
@@ -84,7 +84,8 @@ cd e2e && npm ci --ignore-scripts && npx playwright install chromium && npm test
 - The settings of an operator are stored and sent to every service. The features that follow them (SNMP, tickets, paging) are not built yet.
 - While Kafka is down, `intake` drops what arrives and logs how much it dropped. Lines that the system threw away before `intake` could read them are not in that number yet.
 - Syslog over UDP has no login. Whoever can send from the address of a device can write in its name, so its events count as low trust. It is meant for a closed device network.
-- The listeners are reachable only from the two device networks of the stack, where the simulator stands. Docker replaces the sender's address of anything that comes through a published port, and without that address no syslog line can be tied to its device.
+- Syslog over TLS does not read lists of revoked certificates. A stolen certificate is shut out by taking its common name out of the event source.
+- The listeners for UDP are reachable only from the two device networks of the stack, where the simulator stands. Docker replaces the sender's address of anything that comes through a published port, and without that address no syslog line can be tied to its device.
 - All data in this repository is invented.
 
 ## Licence

@@ -39,6 +39,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - Devices are registered as event sources with an encrypted login. Signed SNMP traps and informs of registered devices are accepted, an INFORM is answered only after Kafka has the event, and messages of everybody else are kept apart in a quarantine.
 - The login of a device can be changed over up to 14 days in which both the old and the new one are good.
 - Syslog lines of RFC 5424 and RFC 3164 are taken apart into their fields. Only a registered host name at its registered address counts; the line of a stranger, or of somebody who writes in a device's name from another address, goes to the quarantine.
+- Devices can send syslog over TLS. A certificate of an authority that the operator has proven tells whose device it is, a connection is closed within seconds when its authority is removed, and an alert warns 14 days before a certificate ends.
 
 ### Changed
 

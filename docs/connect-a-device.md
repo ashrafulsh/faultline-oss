@@ -8,6 +8,7 @@ Faultline takes events only from devices that somebody registered. The page is *
 | SNMP version 3 informs | 1162/udp | a user name that Faultline makes, and a signed login |
 | SNMP version 2c traps | 1162/udp | community and address, only when the operator allows it |
 | Syslog over UDP | 5514/udp | the host name in the line and the address it came from |
+| Syslog over TLS | 6514/tcp | its certificate, signed by an authority that the operator has proven |
 
 Who owns an engine ID and what is refused: [the vault and the listener](security/vault.md). Why an address alone is never enough: [ADR-015](adr/015-who-a-device-is.md).
 
@@ -22,12 +23,58 @@ Both formats are read, RFC 5424 and the older RFC 3164. The old one names neithe
 
 A line has room for 8,192 bytes; what is longer is cut and marked.
 
+## Syslog over TLS
+
+The better way for a device that can do it: the line is encrypted, and nobody else can write in the name of the device. Its events count as high trust.
+
+**Once for each authority**, by a tenant administrator:
+
+1. Open **Event sources, Certificate authorities, Add authority**, and paste the certificate of the authority that signs your devices' certificates. Without one, make it:
+
+   ```
+   openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -noenc -days 3650 \
+     -subj "/CN=Access network" -keyout authority.key -out authority.pem
+   ```
+
+2. Faultline shows a code. Within 24 hours, sign a certificate that has this code as its common name:
+
+   ```
+   openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -noenc -subj "/CN=<code>" -keyout proof.key |
+     openssl x509 -req -CA authority.pem -CAkey authority.key -days 1 -out proof.pem
+   ```
+
+3. Paste `proof.pem` and press **Send proof**. Only who has the key of the authority can do this. `authority.key` stays with you; Faultline never asks for it.
+
+**For each device**:
+
+1. Sign a certificate with the name of the device, and put `device.pem` and `device.key` on it:
+
+   ```
+   openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -noenc -subj "/CN=<name of the device>" -keyout device.key |
+     openssl x509 -req -CA authority.pem -CAkey authority.key -days 365 -out device.pem
+   ```
+
+2. Let the device trust the certificate of Faultline, `secrets/intake_syslog_certificate`. It is valid for the names `intake` and `localhost` and for the addresses of `intake` in the networks of the devices.
+3. Add an event source of the kind **Syslog TLS** with the authority and the common name, capital letters as they stand in the certificate.
+4. Point the device to `intake`, port 6514/tcp, and press **Test**.
+
+Faultline takes TLS 1.2 and 1.3 and the frames of RFC 5425: the length of the line, a space, the line. An operator has room for 5 authorities and 100 connections, all operators together for 200.
+
+| This happens | What to do |
+|---|---|
+| The certificate of a device ends or its key is lost | Sign a new one. For a lost key also change the common name in the source, because Faultline does not read revocation lists: the old certificate is refused only when no source has its name |
+| The authority is renewed with a new key | Add and prove the new one, then change the sources one by one |
+| The authority is renewed with the same key | Remove the old one, add and prove the new one, then choose it in each source. One key can be proven only once |
+
+Faultline warns 14 days before the end of a certificate: [runbook](runbooks/certificate-ending.md).
+
 ## Nothing arrives
 
 | The quarantine says | What to do |
 |---|---|
 | Its host name is registered at another address | Compare the address in the quarantine with the source. Behind NAT the address changes |
 | No switched-on source has its host name and address | Compare the host name with the source, see whether the source is switched off, or see whether the address still lies in the ranges of the operator |
-| Nothing at all | The line did not reach `intake`: look at the route, the port and the firewall |
+| No switched-on source has the name in its certificate | Compare the common name with the source, capital letters too, and see whether the source is switched off |
+| Nothing at all | The line did not reach `intake`: look at the route, the port and the firewall. With TLS the certificate may be refused: it has to be valid now, signed by a proven authority, with one common name, an RSA key of at least 2,048 bits or a curve of at least 256, and no SHA-1 |
 
 The operator does not see the quarantine, and a wrong address is not shown at the source: ask the platform administrator.
