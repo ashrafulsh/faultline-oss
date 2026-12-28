@@ -18,6 +18,7 @@ record Calls(RestTestClient client, String token) {
   static final String PROFILES = "/api/intake/v1/credential-profiles";
   static final String SOURCES = "/api/intake/v1/sources";
   static final String RANGES = "/api/intake/v1/tenant-source-ranges";
+  static final String AUTHORITIES = "/api/intake/v1/tenant-cas";
   static final String OWNERS = "/api/intake/v1/engine-owners";
   static final JsonMapper JSON = JsonMapper.shared();
 

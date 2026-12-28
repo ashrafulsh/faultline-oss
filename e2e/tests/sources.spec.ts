@@ -1,10 +1,10 @@
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { fitsEverywhere } from './fits.ts'
 import { COLUMNS, importFile } from './network.ts'
 import { giveCode, givePassword, LONG_ENOUGH_FOR_TWO_CODES, NOBODY } from './people.ts'
-import { sendSyslog } from './syslog.ts'
+import { Authority, sendOverTls, sendSyslog } from './syslog.ts'
 
 const DEVICE = 'NR-AGG-03'
 const STRANGER = 'NR-AGG-04'
@@ -167,4 +167,57 @@ test('the lines of a registered device arrive, and the same name from elsewhere 
   await drawer.getByRole('button', { name: 'Remove source' }).click()
   await page.getByRole('dialog', { name: `Remove source: ${name}` }).getByRole('button', { name: 'Remove source' }).click()
   await expect(drawer).toBeHidden()
+})
+
+test('a proven authority lets its device send over TLS', async ({ page }, { outputDir }) => {
+  const mark = Date.now().toString(36)
+  const title = `Access network ${mark}`
+  const device = `nr-acc-012-${mark}`
+  mkdirSync(outputDir, { recursive: true })
+  const authority = new Authority(outputDir, title)
+  await open(page, '/admin/sources?view=authorities&new=yes', 'petra.noor')
+  await page.getByLabel('Name', { exact: true }).fill(title)
+  await page.getByLabel('Certificate of the authority').fill(authority.certificate)
+  await fitsEverywhere(page)
+  await page.getByRole('button', { name: 'Add authority' }).click()
+  const shown = page.getByRole('dialog', { name: title, exact: true })
+  await expect(shown.getByText('Waits for its proof')).toBeVisible()
+  await fitsEverywhere(page)
+  const code = await shown.getByText(/^faultline-[0-9a-f]{32}$/).textContent()
+  await shown.getByLabel('Signed certificate').fill(authority.signedFor(code ?? '').cert)
+  await shown.getByRole('button', { name: 'Send proof' }).click()
+  await expect(shown.getByText('Proven', { exact: true })).toBeVisible()
+  await fitsEverywhere(page)
+
+  await page.goto('/admin/sources?new=yes')
+  await page.getByLabel('Name', { exact: true }).fill(device)
+  await page.getByLabel('Kind of message').click()
+  await page.getByText('Syslog TLS', { exact: true }).last().click()
+  await page.getByLabel('Certificate authority').click()
+  await page.getByText(title, { exact: true }).last().click()
+  await page.getByLabel('Name in its certificate').fill(device)
+  await fitsEverywhere(page)
+  await page.getByRole('button', { name: 'Add event source' }).click()
+  const drawer = page.getByRole('dialog', { name: device, exact: true })
+  await drawer.getByRole('button', { name: 'Test' }).click()
+  await expect(drawer.getByText('Waiting for an event of this device')).toBeVisible()
+  const certificate = authority.signedFor(device)
+  await expect(async () => {
+    await sendOverTls(certificate, `<13>1 2027-01-01T00:00:00Z ${device} test - - - up ${mark}`)
+    await expect(drawer.getByText('Event received')).toBeVisible({ timeout: 4_000 })
+  }).toPass({ timeout: REGISTRY_READ_MILLIS })
+  await expect(drawer.getByText('Signed', { exact: true })).toBeVisible()
+  await fitsEverywhere(page)
+  await drawer.getByRole('button', { name: 'Remove source' }).click()
+  await page.getByRole('dialog', { name: `Remove source: ${device}` }).getByRole('button', { name: 'Remove source' }).click()
+  await expect(drawer).toBeHidden()
+
+  await page.getByRole('tab', { name: 'Certificate authorities' }).click()
+  await page.getByText(title, { exact: true }).click()
+  await shown.getByRole('button', { name: 'Remove authority' }).click()
+  await page.getByRole('dialog', { name: `Remove authority: ${title}` }).getByRole('button', { name: 'Remove authority' }).click()
+  await expect(shown).toBeHidden()
+  await expect(async () => {
+    await expect(sendOverTls(certificate, '<13>1 - - - - - - late')).rejects.toThrow()
+  }).toPass({ timeout: REGISTRY_READ_MILLIS })
 })

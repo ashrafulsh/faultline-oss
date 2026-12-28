@@ -11,6 +11,7 @@ import dev.faultline.intake.domain.EventSource;
 import dev.faultline.intake.domain.SourceChannel;
 import dev.faultline.intake.domain.SourcePlan;
 import dev.faultline.intake.domain.SyslogOrigin;
+import dev.faultline.intake.domain.TlsOrigin;
 import dev.faultline.intake.domain.Trust;
 import dev.faultline.platform.Uuid7;
 import java.sql.ResultSet;
@@ -39,7 +40,8 @@ class JdbcSourceStore implements SourceStore {
   private static final String SOURCE =
       """
       select s.id, s.name, s.channel, s.profile_id, s.poll_profile_id, s.element_id, s.trust,
-             s.enabled, s.expected_interval_s, s.syslog_zone, s.version, s.created_at, s.updated_at, o.engine_id,
+             s.enabled, s.expected_interval_s, s.syslog_zone, s.authority_id, s.version, s.created_at,
+             s.updated_at, o.engine_id,
              b.generations, b.schemes, b.bound, b.seen
         from event_source s
         left join engine_owner o on o.tenant_id = s.tenant_id and o.source_id = s.id
@@ -175,8 +177,9 @@ class JdbcSourceStore implements SourceStore {
                   """
                   insert into event_source
                     (id, tenant_id, name, channel, profile_id, poll_profile_id, element_id, trust,
-                     enabled, expected_interval_s, syslog_zone, version, created_at, updated_at)
-                  values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     enabled, expected_interval_s, syslog_zone, authority_id, version, created_at,
+                     updated_at)
+                  values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                   """)
               .params(
                   source.id(),
@@ -189,7 +192,8 @@ class JdbcSourceStore implements SourceStore {
                   source.trust().name(),
                   plan.enabled(),
                   plan.expectedIntervalSeconds(),
-                  plan.syslog() == null ? null : plan.syslog().zone(),
+                  plan.zone(),
+                  plan.tls() == null ? null : plan.tls().authorityId(),
                   source.version(),
                   Timestamp.from(source.createdAt()),
                   Timestamp.from(source.updatedAt()))
@@ -216,7 +220,7 @@ class JdbcSourceStore implements SourceStore {
                   update event_source
                      set name = ?, channel = ?, profile_id = ?, poll_profile_id = ?, element_id = ?,
                          trust = ?, enabled = ?, expected_interval_s = ?, syslog_zone = ?,
-                         version = ?, updated_at = ?
+                         authority_id = ?, version = ?, updated_at = ?
                    where id = ?
                   """)
               .params(
@@ -228,7 +232,8 @@ class JdbcSourceStore implements SourceStore {
                   after.trust().name(),
                   plan.enabled(),
                   plan.expectedIntervalSeconds(),
-                  plan.syslog() == null ? null : plan.syslog().zone(),
+                  plan.zone(),
+                  plan.tls() == null ? null : plan.tls().authorityId(),
                   after.version(),
                   Timestamp.from(after.updatedAt()),
                   after.id())
@@ -400,6 +405,7 @@ class JdbcSourceStore implements SourceStore {
                 .orElse(null),
             null,
             syslog(bindings, row.getString("syslog_zone")),
+            tls(bindings, row.getObject("authority_id", UUID.class), row.getString("syslog_zone")),
             row.getBoolean("enabled"),
             row.getObject("expected_interval_s", Integer.class)),
         Trust.valueOf(row.getString("trust")),
@@ -413,6 +419,15 @@ class JdbcSourceStore implements SourceStore {
     return bindings.stream()
         .filter(binding -> binding.scheme() == Scheme.SYSLOG_HOST)
         .map(binding -> new SyslogOrigin(binding.host(), binding.address(), zone))
+        .findFirst()
+        .orElse(null);
+  }
+
+  private static @Nullable TlsOrigin tls(
+      List<Binding> bindings, @Nullable UUID authority, @Nullable String zone) {
+    return bindings.stream()
+        .filter(binding -> binding.scheme() == Scheme.TLS_CN)
+        .map(binding -> new TlsOrigin(authority, binding.user(), zone))
         .findFirst()
         .orElse(null);
   }

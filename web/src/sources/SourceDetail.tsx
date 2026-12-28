@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
-import { getEventSource, removeEventSource, replaceEventSource, resetEngineTime, useGetEventSource, type EventSource } from '../../target/generated/intake'
+import { getEventSource, removeEventSource, replaceEventSource, resetEngineTime, useGetEventSource, useListSourceAuthorities, type EventSource, type SourceAuthorityList } from '../../target/generated/intake'
 import { useChanged, useSendOnce } from '../resources/network'
 import { ConfirmAction, Facts, Flex, FormField, FormPage, IdText, Input, StatusTag, Tabs, useAddress, When } from '../ui'
 import { SourceFields, typedOf, writtenOf, type Typed } from './SourceFields'
@@ -69,7 +69,8 @@ function Steps({ source }: { source: EventSource }) {
 
 function Details({ source }: { source: EventSource }) {
   const rejection = rejectionOf(source)
-  const { lastEventAt, eventsPerMinute, trust, engineId, informEngineId, v2cAddress, syslog } = source
+  const { lastEventAt, eventsPerMinute, trust, engineId, informEngineId, v2cAddress, syslog, tls } = source
+  const authorities = useListSourceAuthorities<SourceAuthorityList, Error>({ query: { enabled: tls !== null } }).data?.items
   return (
     <>
       <Facts
@@ -82,6 +83,13 @@ function Details({ source }: { source: EventSource }) {
           ...(informEngineId ? { 'Engine ID of Faultline': <IdText id={informEngineId} whole /> } : {}),
           ...(v2cAddress ? { 'Version 2c from': v2cAddress } : {}),
           ...(syslog ? { 'Host name in the lines': syslog.host, Address: syslog.address, 'Time zone': syslog.zone } : {}),
+          ...(tls
+            ? {
+                'Certificate authority': authorities ? (authorities.find(({ id }) => id === tls.authorityId)?.name ?? 'Removed. Nothing is accepted until another one is chosen.') : '',
+                'Name in its certificate': tls.commonName,
+                'Time zone': tls.zone,
+              }
+            : {}),
         }}
       />
       {rejection ? (

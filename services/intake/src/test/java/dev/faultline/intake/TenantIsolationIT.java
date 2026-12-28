@@ -1,6 +1,7 @@
 package dev.faultline.intake;
 
 import dev.faultline.intake.application.AddressRanges;
+import dev.faultline.intake.application.Authorities;
 import dev.faultline.intake.application.ClockStore;
 import dev.faultline.intake.application.ClockStore.Heard;
 import dev.faultline.intake.application.KeyStore;
@@ -19,6 +20,7 @@ import dev.faultline.intake.domain.Passphrases;
 import dev.faultline.intake.domain.PrivacyProtocol;
 import dev.faultline.intake.domain.SourceChannel;
 import dev.faultline.intake.domain.SourcePlan;
+import dev.faultline.intake.domain.TestAuthority;
 import dev.faultline.platform.tenancy.TenantContext;
 import dev.faultline.platformtest.TenantIsolation;
 import java.time.Instant;
@@ -36,6 +38,7 @@ class TenantIsolationIT extends TenantIsolation {
   @Autowired private Profiles profiles;
   @Autowired private Sources sources;
   @Autowired private AddressRanges ranges;
+  @Autowired private Authorities authorities;
   @Autowired private KeyStore keys;
   @Autowired private ClockStore clocks;
   @Autowired private TransactionOperations transactions;
@@ -74,9 +77,11 @@ class TenantIsolationIT extends TenantIsolation {
                           null,
                           null,
                           null,
+                          null,
                           true,
                           null))
                   .id();
+          authorities.create("Devices", TestAuthority.named(name).pem());
           UUID binding =
               transactions.execute(
                   begun ->

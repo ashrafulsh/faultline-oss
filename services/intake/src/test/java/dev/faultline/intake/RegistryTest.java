@@ -3,6 +3,7 @@ package dev.faultline.intake;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.faultline.intake.Calls.Answer;
+import dev.faultline.intake.domain.TestAuthority;
 import dev.faultline.platform.tenancy.Tenant;
 import dev.faultline.platform.tenancy.TenantContext;
 import dev.faultline.platform.tenancy.TenantDirectory;
@@ -23,6 +24,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
 
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @AutoConfigureRestTestClient
@@ -141,6 +143,37 @@ abstract class RegistryTest {
         Map.of("host", host, "address", address),
         "enabled",
         true);
+  }
+
+  static Map<String, Object> tls(String name, String authority, String commonName) {
+    return Map.of(
+        "name",
+        name,
+        "channel",
+        "SYSLOG_TLS",
+        "tls",
+        Map.of("authorityId", authority, "commonName", commonName),
+        "enabled",
+        true);
+  }
+
+  static JsonNode registered(Calls admin, TestAuthority authority) {
+    return admin.made(
+        Calls.AUTHORITIES,
+        Map.of("name", "Devices " + UUID.randomUUID(), "certificate", authority.pem()));
+  }
+
+  static Answer prove(Calls admin, JsonNode registered, TestAuthority signer) {
+    String code = registered.get("challenge").asString();
+    return admin.post(
+        Calls.AUTHORITIES + "/" + registered.get("id").asString() + "/verify",
+        Map.of("certificate", signer.device(code).certificate()));
+  }
+
+  static JsonNode proven(Calls admin, TestAuthority authority) {
+    Answer answer = prove(admin, registered(admin, authority), authority);
+    assertThat(answer.status()).as(answer.body().toString()).isEqualTo(200);
+    return answer.body();
   }
 
   static Map<String, Object> with(Map<String, Object> body, Map<String, Object> more) {

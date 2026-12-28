@@ -10,6 +10,7 @@ security:
 tags:
   - name: CredentialProfiles
   - name: Sources
+  - name: TenantCas
   - name: TenantSourceRanges
   - name: EngineOwners
   - name: Quarantine
@@ -251,6 +252,116 @@ paths:
         "401": { $ref: "#/components/responses/SignInFirst" }
         "403": { $ref: "#/components/responses/NotPermitted" }
         "422": { $ref: "#/components/responses/NothingToFind" }
+        "503": { $ref: "#/components/responses/Away" }
+  /api/intake/v1/source-authorities:
+    get:
+      operationId: listSourceAuthorities
+      tags: [Sources]
+      summary: The names of the proven certificate authorities that a source can use
+      x-permission: source:manage
+      responses:
+        "200":
+          description: All of them, at most 5
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SourceAuthorityList" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "503": { $ref: "#/components/responses/Away" }
+  /api/intake/v1/tenant-cas:
+    get:
+      operationId: listTenantCas
+      tags: [TenantCas]
+      summary: The certificate authorities whose devices send syslog over TLS, by name
+      x-permission: credential:manage
+      responses:
+        "200":
+          description: All of them, at most 5
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TenantCaList" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "503": { $ref: "#/components/responses/Away" }
+    post:
+      operationId: createTenantCa
+      tags: [TenantCas]
+      summary: Register an authority; it counts for nothing until its owner proves it with the code of the answer
+      x-permission: credential:manage
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewTenantCa" }
+      responses:
+        "201":
+          description: It waits for the proof
+          headers:
+            ETag: { description: The version of this state, schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TenantCa" }
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/NotJson" }
+        "422": { $ref: "#/components/responses/NotPossible" }
+        "503": { $ref: "#/components/responses/Away" }
+  /api/intake/v1/tenant-cas/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    delete:
+      operationId: removeTenantCa
+      tags: [TenantCas]
+      summary: Remove an authority; the connections of its devices are closed within a minute
+      x-permission: credential:manage
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      responses:
+        "204":
+          description: It is gone
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "412": { $ref: "#/components/responses/ChangedMeanwhile" }
+        "428": { $ref: "#/components/responses/IfMatchMissing" }
+        "503": { $ref: "#/components/responses/Away" }
+  /api/intake/v1/tenant-cas/{id}/verify:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      operationId: verifyTenantCa
+      tags: [TenantCas]
+      summary: Prove the authority with a certificate that it signed for the code as common name, within 24 hours
+      x-permission: credential:manage
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AuthorityProof" }
+      responses:
+        "200":
+          description: It is proven; its devices may connect
+          headers:
+            ETag: { description: The version of this state, schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TenantCa" }
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/NotJson" }
+        "422": { $ref: "#/components/responses/NotPossible" }
         "503": { $ref: "#/components/responses/Away" }
   /api/intake/v1/sources/{id}:
     parameters:
@@ -619,11 +730,11 @@ components:
         nextCursor: { type: [string, "null"] }
     SourceChannel:
       type: string
-      description: "SNMP_TRAP: the device signs with its own engine ID. SNMP_INFORM: it signs with ours, and the user name that we make tells who it is. SYSLOG_UDP: the host name in the line and the address it came from tell who it is"
-      enum: [SNMP_TRAP, SNMP_INFORM, SYSLOG_UDP]
+      description: "SNMP_TRAP: the device signs with its own engine ID. SNMP_INFORM: it signs with ours, and the user name that we make tells who it is. SYSLOG_UDP: the host name in the line and the address it came from tell who it is. SYSLOG_TLS: the certificate of the device tells who it is"
+      enum: [SNMP_TRAP, SNMP_INFORM, SYSLOG_UDP, SYSLOG_TLS]
     Trust:
       type: string
-      description: "HIGH only when all its events are signed with SHA-2 and encrypted"
+      description: "HIGH only when all its events are signed with SHA-2 and encrypted, or come over TLS"
       enum: [HIGH, LOW]
     NewEventSource:
       type: object
@@ -638,6 +749,7 @@ components:
         v2cAddress: { type: [string, "null"], maxLength: 45, description: "The address that may send SNMP version 2c, which needs the setting allowLegacySnmp" }
         v2cCommunity: { type: [string, "null"], writeOnly: true, minLength: 1, maxLength: 64, description: The community of version 2c. Left out in a change it stays }
         syslog: { oneOf: [{ $ref: "#/components/schemas/SyslogOrigin" }, { type: "null" }] }
+        tls: { oneOf: [{ $ref: "#/components/schemas/TlsOrigin" }, { type: "null" }] }
         enabled: { type: boolean }
         expectedIntervalSeconds: { type: [integer, "null"], format: int32, minimum: 30, maximum: 86400, description: How often at least something should arrive }
     EventSourceChange:
@@ -653,6 +765,7 @@ components:
         v2cAddress: { type: [string, "null"], maxLength: 45, description: "The address that may send SNMP version 2c, which needs the setting allowLegacySnmp" }
         v2cCommunity: { type: [string, "null"], writeOnly: true, minLength: 1, maxLength: 64, description: The community of version 2c. Left out in a change it stays }
         syslog: { oneOf: [{ $ref: "#/components/schemas/SyslogOrigin" }, { type: "null" }] }
+        tls: { oneOf: [{ $ref: "#/components/schemas/TlsOrigin" }, { type: "null" }] }
         enabled: { type: boolean }
         expectedIntervalSeconds: { type: [integer, "null"], format: int32, minimum: 30, maximum: 86400, description: How often at least something should arrive }
     SyslogOrigin:
@@ -663,9 +776,69 @@ components:
         host: { type: string, minLength: 1, maxLength: 253, description: The host name that the device writes into its lines }
         address: { type: string, maxLength: 45, description: "The address it sends from, inside the ranges of the operator" }
         zone: { type: string, maxLength: 64, default: UTC, description: "The time zone of lines in the old format, which do not name one" }
+    TlsOrigin:
+      type: object
+      description: The certificate of a device that sends syslog over TLS; needed for SYSLOG_TLS and only there
+      required: [authorityId, commonName]
+      properties:
+        authorityId: { type: string, format: uuid, description: The proven authority that signed the certificate of the device }
+        commonName: { type: string, minLength: 1, maxLength: 64, description: "The common name (CN) in the certificate, capital letters as they are" }
+        zone: { type: string, maxLength: 64, default: UTC, description: "The time zone of lines in the old format, which do not name one" }
+    SourceAuthority:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+    SourceAuthorityList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 5
+          items: { $ref: "#/components/schemas/SourceAuthority" }
+    NewTenantCa:
+      type: object
+      required: [name, certificate]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        certificate: { type: string, maxLength: 16384, description: "The certificate of the authority as PEM, never its private key" }
+    AuthorityProof:
+      type: object
+      required: [certificate]
+      properties:
+        certificate: { type: string, maxLength: 16384, description: A certificate as PEM that the authority signed for the code as common name }
+    TenantCaState:
+      type: string
+      enum: [PENDING, VERIFIED]
+    TenantCa:
+      type: object
+      required: [id, name, subject, fingerprint, state, challenge, challengeUntil, notAfter, sources, version, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        subject: { type: string }
+        fingerprint: { type: string, description: SHA-256 of the certificate in hex }
+        state: { $ref: "#/components/schemas/TenantCaState" }
+        challenge: { type: string, description: The code to use as common name in the proof }
+        challengeUntil: { type: string, format: date-time }
+        notAfter: { type: string, format: date-time, description: When the certificate of the authority ends }
+        sources: { type: integer, format: int32, description: How many event sources use it }
+        version: { type: integer, format: int32 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    TenantCaList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 5
+          items: { $ref: "#/components/schemas/TenantCa" }
     EventSource:
       type: object
-      required: [id, name, channel, profileId, pollProfileId, elementId, engineId, informUser, informEngineId, users, v2cAddress, syslog, trust, enabled, expectedIntervalSeconds, lastEventAt, eventsPerMinute, lastRejection, clockSuspect, version, createdAt, updatedAt]
+      required: [id, name, channel, profileId, pollProfileId, elementId, engineId, informUser, informEngineId, users, v2cAddress, syslog, tls, trust, enabled, expectedIntervalSeconds, lastEventAt, eventsPerMinute, lastRejection, clockSuspect, version, createdAt, updatedAt]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -682,6 +855,7 @@ components:
           items: { $ref: "#/components/schemas/SourceUser" }
         v2cAddress: { type: [string, "null"] }
         syslog: { oneOf: [{ $ref: "#/components/schemas/SyslogOrigin" }, { type: "null" }] }
+        tls: { oneOf: [{ $ref: "#/components/schemas/TlsOrigin" }, { type: "null" }] }
         trust: { $ref: "#/components/schemas/Trust" }
         enabled: { type: boolean }
         expectedIntervalSeconds: { type: [integer, "null"], format: int32 }
@@ -756,7 +930,7 @@ components:
         receivedAt: { type: string, format: date-time }
         address: { type: string, description: The address it came from }
         channel: { $ref: "#/components/schemas/SourceChannel" }
-        identity: { type: string, description: The engine ID and the user of the message, version 2c, or the host name of a syslog line }
+        identity: { type: string, description: The engine ID and the user of the message, version 2c, the host name of a syslog line, or the common name of a certificate }
         reason: { type: string, enum: [UNKNOWN_ENGINE, UNKNOWN_USER, UNREGISTERED, ADDRESS_MISMATCH] }
         sample: { type: [string, "null"], description: The first 2,048 bytes in hex; none for version 2c, whose messages carry the community }
     QuarantinedEventPage:

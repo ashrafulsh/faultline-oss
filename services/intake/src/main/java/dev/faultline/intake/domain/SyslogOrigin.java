@@ -8,7 +8,8 @@ import java.util.regex.Pattern;
 
 public record SyslogOrigin(String host, String address, String zone) {
 
-  private static final String USUAL_ZONE = "UTC";
+  static final String USUAL_ZONE = "UTC";
+  static final String UNKNOWN_ZONE = "must be a time zone such as Europe/Lisbon or UTC";
   private static final Pattern HOST = Pattern.compile("[a-z0-9][a-z0-9._:-]{0,252}");
 
   public SyslogOrigin {
@@ -28,7 +29,7 @@ public record SyslogOrigin(String host, String address, String zone) {
       faults.put("syslog/address", "must be an IPv4 or IPv6 address");
     }
     if (!ZoneId.getAvailableZoneIds().contains(zone)) {
-      faults.put("syslog/zone", "must be a time zone such as Europe/Lisbon or UTC");
+      faults.put("syslog/zone", UNKNOWN_ZONE);
     }
     return faults;
   }

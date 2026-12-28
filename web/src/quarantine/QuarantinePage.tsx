@@ -1,6 +1,6 @@
-import { useListQuarantine, type QuarantinedEvent, type QuarantinedEventPage, type QuarantinedEventReason } from '../../target/generated/intake'
+import { useListQuarantine, type QuarantinedEvent, type QuarantinedEventPage, type QuarantinedEventReason, type SourceChannel } from '../../target/generated/intake'
 import { ROWS } from '../resources/words'
-import { CHANNELS, engineOf } from '../sources/words'
+import { CHANNELS, engineOf, isSyslog } from '../sources/words'
 import { DataTable, Facts, FilterBar, PageHeader, plain, StateView, useAddress, When, type Column, type Filter } from '../ui'
 import { EngineHolder, isEngine } from './EngineHolder'
 
@@ -13,8 +13,15 @@ const REASONS: Record<QuarantinedEventReason, string> = {
   ADDRESS_MISMATCH: 'Its host name is registered at another address',
 }
 
+const UNREGISTERED: Partial<Record<SourceChannel, string>> = {
+  SYSLOG_UDP: 'No switched-on source has its host name and address',
+  SYSLOG_TLS: 'No switched-on source has the name in its certificate',
+}
+
+const NAMES: Partial<Record<SourceChannel, string>> = { SYSLOG_UDP: 'Host name', SYSLOG_TLS: 'Name in its certificate' }
+
 function why({ channel, reason }: QuarantinedEvent) {
-  return channel === 'SYSLOG_UDP' && reason === 'UNREGISTERED' ? 'No switched-on source has its host name and address' : REASONS[reason]
+  return (reason === 'UNREGISTERED' && UNREGISTERED[channel]) || REASONS[reason]
 }
 
 function textOf(hex: string) {
@@ -34,15 +41,14 @@ const LOOK_UP: Filter[] = [{ type: 'search', name: 'engine', label: 'Who holds t
 
 function Detail({ event }: { event: QuarantinedEvent }) {
   const { receivedAt, address, channel, identity, sample } = event
-  const isText = channel === 'SYSLOG_UDP'
   const [engine = ''] = identity.split('/')
   return (
     <>
-      <Facts facts={{ Received: <When at={receivedAt} />, Address: address, Kind: CHANNELS[channel], [isText ? 'Host name' : 'Engine ID and user']: identity, Why: why(event) }} />
+      <Facts facts={{ Received: <When at={receivedAt} />, Address: address, Kind: CHANNELS[channel], [NAMES[channel] ?? 'Engine ID and user']: identity, Why: why(event) }} />
       {isEngine(engine) && channel === 'SNMP_TRAP' ? <EngineHolder engine={engine} /> : null}
       <section aria-label="First bytes" className="fl-need">
         <h3>First bytes of the message</h3>
-        {sample ? <p className="fl-figures fl-long-text">{isText ? textOf(sample) : sample}</p> : <p>Not kept, because a message of version 2c carries its community in clear text.</p>}
+        {sample ? <p className="fl-figures fl-long-text">{isSyslog(channel) ? textOf(sample) : sample}</p> : <p>Not kept, because a message of version 2c carries its community in clear text.</p>}
       </section>
     </>
   )

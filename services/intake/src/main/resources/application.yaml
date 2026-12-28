@@ -6,11 +6,19 @@ spring:
     name: intake
   config:
     import: [classpath:platform.yaml, classpath:database.yaml, classpath:identity.yaml]
+  ssl:
+    bundle:
+      pem:
+        syslog:
+          keystore:
+            certificate: ${intake_syslog_certificate}
+            private-key: ${intake_syslog_key}
 faultline:
   vault:
     key: 1
   syslog:
     udp-port: 5514
+    tls-port: 6514
   snmp:
     trap-port: 1162
     instance: intake-1

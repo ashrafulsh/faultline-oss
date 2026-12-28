@@ -11,6 +11,11 @@ export const CHANNELS: Record<SourceChannel, string> = {
   SNMP_TRAP: 'Traps',
   SNMP_INFORM: 'Informs',
   SYSLOG_UDP: 'Syslog',
+  SYSLOG_TLS: 'Syslog TLS',
+}
+
+export function isSyslog(channel: SourceChannel) {
+  return channel === 'SYSLOG_UDP' || channel === 'SYSLOG_TLS'
 }
 
 export const TRUST = {

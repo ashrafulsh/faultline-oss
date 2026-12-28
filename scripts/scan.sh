@@ -34,9 +34,11 @@ performance() {
 }
 
 code() {
-  local failed=0
+  local failed=0 plain_socket=java.lang.security.audit.crypto.unencrypted-socket.unencrypted-socket
+  local wrapped_in_tls=/services/intake/src/main/java/dev/faultline/intake/adapter/in/tls/SyslogTlsListener.java
   performance || failed=1
-  semgrep --error --severity ERROR --severity WARNING --exclude mvnw --exclude /config/semgrep/examples \
+  semgrep --error --config "r/$plain_socket" --exclude "$wrapped_in_tls" . || failed=1
+  semgrep --error --exclude-rule "$plain_socket" --severity ERROR --severity WARNING --exclude mvnw --exclude /config/semgrep/examples \
     --config p/java --config p/typescript --config p/dockerfile --config p/github-actions --config p/secrets . || failed=1
   return "$failed"
 }

@@ -18,7 +18,8 @@ public record Binding(Generation generation, Scheme scheme, String value, Instan
     ENGINE_USER,
     INFORM_USER,
     V2C,
-    SYSLOG_HOST
+    SYSLOG_HOST,
+    TLS_CN
   }
 
   private static final char BEFORE_THE_USER = '/';
@@ -43,6 +44,11 @@ public record Binding(Generation generation, Scheme scheme, String value, Instan
         Scheme.SYSLOG_HOST,
         host.toLowerCase(Locale.ROOT) + BEFORE_THE_ADDRESS + address,
         null);
+  }
+
+  public static Binding tls(String fingerprint, String commonName) {
+    return new Binding(
+        Generation.CURRENT, Scheme.TLS_CN, fingerprint + BEFORE_THE_USER + commonName, null);
   }
 
   public String host() {

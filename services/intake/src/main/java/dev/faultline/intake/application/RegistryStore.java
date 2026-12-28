@@ -1,6 +1,7 @@
 package dev.faultline.intake.application;
 
 import dev.faultline.intake.domain.AddressRange;
+import dev.faultline.intake.domain.Anchors.Anchor;
 import dev.faultline.intake.domain.EngineClock;
 import dev.faultline.intake.domain.EngineId;
 import dev.faultline.intake.domain.LocalKeys;
@@ -33,11 +34,17 @@ public interface RegistryStore {
       List<Engine> engines,
       Map<String, Sender> communities,
       Map<String, SyslogSource> syslog,
+      Map<String, SyslogSource> certificates,
+      List<Anchor> authorities,
       Map<UUID, List<AddressRange>> ranges) {}
 
   record Overdue(UUID tenant, UUID profile, int sources, List<String> names) {}
 
+  record Ending(UUID tenant, String authority, Instant notAfter) {}
+
   Found load(EngineId own);
 
   List<Overdue> overdue(Instant now);
+
+  List<Ending> ending(Instant before);
 }

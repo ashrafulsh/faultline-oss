@@ -6,6 +6,8 @@ import dev.faultline.intake.adapter.in.web.generated.EventSourcePage;
 import dev.faultline.intake.adapter.in.web.generated.LoginGeneration;
 import dev.faultline.intake.adapter.in.web.generated.NewEventSource;
 import dev.faultline.intake.adapter.in.web.generated.RejectionReason;
+import dev.faultline.intake.adapter.in.web.generated.SourceAuthority;
+import dev.faultline.intake.adapter.in.web.generated.SourceAuthorityList;
 import dev.faultline.intake.adapter.in.web.generated.SourceChannel;
 import dev.faultline.intake.adapter.in.web.generated.SourceProfile;
 import dev.faultline.intake.adapter.in.web.generated.SourceProfilePage;
@@ -13,7 +15,9 @@ import dev.faultline.intake.adapter.in.web.generated.SourceRejection;
 import dev.faultline.intake.adapter.in.web.generated.SourceUser;
 import dev.faultline.intake.adapter.in.web.generated.SourcesApi;
 import dev.faultline.intake.adapter.in.web.generated.SyslogOrigin;
+import dev.faultline.intake.adapter.in.web.generated.TlsOrigin;
 import dev.faultline.intake.adapter.in.web.generated.Trust;
+import dev.faultline.intake.application.Authorities;
 import dev.faultline.intake.application.EngineClocks;
 import dev.faultline.intake.application.LiveRegistry;
 import dev.faultline.intake.application.Position;
@@ -26,6 +30,7 @@ import dev.faultline.intake.domain.Binding;
 import dev.faultline.intake.domain.CredentialProfile;
 import dev.faultline.intake.domain.EngineId;
 import dev.faultline.intake.domain.SourcePlan;
+import dev.faultline.intake.domain.TenantAuthority.State;
 import dev.faultline.platform.identity.Permission;
 import dev.faultline.platform.identity.RequiresPermission;
 import dev.faultline.platform.web.Pages;
@@ -43,6 +48,7 @@ class EventSourceController implements SourcesApi {
   private final Sources sources;
   private final EngineClocks clocks;
   private final Profiles profiles;
+  private final Authorities authorities;
   private final SourceTraffic traffic;
   private final LiveRegistry registry;
 
@@ -50,11 +56,13 @@ class EventSourceController implements SourcesApi {
       Sources sources,
       EngineClocks clocks,
       Profiles profiles,
+      Authorities authorities,
       SourceTraffic traffic,
       LiveRegistry registry) {
     this.sources = sources;
     this.clocks = clocks;
     this.profiles = profiles;
+    this.authorities = authorities;
     this.traffic = traffic;
     this.registry = registry;
   }
@@ -88,6 +96,7 @@ class EventSourceController implements SourcesApi {
                 body.getV2cAddress(),
                 body.getV2cCommunity(),
                 syslog(body.getSyslog()),
+                tls(body.getTls()),
                 enabled(body.getEnabled()),
                 body.getExpectedIntervalSeconds())));
   }
@@ -117,6 +126,7 @@ class EventSourceController implements SourcesApi {
                 body.getV2cAddress(),
                 body.getV2cCommunity(),
                 syslog(body.getSyslog()),
+                tls(body.getTls()),
                 enabled(body.getEnabled()),
                 body.getExpectedIntervalSeconds())));
   }
@@ -153,6 +163,17 @@ class EventSourceController implements SourcesApi {
             page.nextCursor()));
   }
 
+  @Override
+  @RequiresPermission(Permission.SOURCE_MANAGE)
+  public ResponseEntity<SourceAuthorityList> listSourceAuthorities() {
+    return ResponseEntity.ok(
+        new SourceAuthorityList(
+            authorities.all().stream()
+                .filter(authority -> authority.state() == State.VERIFIED)
+                .map(authority -> new SourceAuthority(authority.id(), authority.name()))
+                .toList()));
+  }
+
   private static dev.faultline.intake.domain.@Nullable SourceChannel channel(
       @Nullable SourceChannel channel) {
     return Fields.same(dev.faultline.intake.domain.SourceChannel.class, channel);
@@ -168,6 +189,13 @@ class EventSourceController implements SourcesApi {
         ? null
         : new dev.faultline.intake.domain.SyslogOrigin(
             origin.getHost(), origin.getAddress(), origin.getZone());
+  }
+
+  private static dev.faultline.intake.domain.@Nullable TlsOrigin tls(@Nullable TlsOrigin origin) {
+    return origin == null
+        ? null
+        : new dev.faultline.intake.domain.TlsOrigin(
+            origin.getAuthorityId(), origin.getCommonName(), origin.getZone());
   }
 
   private static boolean enabled(@Nullable Boolean wanted) {
@@ -211,6 +239,10 @@ class EventSourceController implements SourcesApi {
             ? null
             : new SyslogOrigin(plan.syslog().host(), plan.syslog().address())
                 .zone(plan.syslog().zone()),
+        plan.tls() == null
+            ? null
+            : new TlsOrigin(plan.tls().authorityId(), plan.tls().commonName())
+                .zone(plan.tls().zone()),
         Trust.valueOf(source.trust().name()),
         plan.enabled(),
         plan.expectedIntervalSeconds(),

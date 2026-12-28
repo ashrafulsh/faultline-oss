@@ -405,7 +405,18 @@ class SourcesIT extends RegistryTest {
 
   private static SourcePlan plan(String name, UUID profile) {
     return new SourcePlan(
-        name, SourceChannel.SNMP_INFORM, profile, null, null, null, null, null, null, true, null);
+        name,
+        SourceChannel.SNMP_INFORM,
+        profile,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        true,
+        null);
   }
 
   private static String profileOf(Calls admin, String user) {

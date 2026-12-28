@@ -28,6 +28,10 @@ public class IntakeCounts {
     metrics.counter("faultline.intake.received", "channel", channel).increment();
   }
 
+  public void refusedConnection(String reason) {
+    metrics.counter("faultline.intake.tls.refused", "reason", reason).increment();
+  }
+
   void rejected(Rejection reason) {
     rejected.get(reason).increment();
   }

@@ -1,7 +1,9 @@
 import { createEventSource, useGetEventSource, useListEventSources, type EventSource, type EventSourcePage, type NewEventSource } from '../../target/generated/intake'
 import { useChanged, useSendOnce } from '../resources/network'
 import { ROWS } from '../resources/words'
-import { Button, DataTable, FormPage, PageHeader, useAddress, type Column } from '../ui'
+import { useSession } from '../session/session'
+import { Button, DataTable, FormPage, PageHeader, Tabs, useAddress, type Column } from '../ui'
+import { AuthorityList, NewAuthority } from './Authorities'
 import { SourceDetail } from './SourceDetail'
 import { SourceFields, writtenOf, type Typed } from './SourceFields'
 import { CHANNELS, INTAKE, STATES, stateOf, TRUST } from './words'
@@ -64,7 +66,7 @@ function NewSource() {
         <FormPage<Typed>
           submit="Add event source"
           saved="Event source added."
-          initial={{ channel: 'SNMP_TRAP', enabled: true, syslog: { zone: 'UTC' } }}
+          initial={{ channel: 'SNMP_TRAP', enabled: true, syslog: { zone: 'UTC' }, tls: { zone: 'UTC' } }}
           onSave={async (typed) => {
             const made = await create.mutateAsync(writtenOf(typed))
             await changed()
@@ -80,7 +82,9 @@ function NewSource() {
 
 export function SourcesPage() {
   const { read, change } = useAddress()
-  if (read('new')) return <NewSource />
+  const mayHoldAuthorities = useSession().permissions.includes('credential:manage')
+  const isOfAuthorities = mayHoldAuthorities && read('view') === 'authorities'
+  if (read('new')) return isOfAuthorities ? <NewAuthority /> : <NewSource />
   return (
     <>
       <PageHeader
@@ -92,11 +96,25 @@ export function SourcesPage() {
               change({ new: 'yes', open: undefined })
             }}
           >
-            Add event source
+            {isOfAuthorities ? 'Add authority' : 'Add event source'}
           </Button>
         }
       />
-      <List />
+      {mayHoldAuthorities ? (
+        <Tabs
+          destroyOnHidden
+          activeKey={isOfAuthorities ? 'authorities' : 'sources'}
+          onChange={(view) => {
+            change({ view: view === 'authorities' ? view : undefined, open: undefined, tab: undefined })
+          }}
+          items={[
+            { key: 'sources', label: 'Devices', children: <List /> },
+            { key: 'authorities', label: 'Certificate authorities', children: <AuthorityList /> },
+          ]}
+        />
+      ) : (
+        <List />
+      )}
     </>
   )
 }
