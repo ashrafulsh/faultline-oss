@@ -2,6 +2,7 @@ package dev.faultline.intake.application;
 
 import dev.faultline.intake.application.Arrivals.Content;
 import dev.faultline.intake.application.EventPublisher.Receipt;
+import dev.faultline.intake.domain.Anchors.Device;
 import dev.faultline.intake.domain.QuarantinedEvent;
 import dev.faultline.intake.domain.RawText;
 import dev.faultline.intake.domain.Registry;
@@ -11,9 +12,12 @@ import dev.faultline.intake.domain.SourceSeq;
 import dev.faultline.intake.domain.SyslogLine;
 import dev.faultline.intake.domain.SyslogSource;
 import dev.faultline.intake.domain.Trust;
+import java.security.cert.X509Certificate;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
+import java.util.List;
+import java.util.Optional;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 
@@ -41,6 +45,30 @@ public class SyslogIntake {
     RawText.from(datagram, length).ifPresent(raw -> receive(address, raw, datagram, length));
   }
 
+  public Optional<Device> deviceOf(List<X509Certificate> chain) {
+    return sources.current().anchors().deviceOf(chain, arrivals.now());
+  }
+
+  public void receive(String address, Device device, byte[] frame) {
+    RawText.from(frame, frame.length)
+        .map(raw -> SyslogLine.parse(raw.text()))
+        .ifPresent(
+            line ->
+                sources
+                    .current()
+                    .tls(device)
+                    .ifPresentOrElse(
+                        source -> accept(source, SourceChannel.SYSLOG_TLS, line, false),
+                        () ->
+                            refuse(
+                                address,
+                                SourceChannel.SYSLOG_TLS,
+                                device.commonName(),
+                                Rejection.UNREGISTERED,
+                                frame,
+                                frame.length)));
+  }
+
   private void receive(String address, RawText raw, byte[] datagram, int length) {
     SyslogLine line = SyslogLine.parse(raw.text());
     String host = line.content().host() == null ? NO_HOST : line.content().host();
@@ -48,30 +76,44 @@ public class SyslogIntake {
     registry
         .syslog(host, address)
         .ifPresentOrElse(
-            source -> accept(source, line, raw.truncated()),
-            () -> {
-              Rejection reason =
-                  registry.isElsewhere(host, address)
-                      ? Rejection.ADDRESS_MISMATCH
-                      : Rejection.UNREGISTERED;
-              counts.rejected(reason);
-              quarantine.put(
-                  address,
-                  SourceChannel.SYSLOG_UDP,
-                  NOT_PRINTABLE.matcher(host).replaceAll("?"),
-                  reason,
-                  Arrays.copyOf(datagram, Math.min(length, QuarantinedEvent.MOST_SAMPLE_BYTES)));
-            });
+            source -> accept(source, SourceChannel.SYSLOG_UDP, line, raw.truncated()),
+            () ->
+                refuse(
+                    address,
+                    SourceChannel.SYSLOG_UDP,
+                    host,
+                    registry.isElsewhere(host, address)
+                        ? Rejection.ADDRESS_MISMATCH
+                        : Rejection.UNREGISTERED,
+                    datagram,
+                    length));
   }
 
-  private void accept(SyslogSource source, SyslogLine line, boolean isTruncated) {
+  private void refuse(
+      String address,
+      SourceChannel channel,
+      String name,
+      Rejection reason,
+      byte[] bytes,
+      int length) {
+    counts.rejected(reason);
+    quarantine.put(
+        address,
+        channel,
+        NOT_PRINTABLE.matcher(name).replaceAll("?"),
+        reason,
+        Arrays.copyOf(bytes, Math.min(length, QuarantinedEvent.MOST_SAMPLE_BYTES)));
+  }
+
+  private void accept(
+      SyslogSource source, SourceChannel channel, SyslogLine line, boolean isTruncated) {
     Instant now = arrivals.now();
     Instant time = line.time(now, source.zone());
     arrivals.accept(
         now,
         source.sender(),
-        Trust.LOW,
-        SourceChannel.SYSLOG_UDP,
+        channel == SourceChannel.SYSLOG_TLS ? Trust.HIGH : Trust.LOW,
+        channel,
         new Content(
             time == null ? null : time.truncatedTo(ChronoUnit.MICROS),
             NO_SEQUENCE,

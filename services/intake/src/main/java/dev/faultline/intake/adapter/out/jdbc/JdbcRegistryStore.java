@@ -2,8 +2,10 @@ package dev.faultline.intake.adapter.out.jdbc;
 
 import dev.faultline.intake.application.RegistryStore;
 import dev.faultline.intake.domain.AddressRange;
+import dev.faultline.intake.domain.Anchors.Anchor;
 import dev.faultline.intake.domain.Binding.Generation;
 import dev.faultline.intake.domain.Binding.Scheme;
+import dev.faultline.intake.domain.Certificates;
 import dev.faultline.intake.domain.EngineClock;
 import dev.faultline.intake.domain.EngineId;
 import dev.faultline.intake.domain.LocalKeys;
@@ -55,6 +57,14 @@ class JdbcRegistryStore implements RegistryStore {
 
   private record Named(Scheme scheme, String binding, Sender sender, @Nullable ZoneId zone) {
 
+    boolean isTls() {
+      return scheme == Scheme.TLS_CN;
+    }
+
+    SyslogSource source() {
+      return new SyslogSource(sender, zone);
+    }
+
     boolean isIn(Map<UUID, List<AddressRange>> ranges) {
       String address = binding.substring(binding.lastIndexOf('@') + 1);
       return ranges.getOrDefault(sender.tenant(), List.of()).stream()
@@ -67,18 +77,66 @@ class JdbcRegistryStore implements RegistryStore {
   @Override
   public Found load(EngineId own) {
     Map<UUID, List<AddressRange>> ranges = ranges();
-    List<Named> named = named().stream().filter(one -> one.isIn(ranges)).toList();
+    List<Named> named = named().stream().filter(one -> one.isTls() || one.isIn(ranges)).toList();
     return new Found(
         engines(own),
         named.stream()
             .filter(one -> one.scheme() == Scheme.V2C)
             .collect(Collectors.toMap(Named::binding, Named::sender)),
-        named.stream()
-            .filter(one -> one.zone() != null)
-            .collect(
-                Collectors.toMap(
-                    Named::binding, one -> new SyslogSource(one.sender(), one.zone()))),
+        lines(named, Scheme.SYSLOG_HOST),
+        lines(named, Scheme.TLS_CN),
+        authorities(),
         ranges);
+  }
+
+  private static Map<String, SyslogSource> lines(List<Named> named, Scheme scheme) {
+    return named.stream()
+        .filter(one -> one.scheme() == scheme && one.zone() != null)
+        .collect(Collectors.toMap(Named::binding, Named::source));
+  }
+
+  private List<Anchor> authorities() {
+    return whole(
+            "certificate authorities",
+            database
+                .sql("select id, tenant_id, pem from tenant_ca where state = 'VERIFIED' limit ?")
+                .param(MOST)
+                .query((row, number) -> anchor(row))
+                .list())
+        .stream()
+        .filter(Objects::nonNull)
+        .toList();
+  }
+
+  private static @Nullable Anchor anchor(ResultSet row) throws SQLException {
+    try {
+      return new Anchor(
+          row.getObject("tenant_id", UUID.class), Certificates.read(row.getString("pem")));
+    } catch (IllegalArgumentException unreadable) {
+      LOG.error(
+          "authority {} is left out: {}", row.getObject("id", UUID.class), unreadable.getMessage());
+      return null;
+    }
+  }
+
+  @Override
+  public List<Ending> ending(Instant before) {
+    return whole(
+        "authorities that end soon",
+        database
+            .sql(
+                """
+                select tenant_id, name, not_after from tenant_ca
+                 where state = 'VERIFIED' and not_after < ? order by not_after limit ?
+                """)
+            .params(Timestamp.from(before), MOST)
+            .query(
+                (row, number) ->
+                    new Ending(
+                        row.getObject("tenant_id", UUID.class),
+                        row.getString("name"),
+                        Rows.moment(row, "not_after")))
+            .list());
   }
 
   @Override
@@ -164,7 +222,7 @@ class JdbcRegistryStore implements RegistryStore {
 
   private List<Named> named() {
     return whole(
-        "communities and syslog hosts",
+        "communities, syslog hosts and common names",
         database
             .sql(
                 """
@@ -172,7 +230,10 @@ class JdbcRegistryStore implements RegistryStore {
                        s.element_id, s.syslog_zone
                   from source_binding b
                   join event_source s on s.tenant_id = b.tenant_id and s.id = b.source_id
-                 where b.scheme in ('V2C', 'SYSLOG_HOST') and s.enabled
+                  left join tenant_ca a on a.tenant_id = s.tenant_id and a.id = s.authority_id
+                 where s.enabled
+                   and (b.scheme in ('V2C', 'SYSLOG_HOST')
+                        or b.scheme = 'TLS_CN' and a.state = 'VERIFIED')
                  limit ?
                 """)
             .param(MOST)

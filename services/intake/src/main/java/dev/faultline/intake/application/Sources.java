@@ -47,6 +47,7 @@ public class Sources {
   private final SourceStore store;
   private final ProfileStore profiles;
   private final RangeStore ranges;
+  private final AuthorityStore authorities;
   private final ClockStore clocks;
   private final OwnEngineStore own;
   private final LegacySnmp legacy;
@@ -58,6 +59,7 @@ public class Sources {
       SourceStore store,
       ProfileStore profiles,
       RangeStore ranges,
+      AuthorityStore authorities,
       ClockStore clocks,
       OwnEngineStore own,
       LegacySnmp legacy,
@@ -67,6 +69,7 @@ public class Sources {
     this.store = store;
     this.profiles = profiles;
     this.ranges = ranges;
+    this.authorities = authorities;
     this.clocks = clocks;
     this.own = own;
     this.legacy = legacy;
@@ -86,6 +89,7 @@ public class Sources {
       @Nullable String v2cAddress,
       @Nullable String v2cCommunity,
       @Nullable String syslog,
+      @Nullable String tls,
       Trust trust,
       boolean enabled,
       @Nullable Integer expectedIntervalSeconds) {
@@ -103,6 +107,7 @@ public class Sources {
           plan.v2cAddress(),
           plan.v2cCommunity(),
           plan.syslog() == null ? null : plan.syslog().toString(),
+          plan.tls() == null ? null : plan.tls().toString(),
           source.trust(),
           plan.enabled(),
           plan.expectedIntervalSeconds());
@@ -256,6 +261,7 @@ public class Sources {
         bindings(
             plan,
             used,
+            certificate(plan, standing, known),
             known.stream()
                 .filter(binding -> hasSameProfile || binding.generation() == Generation.CURRENT)
                 .toList(),
@@ -266,7 +272,11 @@ public class Sources {
   }
 
   private List<Binding> bindings(
-      SourcePlan plan, @Nullable Used used, List<Binding> known, Optional<Binding> knownV2c) {
+      SourcePlan plan,
+      @Nullable Used used,
+      @Nullable Binding certificate,
+      List<Binding> known,
+      Optional<Binding> knownV2c) {
     List<Binding> bindings = new ArrayList<>();
     if (used != null) {
       bindings.add(signer(Generation.CURRENT, plan, used.login().userName(), known));
@@ -285,7 +295,30 @@ public class Sources {
       Binding made = Binding.syslog(plan.syslog().host(), plan.syslog().address());
       bindings.add(known.stream().filter(made::isSameAs).findFirst().orElse(made));
     }
+    if (certificate != null) {
+      bindings.add(known.stream().filter(certificate::isSameAs).findFirst().orElse(certificate));
+    }
     return bindings;
+  }
+
+  private @Nullable Binding certificate(
+      SourcePlan plan, @Nullable SourcePlan standing, List<Binding> known) {
+    if (plan.tls() == null) {
+      return null;
+    }
+    if (plan.onlySwitchesOffTheCertificateOf(standing)) {
+      return find(known, Scheme.TLS_CN).orElseThrow();
+    }
+    return authorities
+        .use(plan.tls().authorityId())
+        .filter(authority -> authority.mayEndAChain(clock.instant()))
+        .map(authority -> Binding.tls(authority.fingerprint(), plan.tls().commonName()))
+        .orElseThrow(
+            () ->
+                refusal(
+                    "unknown-authority",
+                    "/tls/authorityId",
+                    "No proven authority that is still valid has this id."));
   }
 
   private void requireOwn(String pointer, String address) {

@@ -17,6 +17,7 @@ public record SourcePlan(
     String v2cAddress,
     String v2cCommunity,
     SyslogOrigin syslog,
+    TlsOrigin tls,
     boolean enabled,
     Integer expectedIntervalSeconds) {
 
@@ -49,6 +50,17 @@ public record SourcePlan(
     return !enabled && standing != null && Objects.equals(syslog, standing.syslog);
   }
 
+  public boolean onlySwitchesOffTheCertificateOf(SourcePlan standing) {
+    return !enabled && standing != null && Objects.equals(tls, standing.tls);
+  }
+
+  public String zone() {
+    if (tls != null) {
+      return tls.zone();
+    }
+    return syslog == null ? null : syslog.zone();
+  }
+
   public SourcePlan withoutEngine() {
     return new SourcePlan(
         name,
@@ -60,6 +72,7 @@ public record SourcePlan(
         v2cAddress,
         v2cCommunity,
         syslog,
+        tls,
         enabled,
         expectedIntervalSeconds);
   }
@@ -76,17 +89,16 @@ public record SourcePlan(
           "name", "must have 1 to 64 letters, digits, - or _ and begin with a letter or digit");
     }
     if (channel == null) {
-      faults.put("channel", "must be SNMP_TRAP, SNMP_INFORM or SYSLOG_UDP");
+      faults.put("channel", "must be SNMP_TRAP, SNMP_INFORM, SYSLOG_UDP or SYSLOG_TLS");
     }
-    if (channel == SourceChannel.SYSLOG_UDP) {
-      syslog(faults);
+    if (channel == SourceChannel.SYSLOG_UDP || channel == SourceChannel.SYSLOG_TLS) {
+      noSnmp(faults);
     } else {
       signature(faults);
       v2c(faults, keepsACommunity);
-      if (syslog != null) {
-        faults.put("syslog", "belongs to a source of the channel SYSLOG_UDP");
-      }
     }
+    syslog(faults);
+    tls(faults);
     if (expectedIntervalSeconds != null
         && (expectedIntervalSeconds < SHORTEST_INTERVAL
             || expectedIntervalSeconds > LONGEST_INTERVAL)) {
@@ -97,10 +109,29 @@ public record SourcePlan(
 
   private void syslog(Map<String, String> faults) {
     if (syslog == null) {
-      faults.put("syslog", "give the host name and the address of the device");
-    } else {
+      if (channel == SourceChannel.SYSLOG_UDP) {
+        faults.put("syslog", "give the host name and the address of the device");
+      }
+    } else if (channel == SourceChannel.SYSLOG_UDP) {
       faults.putAll(syslog.faults());
+    } else {
+      faults.put("syslog", "belongs to a source of the channel SYSLOG_UDP");
     }
+  }
+
+  private void tls(Map<String, String> faults) {
+    if (tls == null) {
+      if (channel == SourceChannel.SYSLOG_TLS) {
+        faults.put("tls", "give the authority and the common name of the device");
+      }
+    } else if (channel == SourceChannel.SYSLOG_TLS) {
+      faults.putAll(tls.faults());
+    } else {
+      faults.put("tls", "belongs to a source of the channel SYSLOG_TLS");
+    }
+  }
+
+  private void noSnmp(Map<String, String> faults) {
     Stream.of(
             Map.entry("profileId", profileId != null),
             Map.entry("engineId", engineId != null),

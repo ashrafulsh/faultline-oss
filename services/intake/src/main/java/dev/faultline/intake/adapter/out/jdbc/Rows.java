@@ -40,14 +40,28 @@ final class Rows {
       write.run();
     } catch (DuplicateKeyException taken) {
       String message = String.valueOf(taken.getMessage());
-      if (message.contains("credential_profile_name") || message.contains("event_source_name")) {
+      if (message.contains("credential_profile_name")
+          || message.contains("event_source_name")
+          || message.contains("tenant_ca_name")) {
         throw Problems.refusal(HttpStatus.CONFLICT, "name-taken", "This name is taken.");
       }
       if (message.contains("source_binding_value") || message.contains("engine_owner_pkey")) {
         throw Problems.refusal(
             HttpStatus.CONFLICT,
             "binding-taken",
-            "This engine ID, or this community or host name with this address, belongs to a source already.");
+            "This engine ID, this community or host name with this address, or this common name of an authority, belongs to a source already.");
+      }
+      if (message.contains("tenant_ca_own_key")) {
+        throw Problems.refusal(
+            HttpStatus.CONFLICT,
+            "authority-registered",
+            "An authority with this key is registered here already. Remove it first.");
+      }
+      if (message.contains("tenant_ca_proven_key")) {
+        throw Problems.refusal(
+            HttpStatus.CONFLICT,
+            "authority-taken",
+            "Another operator has proven this authority. Ask the platform administrator.");
       }
       throw taken;
     }

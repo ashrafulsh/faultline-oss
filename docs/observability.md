@@ -50,3 +50,4 @@ Rules are in `deploy/observability/alerts.yaml`. They show in Grafana under Aler
 | [device-not-in-window](runbooks/device-not-in-window.md) | 20 messages of one device in five minutes had an old clock |
 | [device-wrong-key](runbooks/device-wrong-key.md) | 11 messages of one device in a minute had a wrong digest |
 | [login-change-overdue](runbooks/login-change-overdue.md) | a login has had an old and a new user for more than 14 days |
+| [certificate-ending](runbooks/certificate-ending.md) | a certificate for syslog over TLS ends within 14 days: of an authority, of a connected device, or of Faultline |

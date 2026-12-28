@@ -13,19 +13,24 @@ import java.util.stream.Stream;
 
 public final class Registry {
 
-  public static final Registry EMPTY = new Registry(List.of(), Map.of(), Map.of(), Map.of());
+  public static final Registry EMPTY =
+      new Registry(List.of(), Map.of(), Map.of(), Map.of(), Anchors.NONE, Map.of());
 
   private final Map<EngineId, List<EngineLogin>> devices;
   private final Map<String, EngineLogin> informers;
   private final Map<String, Sender> communities;
   private final Map<String, SyslogSource> syslog;
   private final Set<String> syslogHosts;
+  private final Map<String, SyslogSource> certificates;
+  private final Anchors anchors;
   private final Map<UUID, List<AddressRange>> ranges;
 
   public Registry(
       Collection<EngineLogin> logins,
       Map<String, Sender> communities,
       Map<String, SyslogSource> syslog,
+      Map<String, SyslogSource> certificates,
+      Anchors anchors,
       Map<UUID, List<AddressRange>> ranges) {
     devices =
         logins.stream()
@@ -40,6 +45,8 @@ public final class Registry {
     this.communities = Map.copyOf(communities);
     this.syslog = Map.copyOf(syslog);
     syslogHosts = syslog.keySet().stream().map(Registry::host).collect(Collectors.toSet());
+    this.certificates = Map.copyOf(certificates);
+    this.anchors = anchors;
     this.ranges = Map.copyOf(ranges);
   }
 
@@ -78,6 +85,17 @@ public final class Registry {
   public Optional<SyslogSource> syslog(String host, String address) {
     return Optional.ofNullable(syslog.get(Binding.syslog(host, address).value()))
         .filter(source -> isIn(source.sender(), address));
+  }
+
+  public Anchors anchors() {
+    return anchors;
+  }
+
+  public Optional<SyslogSource> tls(Anchors.Device device) {
+    return Optional.ofNullable(
+            certificates.get(
+                Binding.tls(device.anchor().fingerprint(), device.commonName()).value()))
+        .filter(source -> source.sender().tenant().equals(device.anchor().tenant()));
   }
 
   public boolean isElsewhere(String host, String address) {

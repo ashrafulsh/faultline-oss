@@ -2,10 +2,12 @@ package dev.faultline.intake.domain;
 
 import static dev.faultline.intake.domain.SourceChannel.SNMP_INFORM;
 import static dev.faultline.intake.domain.SourceChannel.SNMP_TRAP;
+import static dev.faultline.intake.domain.SourceChannel.SYSLOG_TLS;
 import static dev.faultline.intake.domain.SourceChannel.SYSLOG_UDP;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.faultline.intake.domain.Binding.Generation;
+import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -75,15 +77,67 @@ class SourcePlanTest {
                     ADDRESS,
                     "invented",
                     origin,
+                    null,
                     true,
                     null)
                 .faults(false))
         .containsOnlyKeys("profileId", "engineId", "v2cAddress", "v2cCommunity");
     assertThat(
             new SourcePlan(
-                    "NR-1", SNMP_INFORM, PROFILE, null, null, null, null, null, origin, true, null)
+                    "NR-1",
+                    SNMP_INFORM,
+                    PROFILE,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    origin,
+                    null,
+                    true,
+                    null)
                 .faults(false))
         .containsOnlyKeys("syslog");
+  }
+
+  @Test
+  void syslogOverTlsNeedsAnAuthorityAndACommonNameAndNothingElse() {
+    TlsOrigin origin = new TlsOrigin(PROFILE, "NR-ACC-010, x", null);
+    assertThat(origin.zone()).isEqualTo("UTC");
+    assertThat(tls(origin, null, null).faults(false)).isEmpty();
+    assertThat(tls(null, null, null).faults(false)).containsOnlyKeys("tls");
+    assertThat(tls(new TlsOrigin(null, " ", "Mars/North"), null, null).faults(false))
+        .containsOnlyKeys("tls/authorityId", "tls/commonName", "tls/zone");
+    assertThat(tls(origin, new SyslogOrigin("nr", ADDRESS, null), PROFILE).faults(false))
+        .containsOnlyKeys("syslog", "profileId");
+    assertThat(
+            new SourcePlan(
+                    "NR-1",
+                    SYSLOG_UDP,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    new SyslogOrigin("nr", ADDRESS, null),
+                    origin,
+                    true,
+                    null)
+                .faults(false))
+        .containsOnlyKeys("tls");
+    assertThat(Binding.tls("ab".repeat(32), "NR/1").user()).isEqualTo("NR/1");
+  }
+
+  @Test
+  void commonNameHas1To64PrintableSignsOfAscii() {
+    for (String name : List.of("", " x", "x ", "ä", "a\tb", "x".repeat(65))) {
+      assertThat(tls(new TlsOrigin(PROFILE, name, null), null, null).faults(false))
+          .as(name)
+          .containsOnlyKeys("tls/commonName");
+    }
+    assertThat(tls(new TlsOrigin(PROFILE, "x".repeat(64), null), null, null).faults(false))
+        .isEmpty();
   }
 
   @ParameterizedTest
@@ -136,22 +190,29 @@ class SourcePlanTest {
         null,
         null,
         null,
+        null,
         true,
         null);
   }
 
   private static SourcePlan v2c(@Nullable String address, @Nullable String community) {
     return new SourcePlan(
-        "NR-AGG-03", SNMP_TRAP, null, null, null, null, address, community, null, true, null);
+        "NR-AGG-03", SNMP_TRAP, null, null, null, null, address, community, null, null, true, null);
   }
 
   private static SourcePlan syslog(@Nullable SyslogOrigin origin) {
     return new SourcePlan(
-        "NR-ACC-010", SYSLOG_UDP, null, null, null, null, null, null, origin, true, null);
+        "NR-ACC-010", SYSLOG_UDP, null, null, null, null, null, null, origin, null, true, null);
+  }
+
+  private static SourcePlan tls(
+      @Nullable TlsOrigin origin, @Nullable SyslogOrigin syslog, @Nullable UUID profile) {
+    return new SourcePlan(
+        "NR-1", SYSLOG_TLS, profile, null, null, null, null, null, syslog, origin, true, null);
   }
 
   private static SourcePlan named(String name, @Nullable Integer interval) {
     return new SourcePlan(
-        name, SNMP_INFORM, PROFILE, null, null, null, null, null, null, true, interval);
+        name, SNMP_INFORM, PROFILE, null, null, null, null, null, null, null, true, interval);
   }
 }

@@ -113,7 +113,13 @@ public class LiveRegistry {
             .filter(entry -> legacy.contains(entry.getValue().tenant()))
             .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     loadedAt = now;
-    return new Registry(logins, communities, found.syslog(), found.ranges());
+    return new Registry(
+        logins,
+        communities,
+        found.syslog(),
+        found.certificates(),
+        new CertificatePaths(found.authorities()),
+        found.ranges());
   }
 
   private List<EngineLogin> withKeys(List<Engine> engines, Instant now) {
