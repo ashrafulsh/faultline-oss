@@ -203,3 +203,25 @@ groups:
         annotations:
           summary: '{{ $values.value.Value }} certificates for syslog over TLS end within 14 days.'
           runbook: docs/runbooks/certificate-ending.md
+      - uid: intake-counts
+        title: The counts of the intake do not balance
+        condition: over
+        data:
+          - refId: value
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: value
+              instant: true
+              expr: >-
+                max(faultline_intake_accounting_imbalance)
+          - refId: over
+            datasourceUid: __expr__
+            model: { refId: over, type: threshold, expression: value, conditions: [{ evaluator: { type: gt, params: [0] } }] }
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels: { severity: critical }
+        annotations:
+          summary: '{{ $values.value.Value }} messages of devices came in and have no known end.'
+          runbook: docs/runbooks/intake-counts.md
