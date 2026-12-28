@@ -43,7 +43,8 @@ class VesIntakeTest {
   private final List<Published> published = new ArrayList<>();
   private final LiveRegistry sources = mock(LiveRegistry.class);
   private final RejectionWatch watch = new RejectionWatch(clock, metrics);
-  private final SourceTraffic traffic = new SourceTraffic(watch, clock);
+  private final Accounts accounts = mock(Accounts.class);
+  private final SourceTraffic traffic = new SourceTraffic(watch, accounts, clock);
   private VesIntake intake;
 
   @BeforeEach
@@ -168,7 +169,7 @@ class VesIntakeTest {
     IntakeCounts counts = new IntakeCounts(metrics);
     return new VesIntake(
         sources,
-        new Arrivals(publisher, mock(SeenUsers.class), traffic, counts, clock),
+        new Arrivals(publisher, mock(SeenUsers.class), traffic, counts, accounts, clock),
         traffic,
         new WrongSecrets(clock),
         new VesRepeats(clock),

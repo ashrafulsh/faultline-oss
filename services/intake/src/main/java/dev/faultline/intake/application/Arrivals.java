@@ -1,6 +1,8 @@
 package dev.faultline.intake.application;
 
 import dev.faultline.intake.application.EventPublisher.Receipt;
+import dev.faultline.intake.domain.Folding;
+import dev.faultline.intake.domain.Folding.Folded;
 import dev.faultline.intake.domain.Sender;
 import dev.faultline.intake.domain.Snmp;
 import dev.faultline.intake.domain.SourceChannel;
@@ -11,13 +13,21 @@ import dev.faultline.intake.domain.Trust;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.SmartLifecycle;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 @Component
-class Arrivals {
+class Arrivals implements SmartLifecycle {
+
+  private static final int BEFORE_THE_LISTENERS = DEFAULT_PHASE - 1;
 
   record Content(
       UUID messageId,
@@ -32,18 +42,23 @@ class Arrivals {
   private final SeenUsers users;
   private final SourceTraffic traffic;
   private final IntakeCounts counts;
+  private final Accounts accounts;
   private final Clock clock;
+  private final Map<UUID, Folding<Receipt>> perSource = new ConcurrentHashMap<>();
+  private volatile boolean isRunning;
 
   Arrivals(
       EventPublisher publisher,
       SeenUsers users,
       SourceTraffic traffic,
       IntakeCounts counts,
+      Accounts accounts,
       Clock clock) {
     this.publisher = publisher;
     this.users = users;
     this.traffic = traffic;
     this.counts = counts;
+    this.accounts = accounts;
     this.clock = clock;
   }
 
@@ -61,7 +76,8 @@ class Arrivals {
     users.heard(sender);
     traffic.heard(sender.source());
     counts.received(channel.name());
-    publisher.publish(
+    accounts.received(sender, now);
+    SourceEvent event =
         new SourceEvent(
             content.messageId(),
             sender.tenant(),
@@ -77,7 +93,56 @@ class Arrivals {
             content.truncated(),
             content.snmp(),
             content.syslog(),
-            content.ves()),
-        receipt);
+            content.ves());
+    if (channel == SourceChannel.VES) {
+      publisher.publish(event, receipt);
+      return;
+    }
+    Folding<Receipt> folding = perSource.computeIfAbsent(sender.source(), first -> new Folding<>());
+    synchronized (folding) {
+      publish(folding.add(event, receipt));
+    }
+  }
+
+  @Scheduled(fixedRate = 200, timeUnit = TimeUnit.MILLISECONDS)
+  void publishOverdue() {
+    Instant now = clock.instant();
+    publishFrom(folding -> folding.overdue(now));
+  }
+
+  private void publishFrom(Function<Folding<Receipt>, List<Folded<Receipt>>> ready) {
+    perSource
+        .values()
+        .forEach(
+            folding -> {
+              synchronized (folding) {
+                publish(ready.apply(folding));
+              }
+            });
+  }
+
+  private void publish(List<Folded<Receipt>> ready) {
+    ready.forEach(one -> publisher.publish(one.event(), Receipt.ofAll(one.parts())));
+  }
+
+  @Override
+  public void start() {
+    isRunning = true;
+  }
+
+  @Override
+  public void stop() {
+    publishFrom(Folding::rest);
+    isRunning = false;
+  }
+
+  @Override
+  public boolean isRunning() {
+    return isRunning;
+  }
+
+  @Override
+  public int getPhase() {
+    return BEFORE_THE_LISTENERS;
   }
 }

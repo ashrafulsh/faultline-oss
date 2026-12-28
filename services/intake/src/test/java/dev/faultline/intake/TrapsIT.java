@@ -317,12 +317,18 @@ class TrapsIT extends ListenerTest {
         .until(
             () -> {
               records.of(source).drainTo(all);
-              return all.size() >= 100;
+              return events(all) >= 100;
             });
     assertThat(records.of(source).poll(1, TimeUnit.SECONDS)).isNull();
-    assertThat(all).hasSize(100);
+    assertThat(events(all)).isEqualTo(100);
     assertThat(all.stream().map(one -> Calls.JSON.readTree(one.value()).get("messageId")))
         .doesNotHaveDuplicates();
+  }
+
+  private static int events(List<ConsumerRecord<String, String>> records) {
+    return records.stream()
+        .mapToInt(one -> Calls.JSON.readTree(one.value()).get("repeatCount").asInt())
+        .sum();
   }
 
   @Test

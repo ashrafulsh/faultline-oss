@@ -1,6 +1,7 @@
 package dev.faultline.intake.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 import dev.faultline.intake.domain.AuthProtocol;
 import dev.faultline.intake.domain.EngineClock;
@@ -39,6 +40,7 @@ class EngineClocksTest {
           null,
           new SourceTraffic(
               new RejectionWatch(new MovingClock(NOW), new SimpleMeterRegistry()),
+              mock(Accounts.class),
               new MovingClock(NOW)));
 
   @Test

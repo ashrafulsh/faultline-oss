@@ -14,6 +14,7 @@ tags:
   - name: TenantSourceRanges
   - name: EngineOwners
   - name: Quarantine
+  - name: Accounting
 paths:
   /api/intake/v1/credential-profiles:
     get:
@@ -594,6 +595,28 @@ paths:
         "403": { $ref: "#/components/responses/NotPermitted" }
         "422": { $ref: "#/components/responses/NothingToFind" }
         "503": { $ref: "#/components/responses/Away" }
+  /api/intake/v1/accounting:
+    get:
+      operationId: listAccounting
+      tags: [Accounting]
+      summary: What became of the events of each minute, kept for 35 days
+      description: Minutes without an event are left out. The counts are written every 10 seconds.
+      x-permission: alarm:read
+      parameters:
+        - { name: from, in: query, required: true, description: The first moment, schema: { type: string, format: date-time } }
+        - { name: to, in: query, required: true, description: "The moment after the last, at most one day after the first", schema: { type: string, format: date-time } }
+        - { name: sourceId, in: query, description: Only this source, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Oldest minute first
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/AccountingMinute" } }
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "422": { $ref: "#/components/responses/NotPossible" }
+        "503": { $ref: "#/components/responses/Away" }
 components:
   securitySchemes:
     accessToken:
@@ -678,6 +701,19 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
   schemas:
+    AccountingMinute:
+      type: object
+      description: received is the sum of the next five as soon as every event of the minute has ended
+      required: [minute, received, published, folded, spooled, rejected, dropped, gap]
+      properties:
+        minute: { type: string, format: date-time, description: The minute in which the events came }
+        received: { type: integer, format: int64 }
+        published: { type: integer, format: int64, description: Handed over to Kafka }
+        folded: { type: integer, format: int64, description: Joined with an equal event before it }
+        spooled: { type: integer, format: int64, description: On disk until Kafka answers again }
+        rejected: { type: integer, format: int64, description: "Refused, for example with a wrong password" }
+        dropped: { type: integer, format: int64, description: Lost inside Faultline }
+        gap: { type: boolean, description: Events of this minute may be missing without a number }
     AuthProtocol:
       type: string
       description: SHA_1 needs the setting allowLegacySnmp, and its events count as LOW trust

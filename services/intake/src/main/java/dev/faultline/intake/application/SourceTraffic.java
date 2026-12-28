@@ -40,11 +40,13 @@ public class SourceTraffic {
   }
 
   private final RejectionWatch watch;
+  private final Accounts accounts;
   private final Clock clock;
   private final Map<UUID, Counted> perSource = new ConcurrentHashMap<>();
 
-  SourceTraffic(RejectionWatch watch, Clock clock) {
+  SourceTraffic(RejectionWatch watch, Accounts accounts, Clock clock) {
     this.watch = watch;
+    this.accounts = accounts;
     this.clock = clock;
   }
 
@@ -59,7 +61,11 @@ public class SourceTraffic {
         });
   }
 
-  void rejected(Sender sender, Rejection reason) {
+  void rejected(@Nullable Sender sender, Rejection reason) {
+    accounts.rejected(sender);
+    if (sender == null) {
+      return;
+    }
     watch.rejected(sender, reason);
     Rejected rejected = new Rejected(clock.instant(), reason);
     perSource.compute(

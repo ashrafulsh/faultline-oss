@@ -1,5 +1,6 @@
 package dev.faultline.intake;
 
+import dev.faultline.intake.application.AccountStore;
 import dev.faultline.intake.application.AddressRanges;
 import dev.faultline.intake.application.Authorities;
 import dev.faultline.intake.application.ClockStore;
@@ -9,6 +10,7 @@ import dev.faultline.intake.application.KeyStore.Made;
 import dev.faultline.intake.application.Profiles;
 import dev.faultline.intake.application.SourceStore.Element;
 import dev.faultline.intake.application.Sources;
+import dev.faultline.intake.domain.AccountMinute;
 import dev.faultline.intake.domain.AddressRange;
 import dev.faultline.intake.domain.AuthProtocol;
 import dev.faultline.intake.domain.EngineClock;
@@ -35,6 +37,7 @@ import org.springframework.transaction.support.TransactionOperations;
 @ContextConfiguration(initializers = IntakeServices.class)
 class TenantIsolationIT extends TenantIsolation {
 
+  @Autowired private AccountStore accounts;
   @Autowired private Profiles profiles;
   @Autowired private Sources sources;
   @Autowired private AddressRanges ranges;
@@ -99,6 +102,7 @@ class TenantIsolationIT extends TenantIsolation {
           ranges.replace(
               AddressRange.tag(ranges.ofThisTenant()),
               List.of(tenant.equals(VELDMARK) ? "10.211.7.0/25" : "10.211.7.128/25"));
+          accounts.add(List.of(new AccountMinute(tenant, source, Instant.EPOCH, 1, 1, 0, 0, 0, 0)));
           transactions.executeWithoutResult(begun -> writeSharedRows(tenant));
         });
   }
