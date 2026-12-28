@@ -33,17 +33,25 @@ public class SyslogIntake {
   private final Arrivals arrivals;
   private final Quarantine quarantine;
   private final IntakeCounts counts;
+  private final Accounts accounts;
 
   SyslogIntake(
-      LiveRegistry sources, Arrivals arrivals, Quarantine quarantine, IntakeCounts counts) {
+      LiveRegistry sources,
+      Arrivals arrivals,
+      Quarantine quarantine,
+      IntakeCounts counts,
+      Accounts accounts) {
     this.sources = sources;
     this.arrivals = arrivals;
     this.quarantine = quarantine;
     this.counts = counts;
+    this.accounts = accounts;
   }
 
   public void receive(String address, byte[] datagram, int length) {
-    RawText.from(datagram, length).ifPresent(raw -> receive(address, raw, datagram, length));
+    RawText.from(datagram, length)
+        .ifPresentOrElse(
+            raw -> receive(address, raw, datagram, length), () -> accounts.rejected(null));
   }
 
   public Optional<Device> deviceOf(List<X509Certificate> chain) {
@@ -98,6 +106,7 @@ public class SyslogIntake {
       byte[] bytes,
       int length) {
     counts.rejected(reason);
+    accounts.rejected(null);
     quarantine.put(
         address,
         channel,

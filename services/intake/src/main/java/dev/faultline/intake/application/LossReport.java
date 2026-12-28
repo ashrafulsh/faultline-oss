@@ -17,8 +17,8 @@ public class LossReport {
     this.clock = clock;
   }
 
-  public synchronized OptionalLong lost() {
-    unreported++;
+  public synchronized OptionalLong lost(int events) {
+    unreported += events;
     return overdue();
   }
 

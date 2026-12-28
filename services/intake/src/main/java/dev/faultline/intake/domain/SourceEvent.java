@@ -19,4 +19,24 @@ public record SourceEvent(
     boolean truncated,
     Snmp snmp,
     Syslog syslog,
-    Map<String, Object> ves) {}
+    Map<String, Object> ves) {
+
+  SourceEvent repeated(int count, Instant since) {
+    return new SourceEvent(
+        messageId,
+        tenantId,
+        sourceId,
+        elementId,
+        trust,
+        channel,
+        receivedAt,
+        sourceTime,
+        sourceSeq,
+        count,
+        since,
+        truncated,
+        snmp,
+        syslog,
+        ves);
+  }
+}

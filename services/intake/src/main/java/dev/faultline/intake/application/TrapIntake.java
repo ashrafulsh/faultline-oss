@@ -84,7 +84,7 @@ public class TrapIntake {
 
   public void rejected(Rejection reason, Optional<EngineLogin> login) {
     counts.rejected(reason);
-    login.ifPresent(known -> traffic.rejected(known.sender(), reason));
+    traffic.rejected(login.map(EngineLogin::sender).orElse(null), reason);
   }
 
   public void unknownSigner(
@@ -100,7 +100,7 @@ public class TrapIntake {
   }
 
   public void unregistered(String address, SourceChannel channel) {
-    counts.rejected(Rejection.UNREGISTERED);
+    rejected(Rejection.UNREGISTERED, Optional.empty());
     quarantine.put(address, channel, VERSION_2C, Rejection.UNREGISTERED, null);
   }
 

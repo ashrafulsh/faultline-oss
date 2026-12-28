@@ -51,3 +51,4 @@ Rules are in `deploy/observability/alerts.yaml`. They show in Grafana under Aler
 | [device-wrong-key](runbooks/device-wrong-key.md) | 11 messages of one device in a minute had a wrong digest |
 | [login-change-overdue](runbooks/login-change-overdue.md) | a login has had an old and a new user for more than 14 days |
 | [certificate-ending](runbooks/certificate-ending.md) | a certificate for syslog over TLS ends within 14 days: of an authority, of a connected device, or of Faultline |
+| [intake-counts](runbooks/intake-counts.md) | a message of a device came in more than five minutes ago and was neither published, folded, refused nor counted as lost |

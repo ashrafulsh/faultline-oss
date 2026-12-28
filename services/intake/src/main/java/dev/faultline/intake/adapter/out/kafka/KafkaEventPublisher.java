@@ -1,6 +1,7 @@
 package dev.faultline.intake.adapter.out.kafka;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import dev.faultline.intake.application.Accounts;
 import dev.faultline.intake.application.EventPublisher;
 import dev.faultline.intake.application.IntakeCounts;
 import dev.faultline.intake.application.LossReport;
@@ -39,10 +40,11 @@ class KafkaEventPublisher implements EventPublisher, SmartLifecycle {
   static final String TOPIC = "intake.raw-event.v3";
   static final long MOST_HELD_BYTES = 32L * 1024 * 1024;
 
-  private static final int BEFORE_THE_LISTENERS = DEFAULT_PHASE - 1;
+  private static final int BEFORE_THE_ARRIVALS = DEFAULT_PHASE - 2;
   private static final Duration LONGEST_GOODBYE = Duration.ofSeconds(10);
 
-  private record Waiting(ProducerRecord<String, String> record, Receipt receipt) {}
+  private record Waiting(
+      ProducerRecord<String, String> record, SourceEvent event, Receipt receipt) {}
 
   private interface LeftOutWhenEmpty {
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -61,6 +63,7 @@ class KafkaEventPublisher implements EventPublisher, SmartLifecycle {
   private final LossReport losses;
   private final Traces traces;
   private final IntakeCounts counts;
+  private final Accounts accounts;
   private final WaitingRoom<Waiting> waiting = new WaitingRoom<>();
   private final AtomicLong held = new AtomicLong();
   private final ExecutorService receipts =
@@ -73,12 +76,14 @@ class KafkaEventPublisher implements EventPublisher, SmartLifecycle {
       JsonMapper json,
       LossReport losses,
       Traces traces,
-      IntakeCounts counts) {
+      IntakeCounts counts,
+      Accounts accounts) {
     this.kafka = kafka;
     this.json = json.rebuild().addMixIn(SourceSeq.class, LeftOutWhenEmpty.class).build();
     this.losses = losses;
     this.traces = traces;
     this.counts = counts;
+    this.accounts = accounts;
   }
 
   @PostConstruct
@@ -126,7 +131,7 @@ class KafkaEventPublisher implements EventPublisher, SmartLifecycle {
 
   @Override
   public int getPhase() {
-    return BEFORE_THE_LISTENERS;
+    return BEFORE_THE_ARRIVALS;
   }
 
   @Override
@@ -145,12 +150,10 @@ class KafkaEventPublisher implements EventPublisher, SmartLifecycle {
       record.headers().add(Traces.HEADER, trace.getBytes(StandardCharsets.US_ASCII));
     }
     if (held.addAndGet(receipt.heldBytes()) > MOST_HELD_BYTES) {
-      end(receipt, receipt.whenLost());
-      lost("too many events wait for an answer already");
+      lost(event, receipt, "too many events wait for an answer already");
     } else if (!waiting.offer(
-        new Waiting(record, receipt), content.getBytes(StandardCharsets.UTF_8).length)) {
-      end(receipt, receipt.whenLost());
-      lost("64 MiB of events wait already");
+        new Waiting(record, event, receipt), content.getBytes(StandardCharsets.UTF_8).length)) {
+      lost(event, receipt, "64 MiB of events wait already");
     }
   }
 
@@ -158,6 +161,7 @@ class KafkaEventPublisher implements EventPublisher, SmartLifecycle {
     for (var next = waiting.next(); next != null; next = waiting.next()) {
       handOver(next);
     }
+    kafka.flush();
   }
 
   private void handOver(Waiting next) {
@@ -167,15 +171,14 @@ class KafkaEventPublisher implements EventPublisher, SmartLifecycle {
           .whenComplete(
               (sent, failure) -> {
                 if (failure == null) {
+                  accounts.published(next.event());
                   end(next.receipt(), next.receipt().whenStored());
                 } else {
-                  end(next.receipt(), next.receipt().whenLost());
-                  lost(reason(failure));
+                  lost(next.event(), next.receipt(), reason(failure));
                 }
               });
     } catch (KafkaException outage) {
-      end(next.receipt(), next.receipt().whenLost());
-      lost(reason(outage));
+      lost(next.event(), next.receipt(), reason(outage));
     }
   }
 
@@ -203,10 +206,12 @@ class KafkaEventPublisher implements EventPublisher, SmartLifecycle {
     losses.overdue().ifPresent(this::log);
   }
 
-  private void lost(String reason) {
+  private void lost(SourceEvent event, Receipt receipt, String reason) {
+    accounts.dropped(event);
+    end(receipt, receipt.whenLost());
     lastReason = reason;
-    counts.lost();
-    losses.lost().ifPresent(this::log);
+    counts.lost(event.repeatCount());
+    losses.lost(event.repeatCount()).ifPresent(this::log);
   }
 
   private void log(long count) {

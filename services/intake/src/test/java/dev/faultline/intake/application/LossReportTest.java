@@ -14,20 +14,20 @@ class LossReportTest {
 
   @Test
   void warnsAtOnceThenEveryTenSecondsWithTheCountSinceTheLastWarning() {
-    assertThat(report.lost()).hasValue(1);
-    assertThat(report.lost()).isEmpty();
+    assertThat(report.lost(1)).hasValue(1);
+    assertThat(report.lost(1)).isEmpty();
     clock.advance(Duration.ofMillis(9_999));
-    assertThat(report.lost()).isEmpty();
+    assertThat(report.lost(1)).isEmpty();
     clock.advance(Duration.ofMillis(1));
-    assertThat(report.lost()).hasValue(3);
-    assertThat(report.lost()).isEmpty();
+    assertThat(report.lost(1)).hasValue(3);
+    assertThat(report.lost(1)).isEmpty();
   }
 
   @Test
   void lastLossesAreReportedWhenNothingElseIsLost() {
-    report.lost();
-    report.lost();
-    report.lost();
+    report.lost(1);
+    report.lost(1);
+    report.lost(1);
     assertThat(report.overdue()).isEmpty();
     clock.advance(Duration.ofSeconds(10));
 

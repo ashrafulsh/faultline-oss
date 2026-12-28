@@ -20,6 +20,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -62,7 +63,7 @@ public class VesIntake {
     Optional<VesLogin> known = sources.current().ves(user);
     boolean isOpen = known.orElse(NOBODY).opens(secret);
     if (known.isEmpty()) {
-      counts.rejected(Rejection.UNKNOWN_USER);
+      rejected(null, Rejection.UNKNOWN_USER);
       return Optional.empty();
     }
     Sender sender = known.get().sender();
@@ -79,7 +80,7 @@ public class VesIntake {
     rejected(sender, Rejection.MALFORMED);
   }
 
-  private void rejected(Sender sender, Rejection reason) {
+  private void rejected(@Nullable Sender sender, Rejection reason) {
     counts.rejected(reason);
     traffic.rejected(sender, reason);
   }

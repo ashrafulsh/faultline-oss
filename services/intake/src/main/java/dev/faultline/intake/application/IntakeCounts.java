@@ -50,7 +50,7 @@ public class IntakeCounts {
     metrics.counter("faultline.ves.response", "code", Integer.toString(code)).increment();
   }
 
-  public void lost() {
-    lost.increment();
+  public void lost(int events) {
+    lost.increment(events);
   }
 }

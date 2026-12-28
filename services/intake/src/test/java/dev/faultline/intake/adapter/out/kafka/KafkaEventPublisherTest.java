@@ -11,7 +11,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
+import dev.faultline.intake.application.Accounts;
 import dev.faultline.intake.application.EventPublisher.Receipt;
 import dev.faultline.intake.application.IntakeCounts;
 import dev.faultline.intake.application.LossReport;
@@ -49,6 +51,7 @@ class KafkaEventPublisherTest {
   @Mock private KafkaTemplate<String, String> kafka;
   @Mock private ProducerFactory<String, String> producers;
 
+  private final Accounts accounts = mock(Accounts.class);
   private KafkaEventPublisher publisher;
 
   @BeforeEach
@@ -59,7 +62,8 @@ class KafkaEventPublisherTest {
             JsonMapper.shared(),
             new LossReport(Clock.systemUTC()),
             Traces.NONE,
-            mock(IntakeCounts.class));
+            mock(IntakeCounts.class),
+            accounts);
   }
 
   @Test
@@ -122,6 +126,27 @@ class KafkaEventPublisherTest {
             });
     assertThat(lost.await(5, TimeUnit.SECONDS)).isTrue();
     publisher.stop();
+  }
+
+  @Test
+  void eachEventEndsInItsBucketOnce() {
+    given(kafka.send(ArgumentMatchers.<ProducerRecord<String, String>>any()))
+        .willReturn(CompletableFuture.completedFuture(null))
+        .willReturn(CompletableFuture.failedFuture(new TimeoutException("away")))
+        .willThrow(new org.springframework.kafka.KafkaException("no metadata"));
+    List<SourceEvent> events = List.of(inform(), inform(), inform(), inform());
+
+    publisher.start();
+    events.subList(0, 3).forEach(event -> publisher.publish(event, Receipt.NONE));
+    publisher.stop();
+    publisher.publish(events.get(3), Receipt.NONE);
+
+    verify(accounts).published(events.get(0));
+    verify(accounts).dropped(events.get(1));
+    verify(accounts).dropped(events.get(2));
+    verify(accounts).dropped(events.get(3));
+    verifyNoMoreInteractions(accounts);
+    verify(kafka).flush();
   }
 
   private static SourceEvent inform() {

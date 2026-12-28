@@ -1,6 +1,9 @@
 package dev.faultline.intake.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 import dev.faultline.intake.application.SourceTraffic.Rejected;
 import dev.faultline.intake.domain.AuthProtocol;
@@ -33,7 +36,8 @@ class SourceTrafficTest {
 
   private final MovingClock clock = new MovingClock(NOON);
   private final RejectionWatch watch = new RejectionWatch(clock, new SimpleMeterRegistry());
-  private final SourceTraffic traffic = new SourceTraffic(watch, clock);
+  private final Accounts accounts = mock(Accounts.class);
+  private final SourceTraffic traffic = new SourceTraffic(watch, accounts, clock);
   private final UUID id = UUID.randomUUID();
 
   @Test
@@ -46,6 +50,18 @@ class SourceTrafficTest {
 
     assertThat(traffic.of(source(NOON.minusSeconds(30))).event()).isEqualTo(NOON);
     assertThat(traffic.of(source(NOON.plusSeconds(1))).event()).isEqualTo(NOON.plusSeconds(1));
+  }
+
+  @Test
+  void refusedMessagesAreCountedAlsoWhenNobodyKnowsWhoseTheyAre() {
+    Sender sender = device().sender();
+
+    traffic.rejected(sender, Rejection.BAD_DIGEST);
+    traffic.rejected(null, Rejection.UNREGISTERED);
+
+    verify(accounts).rejected(sender);
+    verify(accounts).rejected(null);
+    verifyNoMoreInteractions(accounts);
   }
 
   @Test
