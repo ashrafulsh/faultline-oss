@@ -52,7 +52,7 @@ public class VesIntake {
   }
 
   public boolean isReady() {
-    return sources.isLoaded();
+    return sources.isLoaded() && arrivals.isRunning();
   }
 
   public long secondsToWait(String user, String address) {

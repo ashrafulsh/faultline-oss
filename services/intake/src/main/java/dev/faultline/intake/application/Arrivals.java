@@ -133,8 +133,8 @@ class Arrivals implements SmartLifecycle {
 
   @Override
   public void stop() {
-    publishFrom(Folding::rest);
     isRunning = false;
+    publishFrom(Folding::rest);
   }
 
   @Override
