@@ -2,12 +2,15 @@ package dev.faultline.intake.adapter.out.kafka;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 
 final class WaitingRoom<T> {
 
   static final long MOST_BYTES = 64L * 1024 * 1024;
   static final int AROUND_ONE = 256;
+
+  private static final long NEARLY_FULL = MOST_BYTES / 10 * 8;
 
   private record Seat<T>(T guest, int bytes) {}
 
@@ -26,10 +29,13 @@ final class WaitingRoom<T> {
     return true;
   }
 
-  synchronized @Nullable T next() {
+  synchronized @Nullable T next(long millis) {
+    long end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(millis);
     try {
-      while (seats.isEmpty() && !closed) {
-        wait();
+      long left = millis;
+      while (seats.isEmpty() && !closed && left > 0) {
+        wait(left);
+        left = TimeUnit.NANOSECONDS.toMillis(end - System.nanoTime());
       }
     } catch (InterruptedException hurried) {
       Thread.currentThread().interrupt();
@@ -41,6 +47,14 @@ final class WaitingRoom<T> {
     }
     bytes -= seat.bytes();
     return seat.guest();
+  }
+
+  synchronized boolean isNearlyFull() {
+    return bytes > NEARLY_FULL;
+  }
+
+  synchronized boolean isOver() {
+    return closed && seats.isEmpty();
   }
 
   synchronized void open() {

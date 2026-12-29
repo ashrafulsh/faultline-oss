@@ -54,7 +54,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        modules: [":platform", ":brokers,:platform-test,:gateway,:simnet,:spikes", ":intake,:fault", ":inventory"]
+        modules: [":platform", ":brokers,:platform-test,:gateway,:simnet,:spikes,:fault", ":inventory"]
+        include:
+          - modules: ":intake"
+            tests: -Dit.test=*IT,!RestartIT,!LossIT,!SpoolIT,!SyslogTlsIT,!FleetIT,!RotationIT,!TrapFuzzIT
+          - modules: ":intake"
+            tests: -Dtest=ArchitectureTest -Dit.test=RestartIT,SpoolIT -Djacoco.skip
+          - modules: ":intake"
+            tests: -Dtest=ArchitectureTest -Dit.test=LossIT,SyslogTlsIT,FleetIT,RotationIT,TrapFuzzIT -Djacoco.skip
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -64,9 +71,11 @@ jobs:
         with: { path: ~/.m2, key: "maven-${{ hashFiles('**/pom.xml', '.mvn/**') }}", restore-keys: maven- }
       - run: |
           ./mvnw -q install -am -pl "$MODULES" -DskipTests -DskipITs -Djacoco.skip
-          ./mvnw verify -pl "$MODULES"
+          read -ra tests <<< "$TESTS"
+          ./mvnw verify -pl "$MODULES" "${tests[@]}"
         env:
           MODULES: ${{ matrix.modules }}
+          TESTS: ${{ matrix.tests }}
 
   images:
     needs: build
@@ -99,7 +108,7 @@ jobs:
       - run: scripts/seed.sh devices
       - run: |
           npm --prefix e2e ci --ignore-scripts --no-fund
-          (cd e2e && npx playwright install --with-deps --only-shell chromium && npm test)
+          (cd e2e && npx playwright install --only-shell chromium && npm test)
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: browser-traces, path: e2e/test-results, retention-days: 3 }

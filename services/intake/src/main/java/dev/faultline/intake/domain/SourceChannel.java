@@ -5,5 +5,6 @@ public enum SourceChannel {
   SNMP_INFORM,
   SYSLOG_UDP,
   SYSLOG_TLS,
-  VES
+  VES,
+  INTERNAL
 }

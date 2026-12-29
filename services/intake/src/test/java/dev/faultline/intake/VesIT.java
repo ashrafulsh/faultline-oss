@@ -37,9 +37,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.ssl.SslBundle;
 import org.springframework.boot.ssl.pem.PemSslStoreBundle;
 import org.springframework.boot.ssl.pem.PemSslStoreDetails;
+import org.springframework.test.context.TestPropertySource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
+@TestPropertySource(properties = ListenerTest.NO_ROOM)
 class VesIT extends ListenerTest {
 
   private static final AtomicInteger ADDRESSES = new AtomicInteger();
@@ -107,7 +109,7 @@ class VesIT extends ListenerTest {
         Calls.JSON
             .readTree(
                 PinnedImages.REPOSITORY
-                    .resolve("contracts/events/intake.raw-event.v3.schema.json")
+                    .resolve("contracts/events/intake.raw-event.v4.schema.json")
                     .toFile())
             .get("properties");
     assertThat(event.propertyNames()).containsExactlyInAnyOrderElementsOf(schema.propertyNames());

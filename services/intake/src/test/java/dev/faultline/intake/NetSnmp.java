@@ -14,6 +14,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.testcontainers.containers.Container.ExecResult;
 import org.testcontainers.containers.GenericContainer;
@@ -82,15 +84,34 @@ final class NetSnmp {
 
   record Informer(String user, String authPhrase, String privacyPhrase) {
 
+    Informer {
+      assertThat(CONTAINER.isRunning()).as("the device runs before its first message").isTrue();
+    }
+
     Informer(String user) {
       this(user, RegistryTest.AUTH, RegistryTest.PRIVACY);
     }
 
     boolean isAnswered(int port, int retries, int seconds) throws Exception {
+      return isAnswered(port, retries, seconds, 7);
+    }
+
+    boolean isAnswered(int port, int retries, int seconds, int value) throws Exception {
       List<String> command = command(retries, seconds);
       command.addAll(List.of("host.docker.internal:" + port, "123456", LINK_DOWN));
-      command.addAll(List.of(IF_INDEX, "i", "7"));
-      return CONTAINER.execInContainer(command.toArray(String[]::new)).getExitCode() == 0;
+      command.addAll(List.of(IF_INDEX, "i", Integer.toString(value)));
+      return CompletableFuture.supplyAsync(
+              () -> exitCode(command) == 0, task -> Thread.ofVirtual().start(task))
+          .completeOnTimeout(false, (retries + 1L) * seconds + 20, TimeUnit.SECONDS)
+          .get();
+    }
+
+    private static int exitCode(List<String> command) {
+      try {
+        return CONTAINER.execInContainer(command.toArray(String[]::new)).getExitCode();
+      } catch (IOException | InterruptedException broken) {
+        throw new IllegalStateException(broken);
+      }
     }
 
     byte[] addressedTo(String engine) throws Exception {

@@ -93,7 +93,8 @@ class Arrivals implements SmartLifecycle {
             content.truncated(),
             content.snmp(),
             content.syslog(),
-            content.ves());
+            content.ves(),
+            null);
     if (channel == SourceChannel.VES) {
       publisher.publish(event, receipt);
       return;
@@ -132,8 +133,8 @@ class Arrivals implements SmartLifecycle {
 
   @Override
   public void stop() {
-    publishFrom(Folding::rest);
     isRunning = false;
+    publishFrom(Folding::rest);
   }
 
   @Override

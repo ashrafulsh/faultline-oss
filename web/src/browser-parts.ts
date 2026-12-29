@@ -16,7 +16,7 @@ globalThis.ResizeObserver = class {
 
 globalThis.matchMedia = (media) => ({
   media,
-  matches: false,
+  matches: media === '(prefers-reduced-motion: reduce)',
   onchange: null,
   addListener: () => undefined,
   removeListener: () => undefined,

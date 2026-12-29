@@ -1,24 +1,27 @@
 package dev.faultline.intake.adapter.out.kafka;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
 import dev.faultline.intake.application.Accounts;
 import dev.faultline.intake.application.EventPublisher;
 import dev.faultline.intake.application.IntakeCounts;
 import dev.faultline.intake.application.LossReport;
+import dev.faultline.intake.domain.Loss;
 import dev.faultline.intake.domain.SourceEvent;
-import dev.faultline.intake.domain.SourceSeq;
-import dev.faultline.platform.messaging.Headers;
-import dev.faultline.platform.telemetry.Traces;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
-import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.LockSupport;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.PartitionInfo;
 import org.jspecify.annotations.Nullable;
@@ -32,58 +35,62 @@ import org.springframework.kafka.KafkaException;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.json.JsonMapper;
 
 @Component
 class KafkaEventPublisher implements EventPublisher, SmartLifecycle {
 
-  static final String TOPIC = "intake.raw-event.v3";
   static final long MOST_HELD_BYTES = 32L * 1024 * 1024;
 
   private static final int BEFORE_THE_ARRIVALS = DEFAULT_PHASE - 2;
   private static final Duration LONGEST_GOODBYE = Duration.ofSeconds(10);
+  private static final long LOOK_MILLIS = 200;
+  private static final long LONGEST_ANSWER = TimeUnit.SECONDS.toNanos(2);
+  private static final long LONGEST_UNSYNCED = TimeUnit.MILLISECONDS.toNanos(200);
+  private static final long LONGEST_CATCH_UP = TimeUnit.SECONDS.toNanos(2);
+  private static final long CATCH_UP_LOOK_MILLIS = 5;
 
   private record Waiting(
       ProducerRecord<String, String> record, SourceEvent event, Receipt receipt) {}
 
-  private interface LeftOutWhenEmpty {
-    @JsonInclude(JsonInclude.Include.NON_NULL)
-    Long sequence();
-
-    @JsonInclude(JsonInclude.Include.NON_NULL)
-    String eventId();
-  }
+  private record Flight(Waiting waiting, CompletableFuture<Boolean> stored, long since) {}
 
   private static final RetryPolicy UNTIL_KAFKA_ANSWERS =
       RetryPolicy.builder().maxRetries(9).delay(Duration.ofMillis(200)).build();
   private static final Logger LOG = LoggerFactory.getLogger(KafkaEventPublisher.class);
 
   private final KafkaTemplate<String, String> kafka;
-  private final JsonMapper json;
+  private final EventRecords records;
+  private final Spool spool;
   private final LossReport losses;
-  private final Traces traces;
   private final IntakeCounts counts;
   private final Accounts accounts;
   private final WaitingRoom<Waiting> waiting = new WaitingRoom<>();
   private final AtomicLong held = new AtomicLong();
+  private final Deque<Flight> flights = new ArrayDeque<>();
+  private final List<Waiting> unsynced = new ArrayList<>();
   private final ExecutorService receipts =
       Executors.newSingleThreadExecutor(Thread.ofPlatform().daemon().name("receipts").factory());
   private volatile @Nullable Thread sender;
   private volatile String lastReason = "";
+  private volatile boolean isRefused;
+  private boolean isSpooling;
+  private long unsyncedSince;
 
   KafkaEventPublisher(
       KafkaTemplate<String, String> kafka,
-      JsonMapper json,
+      EventRecords records,
+      Spool spool,
       LossReport losses,
-      Traces traces,
       IntakeCounts counts,
-      Accounts accounts) {
+      Accounts accounts,
+      MeterRegistry metrics) {
     this.kafka = kafka;
-    this.json = json.rebuild().addMixIn(SourceSeq.class, LeftOutWhenEmpty.class).build();
+    this.records = records;
+    this.spool = spool;
     this.losses = losses;
-    this.traces = traces;
     this.counts = counts;
     this.accounts = accounts;
+    metrics.gauge("faultline.intake.queue.depth", waiting, WaitingRoom::size);
   }
 
   @PostConstruct
@@ -97,7 +104,7 @@ class KafkaEventPublisher implements EventPublisher, SmartLifecycle {
 
   private List<PartitionInfo> partitions() {
     try {
-      return kafka.partitionsFor(TOPIC);
+      return kafka.partitionsFor(EventRecords.TOPIC);
     } catch (KafkaException | org.apache.kafka.common.KafkaException notYet) {
       kafka.getProducerFactory().reset();
       throw notYet;
@@ -106,6 +113,9 @@ class KafkaEventPublisher implements EventPublisher, SmartLifecycle {
 
   @Override
   public void start() {
+    spool.open();
+    isSpooling = !spool.isReplayed();
+    isRefused = false;
     waiting.open();
     sender = Thread.ofPlatform().name("raw-events").start(this::send);
   }
@@ -119,6 +129,7 @@ class KafkaEventPublisher implements EventPublisher, SmartLifecycle {
       if (running != null && !running.join(LONGEST_GOODBYE)) {
         LOG.warn("{} events were not sent before the end", waiting.size());
       }
+      spool.close();
     } catch (InterruptedException hurried) {
       Thread.currentThread().interrupt();
     }
@@ -136,50 +147,144 @@ class KafkaEventPublisher implements EventPublisher, SmartLifecycle {
 
   @Override
   public void publish(SourceEvent event, Receipt receipt) {
-    String content = json.writeValueAsString(event);
-    ProducerRecord<String, String> record =
-        new ProducerRecord<>(TOPIC, event.tenantId() + ":" + event.sourceId(), content);
-    Headers.write(
-        record,
-        event.messageId(),
-        event.tenantId(),
-        "raw-event",
-        Map.of(Headers.SCHEMA_VERSION, "3", Headers.OCCURRED_AT, event.receivedAt().toString()));
-    String trace = traces.ofRawEvent(TOPIC);
-    if (trace != null) {
-      record.headers().add(Traces.HEADER, trace.getBytes(StandardCharsets.US_ASCII));
-    }
-    if (held.addAndGet(receipt.heldBytes()) > MOST_HELD_BYTES) {
-      lost(event, receipt, "too many events wait for an answer already");
+    ProducerRecord<String, String> record = records.ofNew(event);
+    if (held.addAndGet(receipt.heldBytes()) > MOST_HELD_BYTES && receipt.heldBytes() > 0) {
+      lost(event, receipt, Loss.Reason.QUEUE_FULL, "too many events wait for an answer already");
     } else if (!waiting.offer(
-        new Waiting(record, event, receipt), content.getBytes(StandardCharsets.UTF_8).length)) {
-      lost(event, receipt, "64 MiB of events wait already");
+        new Waiting(record, event, receipt),
+        record.value().getBytes(StandardCharsets.UTF_8).length)) {
+      lost(event, receipt, Loss.Reason.QUEUE_FULL, "64 MiB of events wait already");
     }
   }
 
   private void send() {
-    for (var next = waiting.next(); next != null; next = waiting.next()) {
-      handOver(next);
+    while (!waiting.isOver()) {
+      if (isSpooling) {
+        spoolNext();
+      } else {
+        sendNext();
+      }
     }
-    kafka.flush();
+    if (!isSpooling) {
+      beginSpooling();
+    }
+    sync();
   }
 
-  private void handOver(Waiting next) {
+  private void sendNext() {
+    Waiting next = waiting.next(LOOK_MILLIS);
+    if (next != null) {
+      flights.addLast(new Flight(next, handOver(next), System.nanoTime()));
+    }
+    while (!flights.isEmpty() && flights.getFirst().stored().getNow(false)) {
+      flights.removeFirst();
+    }
+    if (isRefused || waiting.isNearlyFull() || isUnanswered()) {
+      LOG.warn("Kafka does not keep up, events go to the disk: {}", lastReason);
+      beginSpooling();
+    }
+  }
+
+  private boolean isUnanswered() {
+    return !flights.isEmpty() && System.nanoTime() - flights.getFirst().since() > LONGEST_ANSWER;
+  }
+
+  private CompletableFuture<Boolean> handOver(Waiting next) {
     try {
-      kafka
+      return kafka
           .send(next.record())
-          .whenComplete(
+          .handle(
               (sent, failure) -> {
                 if (failure == null) {
                   accounts.published(next.event());
                   end(next.receipt(), next.receipt().whenStored());
-                } else {
-                  lost(next.event(), next.receipt(), reason(failure));
+                  return true;
                 }
+                return refused(next, failure);
               });
     } catch (KafkaException outage) {
-      lost(next.event(), next.receipt(), reason(outage));
+      return CompletableFuture.completedFuture(refused(next, outage));
     }
+  }
+
+  private boolean refused(Waiting next, Throwable failure) {
+    if (Spool.isTooLarge(failure)) {
+      lost(next.event(), next.receipt(), Loss.Reason.REFUSED_BY_KAFKA, reason(failure));
+      return true;
+    }
+    lastReason = reason(failure);
+    isRefused = true;
+    return false;
+  }
+
+  private void beginSpooling() {
+    long left =
+        isRefused || flights.isEmpty()
+            ? 0
+            : LONGEST_ANSWER - (System.nanoTime() - flights.getFirst().since());
+    Answers.awaitOrGiveUpAll(kafka, flights.stream().map(Flight::stored).toList(), left);
+    isSpooling = true;
+    isRefused = false;
+    for (Flight one = flights.pollFirst(); one != null; one = flights.pollFirst()) {
+      if (!one.stored().join()) {
+        spool(one.waiting());
+      }
+    }
+  }
+
+  private void spoolNext() {
+    if (unsynced.isEmpty() && hasCaughtUp()) {
+      isSpooling = false;
+      LOG.info("the spool is empty, events go to Kafka again");
+      return;
+    }
+    Waiting next = waiting.next(unsynced.isEmpty() ? LOOK_MILLIS : 1);
+    if (next != null) {
+      spool(next);
+    }
+    if (!unsynced.isEmpty()
+        && (next == null || System.nanoTime() - unsyncedSince > LONGEST_UNSYNCED)) {
+      sync();
+    }
+  }
+
+  private boolean hasCaughtUp() {
+    long begun = System.nanoTime();
+    while (spool.isNearlyReplayed()
+        && !spool.isReplayed()
+        && !waiting.isNearlyFull()
+        && System.nanoTime() - begun < LONGEST_CATCH_UP) {
+      LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(CATCH_UP_LOOK_MILLIS));
+    }
+    return spool.isReplayed();
+  }
+
+  private void spool(Waiting next) {
+    try {
+      if (spool.append(next.record().value().getBytes(StandardCharsets.UTF_8))) {
+        unsyncedSince = unsynced.isEmpty() ? System.nanoTime() : unsyncedSince;
+        unsynced.add(next);
+      } else {
+        lost(next.event(), next.receipt(), Loss.Reason.SPOOL_FULL, "the spool is full");
+      }
+    } catch (IOException noRoom) {
+      lost(next.event(), next.receipt(), Loss.Reason.SPOOL_FULL, noRoom.toString());
+    }
+  }
+
+  private void sync() {
+    try {
+      spool.sync();
+      for (Waiting one : unsynced) {
+        accounts.spooled(one.event());
+        end(one.receipt(), one.receipt().whenStored());
+      }
+    } catch (IOException broken) {
+      for (Waiting one : unsynced) {
+        lost(one.event(), one.receipt(), Loss.Reason.SPOOL_FULL, broken.toString());
+      }
+    }
+    unsynced.clear();
   }
 
   private void end(Receipt receipt, Runnable answer) {
@@ -206,8 +311,8 @@ class KafkaEventPublisher implements EventPublisher, SmartLifecycle {
     losses.overdue().ifPresent(this::log);
   }
 
-  private void lost(SourceEvent event, Receipt receipt, String reason) {
-    accounts.dropped(event);
+  private void lost(SourceEvent event, Receipt receipt, Loss.Reason why, String reason) {
+    accounts.dropped(event, why);
     end(receipt, receipt.whenLost());
     lastReason = reason;
     counts.lost(event.repeatCount());

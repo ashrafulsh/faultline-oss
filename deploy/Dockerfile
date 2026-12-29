@@ -7,7 +7,8 @@ RUN java -Djarmode=tools -jar service.jar extract --layers --launcher --destinat
 
 FROM ${JRE_IMAGE}
 RUN apk upgrade --no-cache
-RUN addgroup -S -g 10001 faultline && adduser -S -D -H -u 10001 -G faultline faultline
+RUN addgroup -S -g 10001 faultline && adduser -S -D -H -u 10001 -G faultline faultline \
+  && install -d -o 10001 -g 10001 /data/spool
 WORKDIR /service
 COPY --from=layers /layers/extracted/dependencies/ ./
 COPY --from=layers /layers/extracted/spring-boot-loader/ ./

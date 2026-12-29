@@ -18,8 +18,10 @@ import org.junit.jupiter.api.Test;
 import org.snmp4j.security.USM;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.test.context.TestPropertySource;
 import tools.jackson.databind.JsonNode;
 
+@TestPropertySource(properties = ListenerTest.NO_ROOM)
 class InformsIT extends ListenerTest {
 
   private record Ours(String engine, int boots) {}
@@ -36,7 +38,12 @@ class InformsIT extends ListenerTest {
 
   private Ours ours() {
     return database
-        .sql("select encode(engine_id, 'hex') as engine, boots from intake_engine")
+        .sql(
+            """
+            select encode(engine_id, 'hex') as engine, boots from intake_engine
+            where instance = ?
+            """)
+        .param(service.getEnvironment().getProperty("faultline.snmp.instance"))
         .query((row, number) -> new Ours(row.getString("engine"), row.getInt("boots")))
         .single();
   }

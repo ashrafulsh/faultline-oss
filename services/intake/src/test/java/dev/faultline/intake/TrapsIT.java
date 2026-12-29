@@ -93,7 +93,7 @@ class TrapsIT extends ListenerTest {
             Calls.JSON
                 .readTree(
                     PinnedImages.REPOSITORY
-                        .resolve("contracts/events/intake.raw-event.v3.schema.json")
+                        .resolve("contracts/events/intake.raw-event.v4.schema.json")
                         .toFile())
                 .get("properties")
                 .propertyNames());
@@ -121,7 +121,7 @@ class TrapsIT extends ListenerTest {
             tuple("message_id", event.get("messageId").asString()),
             tuple("tenant_id", tenant.toString()),
             tuple("type", "raw-event"),
-            tuple("schema_version", "3"),
+            tuple("schema_version", "4"),
             tuple("occurred_at", event.get("receivedAt").asString()));
   }
 

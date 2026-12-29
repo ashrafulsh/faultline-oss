@@ -225,3 +225,47 @@ groups:
         annotations:
           summary: '{{ $values.value.Value }} messages of devices came in and have no known end.'
           runbook: docs/runbooks/intake-counts.md
+      - uid: spool-filling
+        title: Events of devices wait on the disk
+        condition: over
+        data:
+          - refId: value
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: value
+              instant: true
+              expr: >-
+                max(faultline_intake_spool_bytes)
+          - refId: over
+            datasourceUid: __expr__
+            model: { refId: over, type: threshold, expression: value, conditions: [{ evaluator: { type: gt, params: [104857600] } }] }
+        noDataState: OK
+        execErrState: Error
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: '{{ humanize1024 $values.value.Value }}B of events wait on the disk of the intake.'
+          runbook: docs/runbooks/spool-filling.md
+      - uid: intake-loss
+        title: Messages of devices were lost
+        condition: over
+        data:
+          - refId: value
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: value
+              instant: true
+              expr: >-
+                sum(increase(faultline_intake_lost_total[10m]))
+          - refId: over
+            datasourceUid: __expr__
+            model: { refId: over, type: threshold, expression: value, conditions: [{ evaluator: { type: gt, params: [0] } }] }
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels: { severity: critical }
+        annotations:
+          summary: '{{ printf "%.0f" $values.value.Value }} messages of devices were lost in the last ten minutes.'
+          runbook: docs/runbooks/intake-loss.md

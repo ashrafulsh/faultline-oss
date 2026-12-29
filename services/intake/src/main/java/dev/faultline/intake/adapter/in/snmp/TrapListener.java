@@ -4,6 +4,8 @@ import dev.faultline.intake.adapter.in.snmp.TrapUsm.Attempt;
 import dev.faultline.intake.application.EventPublisher.Receipt;
 import dev.faultline.intake.application.LiveRegistry;
 import dev.faultline.intake.application.OwnEngineStore;
+import dev.faultline.intake.application.Quiet;
+import dev.faultline.intake.application.SocketQueues;
 import dev.faultline.intake.application.TrapIntake;
 import dev.faultline.intake.domain.AddressRange;
 import dev.faultline.intake.domain.EngineId;
@@ -56,6 +58,8 @@ public class TrapListener implements SmartLifecycle, CommandResponder {
 
   private final LiveRegistry sources;
   private final TrapIntake intake;
+  private final SocketQueues queues;
+  private final Quiet quiet = new Quiet();
   private final TrapUsm trapUsm;
   private final OwnEngineStore engines;
   private final String instance;
@@ -72,6 +76,7 @@ public class TrapListener implements SmartLifecycle, CommandResponder {
   TrapListener(
       LiveRegistry sources,
       TrapIntake intake,
+      SocketQueues queues,
       TrapUsm trapUsm,
       OwnEngineStore engines,
       MeterRegistry metrics,
@@ -79,6 +84,7 @@ public class TrapListener implements SmartLifecycle, CommandResponder {
       @Value("${faultline.snmp.trap-port}") int port) {
     this.sources = sources;
     this.intake = intake;
+    this.queues = queues;
     this.trapUsm = trapUsm;
     this.engines = engines;
     this.instance = instance;
@@ -106,6 +112,7 @@ public class TrapListener implements SmartLifecycle, CommandResponder {
       buffer.set(opened.widen());
       opened.listen();
       socket = opened;
+      queues.watch(port());
     } catch (IOException taken) {
       throw new UncheckedIOException("cannot listen for traps on port " + port, taken);
     }
@@ -126,6 +133,7 @@ public class TrapListener implements SmartLifecycle, CommandResponder {
 
   @Override
   public void stop() {
+    quiet.await();
     TrapSocket open;
     synchronized (trapUsm) {
       open = socket;
@@ -151,6 +159,7 @@ public class TrapListener implements SmartLifecycle, CommandResponder {
   }
 
   private void receive(UdpAddress sender, ByteBuffer message, Runnable decode) {
+    quiet.heard();
     ByteBuffer copy = message.duplicate();
     synchronized (trapUsm) {
       trapUsm.begin();

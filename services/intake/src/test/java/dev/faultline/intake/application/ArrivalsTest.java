@@ -18,7 +18,6 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -34,8 +33,8 @@ class ArrivalsTest {
     private final List<AccountMinute> minutes = new ArrayList<>();
 
     @Override
-    public void add(Collection<AccountMinute> more) {
-      minutes.addAll(more);
+    public void add(Entry entry) {
+      minutes.addAll(entry.minutes());
     }
 
     @Override
@@ -45,7 +44,8 @@ class ArrivalsTest {
   private final MovingClock clock = new MovingClock(NOW);
   private final SimpleMeterRegistry metrics = new SimpleMeterRegistry();
   private final Kept store = new Kept();
-  private final Accounts accounts = new Accounts(store, metrics, clock);
+  private final Accounts accounts =
+      new Accounts(store, new SeenEmpty(() -> Instant.MAX), metrics, clock);
   private final List<Published> published = new ArrayList<>();
   private final Arrivals arrivals =
       new Arrivals(

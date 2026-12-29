@@ -55,6 +55,19 @@ class FoldingTest {
   }
 
   @Test
+  void aClockThatStepsBackMakesNoSpanThatEndsBeforeItBegins() {
+    busy();
+    SourceEvent late = event("A", START.plusMillis(400));
+    SourceEvent early = event("A", START.plusMillis(300));
+    folding.add(late, 1);
+    folding.add(early, 2);
+
+    SourceEvent folded = folding.rest().getFirst().event();
+
+    assertThat(folded.firstReceivedAt()).isEqualTo(folded.receivedAt());
+  }
+
+  @Test
   void aQuietSourceIsNeverFolded() {
     for (int second = 0; second < 3; second++) {
       for (int i = 0; i < Folding.UNFOLDED; i++) {
@@ -215,6 +228,7 @@ class FoldingTest {
         false,
         new Snmp(kind, List.of()),
         null,
+        null,
         null);
   }
 
@@ -235,6 +249,7 @@ class FoldingTest {
         truncated,
         one.snmp(),
         one.syslog(),
-        one.ves());
+        one.ves(),
+        one.internal());
   }
 }

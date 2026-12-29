@@ -1,0 +1,15 @@
+package dev.faultline.intake.application;
+
+import java.time.Instant;
+import java.util.function.Supplier;
+
+record SeenEmpty(Supplier<Instant> last) implements SocketQueues {
+
+  @Override
+  public void watch(int port) {}
+
+  @Override
+  public Instant emptyAt() {
+    return last.get();
+  }
+}

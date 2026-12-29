@@ -9,7 +9,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 
 final class TenantTables {
 
-  private static final ClassPathResource EXCEPTIONS = new ClassPathResource("rls-exceptions.txt");
+  private static final ClassPathResource EXCEPTIONS =
+      new ClassPathResource("/rls-exceptions.txt", TenantTables.class);
   private static final String POLICY =
       "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)";
 

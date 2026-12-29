@@ -87,7 +87,7 @@ One event goes to `/eventListener/v7`, 1 to 100 events in one request to `/event
 | 400 | Not an event of the format; the answer names the field | Do not send it again |
 | 401 | Unknown user, wrong password, or the source is switched off. After 5 wrong passwords in a minute from one address this address waits; `Retry-After` says how long | Correct the login |
 | 413 | More than 1 MiB, or one event with more than 900 KiB | Send less at once |
-| 503 | Not stored, or of a batch not all of it, for example while Kafka is away. What comes twice has the same message ID | Send it again after `Retry-After` |
+| 503 | Not stored, or of a batch not all of it, for example while Kafka is away and the disk of `intake` has no room left. What comes twice has the same message ID | Send it again after `Retry-After` |
 
 ## Nothing arrives
 

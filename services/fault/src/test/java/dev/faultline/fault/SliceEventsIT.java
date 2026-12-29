@@ -45,7 +45,7 @@ import tools.jackson.databind.json.JsonMapper;
 @ContextConfiguration(initializers = FaultServices.class)
 class SliceEventsIT {
 
-  private static final String TOPIC = "intake.raw-event.v3";
+  private static final String TOPIC = "intake.raw-event.v4";
   private static final Supplier<KafkaProducer<String, String>> INTAKE =
       SingletonSupplier.of(() -> LocalService.kafka().producerOf("intake"));
   private static final String EVENTS = "/api/fault/v1/slice-events";
@@ -324,7 +324,7 @@ class SliceEventsIT {
             Headers.MESSAGE_ID, id,
             Headers.TENANT_ID, tenant.toString(),
             Headers.TYPE, "raw-event",
-            Headers.SCHEMA_VERSION, "3",
+            Headers.SCHEMA_VERSION, "4",
             Headers.OCCURRED_AT, "2027-01-01T00:00:00Z")
         .forEach((name, value) -> stored.headers().add(name, value.getBytes(UTF_8)));
     INTAKE.get().send(stored).get(20, TimeUnit.SECONDS);

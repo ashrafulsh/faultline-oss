@@ -19,7 +19,8 @@ public record SourceEvent(
     boolean truncated,
     Snmp snmp,
     Syslog syslog,
-    Map<String, Object> ves) {
+    Map<String, Object> ves,
+    Internal internal) {
 
   SourceEvent repeated(int count, Instant since) {
     return new SourceEvent(
@@ -37,6 +38,7 @@ public record SourceEvent(
         truncated,
         snmp,
         syslog,
-        ves);
+        ves,
+        internal);
   }
 }

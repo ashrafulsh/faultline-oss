@@ -59,6 +59,29 @@ One message of a registered event source, by SNMP, syslog or VES.
 | `syslog` | object or empty | yes | A line of RFC 5424 or RFC 3164 |
 | `ves` | object or empty | no | The VES event as the device sent it, in the ONAP Common Event Format 30.2.1 |
 
+## `intake.raw-event.v4`
+
+One message of a registered event source, or of the intake about one.
+
+| Field | Kind | Always there | |
+|---|---|---|---|
+| `messageId` | uuid | yes |  |
+| `tenantId` | uuid | yes |  |
+| `sourceId` | uuid | yes |  |
+| `elementId` | uuid or empty | yes | The network element the source belongs to |
+| `trust` | one of `HIGH`, `LOW` | yes | LOW for version 2c, SHA-1 and syslog over UDP |
+| `channel` | one of `SNMP_TRAP`, `SNMP_INFORM`, `SYSLOG_UDP`, `SYSLOG_TLS`, `VES`, `RESYNC`, `INTERNAL` | yes | INTERNAL is said by the intake itself and counts in no balance; RESYNC is an alarm list read again |
+| `receivedAt` | date-time | yes |  |
+| `sourceTime` | date-time or empty | yes | The time the device names; traps name none |
+| `sourceSeq` | object | yes | The restarts of the device and its time since the last one in hundredths of a second for SNMP, the sequence and the id of the event for VES; empty for syslog |
+| `repeatCount` | integer | yes |  |
+| `firstReceivedAt` | date-time | yes |  |
+| `truncated` | boolean | yes | A trap had more than 64 values or 32 KiB, a line more than 8,192 bytes |
+| `snmp` | object or empty | yes | The trap and its values without sysUpTime and snmpTrapOID |
+| `syslog` | object or empty | yes | A line of RFC 5424 or RFC 3164 |
+| `ves` | object or empty | no | The VES event as the device sent it, in the ONAP Common Event Format 30.2.1 |
+| `internal` | object or empty | no | What the intake says about a source itself. A second event with the same messageId and a later receivedAt holds the newer count |
+
 ## `inventory.relation-changed.v1`
 
 Two parts of the network were joined or taken apart: the whole state, the newest version counts.
