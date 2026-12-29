@@ -638,6 +638,26 @@ paths:
         "403": { $ref: "#/components/responses/NotPermitted" }
         "422": { $ref: "#/components/responses/NotPossible" }
         "503": { $ref: "#/components/responses/Away" }
+  /api/intake/v1/sources/{id}/status:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      operationId: getSourceStatus
+      tags: [Accounting]
+      summary: Whether a device still speaks
+      description: UNKNOWN until its first event, and for a device without an expected interval. SILENT when nothing came for three intervals.
+      x-permission: alarm:read
+      responses:
+        "200":
+          description: Its state, at most a few seconds old
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SourceStatus" }
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Away" }
 components:
   securitySchemes:
     accessToken:
@@ -728,10 +748,18 @@ components:
       properties:
         id: { type: string, format: uuid }
         sourceId: { type: [string, "null"], format: uuid, description: Null when it may be any source }
-        reason: { type: string, enum: [QUEUE_FULL, SPOOL_FULL, SPOOL_CORRUPT, REFUSED_BY_KAFKA, RESTART_GAP] }
+        reason: { type: string, enum: [QUEUE_FULL, LANE_LIMIT, SOCKET_DROP, SPOOL_FULL, SPOOL_CORRUPT, REFUSED_BY_KAFKA, RESTART_GAP] }
         from: { type: string, format: date-time }
         to: { type: string, format: date-time }
         count: { type: [integer, "null"], format: int64, description: "Null means unknown, never 0" }
+    SourceStatus:
+      type: object
+      required: [sourceId, state, since, lastSeenAt]
+      properties:
+        sourceId: { type: string, format: uuid }
+        state: { type: string, enum: [UP, SILENT, UNKNOWN] }
+        since: { type: [string, "null"], format: date-time, description: Null when the state never changed }
+        lastSeenAt: { type: [string, "null"], format: date-time, description: Null when nothing ever came }
     AccountingMinute:
       type: object
       description: received is the sum of the next five as soon as every event of the minute has ended

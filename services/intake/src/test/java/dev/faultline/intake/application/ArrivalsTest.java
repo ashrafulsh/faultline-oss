@@ -47,11 +47,13 @@ class ArrivalsTest {
   private final Accounts accounts =
       new Accounts(store, new SeenEmpty(() -> Instant.MAX), metrics, clock);
   private final List<Published> published = new ArrayList<>();
+  private final SourceWatch watch = mock(SourceWatch.class);
   private final Arrivals arrivals =
       new Arrivals(
           (event, receipt) -> published.add(new Published(event, receipt)),
           mock(SeenUsers.class),
           new SourceTraffic(new RejectionWatch(clock, metrics), accounts, clock),
+          watch,
           new IntakeCounts(metrics),
           accounts,
           clock);

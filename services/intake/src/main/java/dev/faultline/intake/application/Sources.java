@@ -404,7 +404,7 @@ public class Sources {
         HttpStatus.UNPROCESSABLE_CONTENT, code, detail, List.of(new FieldError(pointer, detail)));
   }
 
-  private static ErrorResponseException notFound() {
+  static ErrorResponseException notFound() {
     return Problems.refusal(
         HttpStatus.NOT_FOUND, "source-not-found", "There is no event source with this id.");
   }

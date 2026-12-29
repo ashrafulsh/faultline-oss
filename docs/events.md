@@ -82,6 +82,20 @@ One message of a registered event source, or of the intake about one.
 | `ves` | object or empty | no | The VES event as the device sent it, in the ONAP Common Event Format 30.2.1 |
 | `internal` | object or empty | no | What the intake says about a source itself. A second event with the same messageId and a later receivedAt holds the newer count |
 
+## `intake.source-status.v1`
+
+An event source fell silent, came back or is watched no longer.
+
+| Field | Kind | Always there | |
+|---|---|---|---|
+| `sourceId` | uuid | yes |  |
+| `tenantId` | uuid | yes |  |
+| `elementId` | uuid or empty | yes | The network element the source belongs to |
+| `state` | one of `UP`, `SILENT`, `UNKNOWN` | yes | SILENT: nothing came for three intervals. UNKNOWN: switched off, removed or without an interval |
+| `since` | date-time | yes |  |
+| `lastSeenAt` | date-time or empty | yes | Empty when nothing ever came |
+| `lossSince` | object or empty | yes | What was lost or may be missing since the last event for SILENT, during the silence for UP; an empty count means unknown |
+
 ## `inventory.relation-changed.v1`
 
 Two parts of the network were joined or taken apart: the whole state, the newest version counts.
