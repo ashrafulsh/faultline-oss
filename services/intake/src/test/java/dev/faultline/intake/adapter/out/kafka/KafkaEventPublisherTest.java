@@ -374,6 +374,22 @@ class KafkaEventPublisherTest {
   }
 
   @Test
+  void whatKafkaHasNotAnsweredWhenTheServiceStopsWaitsOnTheDisk() {
+    kafka.saysNothing();
+    publisher.start();
+    publish(0, 3);
+    await().until(() -> kafka.unanswered() == 3);
+
+    publisher.stop();
+
+    verify(accounts, times(3)).spooled(any());
+    kafka.isBack();
+    publisher.start();
+    await().atMost(Duration.ofSeconds(10)).until(() -> kafka.stored().size() == 3);
+    assertThat(numbers()).containsExactly(0L, 1L, 2L);
+  }
+
+  @Test
   void sendsAgainAfterAStopAndANewStart() {
     publisher.start();
     publisher.stop();
