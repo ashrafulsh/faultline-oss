@@ -189,8 +189,9 @@ class AccountsTest {
 
     accounts.flush();
 
-    assertThat(store.entries.getLast().position()).isEqualTo(new SpoolPosition(0, 10));
-    assertThat(accounts.storedPosition()).isEqualTo(new SpoolPosition(0, 10));
+    assertThat(store.entries.getLast().positions())
+        .isEqualTo(Map.of("common", new SpoolPosition(0, 10)));
+    assertThat(accounts.storedPosition("common")).isEqualTo(new SpoolPosition(0, 10));
   }
 
   @Test

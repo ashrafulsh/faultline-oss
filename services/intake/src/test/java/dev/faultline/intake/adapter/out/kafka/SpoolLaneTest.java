@@ -291,8 +291,9 @@ class SpoolLaneTest {
   @Test
   void anEventThatWasWrittenInPartLeavesNothingBehind() throws IOException {
     boolean[] isFull = {false};
+    SpoolRoom room = room(MANY);
     try (SpoolLane lane =
-        new SpoolLane(folder, MANY, MANY, SpoolPosition.START) {
+        new SpoolLane(folder, MANY, room, SpoolPosition.START) {
           @Override
           void write(FileChannel file, ByteBuffer record) throws IOException {
             if (isFull[0]) {
@@ -308,6 +309,7 @@ class SpoolLaneTest {
       assertThatThrownBy(() -> lane.append(bytes("does not fit"))).isInstanceOf(IOException.class);
 
       isFull[0] = false;
+      assertThat(room.used()).isEqualTo(lane.bytes());
       append(lane, List.of("later"));
       assertThat(all(lane, SpoolPosition.START)).containsExactly("first", "later");
     }
