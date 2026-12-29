@@ -5,6 +5,7 @@ import static org.awaitility.Awaitility.await;
 
 import dev.faultline.intake.adapter.in.udp.SyslogUdpListener;
 import dev.faultline.intake.application.AccountStore;
+import dev.faultline.intake.application.AccountStore.Entry;
 import dev.faultline.intake.application.Accounts;
 import dev.faultline.intake.domain.AccountMinute;
 import dev.faultline.platformtest.TestIdentity;
@@ -46,8 +47,8 @@ class AccountingIT extends ListenerTest {
     UUID ostrel = operator(false);
     UUID source = UUID.randomUUID();
     AccountMinute ofVeldmark = new AccountMinute(veldmark, source, MINUTE, 9, 2, 3, 1, 1, 2);
-    store.add(List.of(ofVeldmark, count(ostrel, UUID.randomUUID(), MINUTE)));
-    store.add(List.of(ofVeldmark, count(veldmark, UUID.randomUUID(), MINUTE)));
+    store.add(entry(List.of(ofVeldmark, count(ostrel, UUID.randomUUID(), MINUTE))));
+    store.add(entry(List.of(ofVeldmark, count(veldmark, UUID.randomUUID(), MINUTE))));
 
     JsonNode all = read(veldmark, MINUTE, MINUTE.plusSeconds(60), null);
     JsonNode one = read(veldmark, MINUTE, MINUTE.plusSeconds(60), source);
@@ -68,8 +69,8 @@ class AccountingIT extends ListenerTest {
     List<AccountMinute> fifty =
         IntStream.range(0, 50).mapToObj(i -> count(tenant, UUID.randomUUID(), MINUTE)).toList();
 
-    List<String> forOne = trips.during(() -> store.add(fifty.subList(0, 1)));
-    List<String> forFifty = trips.during(() -> store.add(fifty));
+    List<String> forOne = trips.during(() -> store.add(entry(fifty.subList(0, 1))));
+    List<String> forFifty = trips.during(() -> store.add(entry(fifty)));
 
     assertThat(forFifty).hasSameSizeAs(forOne).isNotEmpty();
   }
@@ -79,9 +80,10 @@ class AccountingIT extends ListenerTest {
     UUID tenant = operator(false);
     Instant old = Instant.parse("2020-01-01T00:00:00Z");
     store.add(
-        List.of(
-            count(tenant, UUID.randomUUID(), old),
-            count(tenant, UUID.randomUUID(), old.plusSeconds(60))));
+        entry(
+            List.of(
+                count(tenant, UUID.randomUUID(), old),
+                count(tenant, UUID.randomUUID(), old.plusSeconds(60)))));
 
     store.removeBefore(old.plusSeconds(60));
 
@@ -101,6 +103,16 @@ class AccountingIT extends ListenerTest {
         422,
         "validation");
     refused(admin(tenant).get(ACCOUNTING + "?from=today&to=" + MINUTE), 400, "validation");
+    client
+        .get()
+        .uri(
+            ACCOUNTING + "?from={from}&to={to}",
+            "2027-01-01T20:04:00+20:04",
+            MINUTE.plusSeconds(60))
+        .headers(all -> all.setBearerAuth(TestIdentity.shared().staff(tenant, "tenant_admin")))
+        .exchange()
+        .expectStatus()
+        .isOk();
     assertThat(admin(tenant).get(path(MINUTE, MINUTE.plus(Duration.ofDays(1)), null)).status())
         .isEqualTo(200);
     assertThat(
@@ -229,6 +241,10 @@ class AccountingIT extends ListenerTest {
         + "&to="
         + to
         + (source == null ? "" : "&sourceId=" + source);
+  }
+
+  static Entry entry(List<AccountMinute> minutes) {
+    return new Entry(UUID.randomUUID(), MINUTE, MINUTE, minutes, List.of(), null);
   }
 
   private static AccountMinute count(UUID tenant, UUID source, Instant minute) {

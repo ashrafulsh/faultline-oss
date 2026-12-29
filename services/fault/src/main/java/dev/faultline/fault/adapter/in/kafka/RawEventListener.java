@@ -54,7 +54,7 @@ class RawEventListener implements EventConsumer {
 
   @Override
   public String topic() {
-    return "intake.raw-event.v3";
+    return "intake.raw-event.v4";
   }
 
   @Override

@@ -87,9 +87,13 @@ final class NetSnmp {
     }
 
     boolean isAnswered(int port, int retries, int seconds) throws Exception {
+      return isAnswered(port, retries, seconds, 7);
+    }
+
+    boolean isAnswered(int port, int retries, int seconds, int value) throws Exception {
       List<String> command = command(retries, seconds);
       command.addAll(List.of("host.docker.internal:" + port, "123456", LINK_DOWN));
-      command.addAll(List.of(IF_INDEX, "i", "7"));
+      command.addAll(List.of(IF_INDEX, "i", Integer.toString(value)));
       return CONTAINER.execInContainer(command.toArray(String[]::new)).getExitCode() == 0;
     }
 

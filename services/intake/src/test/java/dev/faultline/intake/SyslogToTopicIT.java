@@ -35,8 +35,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.test.context.TestPropertySource;
 import tools.jackson.databind.JsonNode;
 
+@TestPropertySource(properties = ListenerTest.NO_ROOM)
 @ExtendWith(OutputCaptureExtension.class)
 class SyslogToTopicIT extends ListenerTest {
 
@@ -76,7 +78,7 @@ class SyslogToTopicIT extends ListenerTest {
     JsonNode schema =
         Calls.JSON.readTree(
             PinnedImages.REPOSITORY
-                .resolve("contracts/events/intake.raw-event.v3.schema.json")
+                .resolve("contracts/events/intake.raw-event.v4.schema.json")
                 .toFile());
     assertThat(event.propertyNames())
         .containsExactlyInAnyOrderElementsOf(schema.get("properties").propertyNames());
@@ -99,7 +101,7 @@ class SyslogToTopicIT extends ListenerTest {
             tuple("message_id", event.get("messageId").asString()),
             tuple("tenant_id", tenant.toString()),
             tuple("type", "raw-event"),
-            tuple("schema_version", "3"),
+            tuple("schema_version", "4"),
             tuple("occurred_at", event.get("receivedAt").asString()));
     assertThat(admin(tenant).get(Calls.SOURCES + "/" + source).body().get("lastEventAt").isNull())
         .isFalse();

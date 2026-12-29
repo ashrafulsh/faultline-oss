@@ -1,5 +1,6 @@
 package dev.faultline.intake.application;
 
+import dev.faultline.intake.domain.Loss;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -17,5 +18,15 @@ public interface AccountBook {
       long dropped,
       boolean gap) {}
 
+  record Lost(
+      UUID id,
+      @Nullable UUID source,
+      Loss.Reason reason,
+      Instant from,
+      Instant to,
+      @Nullable Long count) {}
+
   List<Line> perMinute(Instant from, Instant to, @Nullable UUID source);
+
+  List<Lost> losses(Instant from, Instant to);
 }

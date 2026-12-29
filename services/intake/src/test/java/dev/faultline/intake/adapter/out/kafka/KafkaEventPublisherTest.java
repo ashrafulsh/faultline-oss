@@ -8,148 +8,297 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 import dev.faultline.intake.application.Accounts;
 import dev.faultline.intake.application.EventPublisher.Receipt;
 import dev.faultline.intake.application.IntakeCounts;
 import dev.faultline.intake.application.LossReport;
+import dev.faultline.intake.application.Replayed;
+import dev.faultline.intake.application.RunStore;
+import dev.faultline.intake.application.SpoolPosition;
+import dev.faultline.intake.domain.Loss;
 import dev.faultline.intake.domain.Snmp;
 import dev.faultline.intake.domain.SourceChannel;
 import dev.faultline.intake.domain.SourceEvent;
 import dev.faultline.intake.domain.SourceSeq;
 import dev.faultline.intake.domain.Trust;
 import dev.faultline.platform.telemetry.Traces;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import org.apache.kafka.clients.producer.ProducerRecord;
+import java.util.stream.LongStream;
+import org.apache.kafka.common.errors.RecordTooLargeException;
 import org.apache.kafka.common.errors.SaslAuthenticationException;
 import org.apache.kafka.common.errors.TimeoutException;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentMatchers;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
+import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.core.ProducerFactory;
-import org.springframework.kafka.support.SendResult;
 import tools.jackson.databind.json.JsonMapper;
 
-@ExtendWith(MockitoExtension.class)
 class KafkaEventPublisherTest {
 
-  @Mock private KafkaTemplate<String, String> kafka;
-  @Mock private ProducerFactory<String, String> producers;
+  private static final int MUCH = 64 * 1024 * 1024;
 
+  @TempDir private Path folder;
+
+  private final FakeKafka kafka = new FakeKafka();
+  private final KafkaTemplate<String, String> template = kafka.template;
+  private final ProducerFactory<String, String> producers = mock();
   private final Accounts accounts = mock(Accounts.class);
+  private final RunStore runs = mock();
+  private final EventRecords records = new EventRecords(JsonMapper.shared(), Traces.NONE);
   private KafkaEventPublisher publisher;
 
   @BeforeEach
   void publisher() {
-    publisher =
-        new KafkaEventPublisher(
-            kafka,
-            JsonMapper.shared(),
-            new LossReport(Clock.systemUTC()),
-            Traces.NONE,
-            mock(IntakeCounts.class),
-            accounts);
+    given(runs.position("intake-1")).willReturn(SpoolPosition.START);
+    given(template.getProducerFactory()).willReturn(producers);
+    publisher = publisher(MUCH);
+  }
+
+  @AfterEach
+  void stop() {
+    if (publisher.isRunning()) {
+      publisher.stop();
+    }
+  }
+
+  private KafkaEventPublisher publisher(long mostBytes) {
+    IntakeCounts counts = mock(IntakeCounts.class);
+    SimpleMeterRegistry metrics = new SimpleMeterRegistry();
+    return new KafkaEventPublisher(
+        template,
+        records,
+        new Spool(
+            template, records, accounts, counts, runs, metrics, "intake-1", folder, mostBytes),
+        new LossReport(Clock.systemUTC()),
+        counts,
+        accounts,
+        metrics);
   }
 
   @Test
   void connectsBeforeTheFirstEventWithANewProducerAfterEachFailure() {
-    given(kafka.getProducerFactory()).willReturn(producers);
-    given(kafka.partitionsFor(KafkaEventPublisher.TOPIC))
+    given(template.partitionsFor(EventRecords.TOPIC))
         .willThrow(new TimeoutException("slow"))
         .willThrow(new SaslAuthenticationException("no login yet"))
         .willReturn(List.of());
 
     publisher.connect();
 
-    verify(kafka, times(3)).partitionsFor(KafkaEventPublisher.TOPIC);
+    verify(template, times(3)).partitionsFor(EventRecords.TOPIC);
     verify(producers, times(2)).reset();
   }
 
   @Test
   void startsAlsoWhenKafkaStaysAway() {
-    given(kafka.getProducerFactory()).willReturn(producers);
-    given(kafka.partitionsFor(KafkaEventPublisher.TOPIC)).willThrow(new TimeoutException("away"));
+    given(template.partitionsFor(EventRecords.TOPIC)).willThrow(new TimeoutException("away"));
 
     assertThatCode(publisher::connect).doesNotThrowAnyException();
 
-    verify(kafka, times(10)).partitionsFor(KafkaEventPublisher.TOPIC);
-    verify(kafka, never()).send(any(), any());
+    verify(template, times(10)).partitionsFor(EventRecords.TOPIC);
+    verify(template, never()).send(any(), any());
   }
 
   @Test
   void answersThatWaitTakeNoMoreThanTheirShareOfTheMemory() throws Exception {
-    CompletableFuture<SendResult<String, String>> kafkaAnswers = new CompletableFuture<>();
-    given(kafka.send(ArgumentMatchers.<ProducerRecord<String, String>>any()))
-        .willReturn(kafkaAnswers)
-        .willReturn(new CompletableFuture<>())
-        .willReturn(CompletableFuture.failedFuture(new TimeoutException("away")));
-    CountDownLatch answered = new CountDownLatch(1);
-    CountDownLatch lost = new CountDownLatch(1);
+    kafka.saysNothing();
+    CountDownLatch answered = new CountDownLatch(2);
     CountDownLatch refused = new CountDownLatch(1);
-    Receipt whole =
-        new Receipt(KafkaEventPublisher.MOST_HELD_BYTES, answered::countDown, lost::countDown);
-    Receipt one = new Receipt(1, () -> {}, refused::countDown);
+    Receipt whole = new Receipt(KafkaEventPublisher.MOST_HELD_BYTES, answered::countDown, () -> {});
 
     publisher.start();
-    publisher.publish(inform(), whole);
-    publisher.publish(inform(), one);
-    publisher.publish(inform(), Receipt.NONE);
-    verify(kafka, timeout(5_000).times(2))
-        .send(ArgumentMatchers.<ProducerRecord<String, String>>any());
-    assertThat(answered.getCount()).isEqualTo(1);
-    assertThat(refused.await(5, TimeUnit.SECONDS)).isTrue();
+    publisher.publish(numbered(1), whole);
+    publisher.publish(numbered(2), new Receipt(1, () -> {}, refused::countDown));
 
-    kafkaAnswers.complete(null);
+    assertThat(refused.await(5, TimeUnit.SECONDS)).isTrue();
+    assertThat(answered.getCount()).isEqualTo(2);
+    await().atMost(Duration.ofSeconds(10)).until(() -> answered.getCount() == 1);
+    publisher.publish(numbered(3), whole);
     assertThat(answered.await(5, TimeUnit.SECONDS)).isTrue();
-    await()
-        .atMost(Duration.ofSeconds(5))
-        .untilAsserted(
-            () -> {
-              publisher.publish(inform(), whole);
-              verify(kafka, atLeast(4))
-                  .send(ArgumentMatchers.<ProducerRecord<String, String>>any());
-            });
-    assertThat(lost.await(5, TimeUnit.SECONDS)).isTrue();
-    publisher.stop();
   }
 
   @Test
   void eachEventEndsInItsBucketOnce() {
-    given(kafka.send(ArgumentMatchers.<ProducerRecord<String, String>>any()))
-        .willReturn(CompletableFuture.completedFuture(null))
-        .willReturn(CompletableFuture.failedFuture(new TimeoutException("away")))
-        .willThrow(new org.springframework.kafka.KafkaException("no metadata"));
-    List<SourceEvent> events = List.of(inform(), inform(), inform(), inform());
-
+    List<SourceEvent> events = LongStream.range(0, 3).mapToObj(i -> numbered(i)).toList();
     publisher.start();
-    events.subList(0, 3).forEach(event -> publisher.publish(event, Receipt.NONE));
+    publisher.publish(events.get(0), Receipt.NONE);
+    await().until(() -> kafka.stored().size() == 1);
+    kafka.isAway();
+    publisher.publish(events.get(1), Receipt.NONE);
     publisher.stop();
-    publisher.publish(events.get(3), Receipt.NONE);
+    publisher.publish(events.get(2), Receipt.NONE);
 
     verify(accounts).published(events.get(0));
-    verify(accounts).dropped(events.get(1));
-    verify(accounts).dropped(events.get(2));
-    verify(accounts).dropped(events.get(3));
-    verifyNoMoreInteractions(accounts);
-    verify(kafka).flush();
+    verify(accounts).spooled(events.get(1));
+    verify(accounts).dropped(events.get(2), Loss.Reason.QUEUE_FULL);
+    verify(accounts, times(1)).published(any());
+    verify(accounts, times(1)).spooled(any());
+    verify(accounts, times(1)).dropped(any(), any());
+    verify(accounts, never()).replayed(any());
   }
 
-  private static SourceEvent inform() {
+  @Test
+  void orderIsKeptWhenKafkaGoesAndComesBack() {
+    publisher.start();
+    publish(0, 50);
+    await().until(() -> kafka.stored().size() == 50);
+    kafka.isAway();
+    publish(50, 100);
+    await().untilAsserted(() -> verify(accounts, times(50)).spooled(any()));
+    kafka.isBack();
+    publish(100, 200);
+
+    await().atMost(Duration.ofSeconds(10)).until(() -> kafka.stored().size() == 200);
+    assertThat(numbers()).isSorted().doesNotHaveDuplicates();
+    await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(replayed()).isNotEmpty());
+    publish(200, 201);
+    await().untilAsserted(() -> assertThat(kafka.stored()).hasSize(201));
+  }
+
+  @Test
+  void whatKafkaDoesNotAnswerForTwoSecondsGoesToTheDiskAndIsAnsweredThen() throws Exception {
+    kafka.saysNothing();
+    CountDownLatch stored = new CountDownLatch(1);
+    publisher.start();
+
+    publisher.publish(numbered(7), new Receipt(1, stored::countDown, () -> {}));
+
+    assertThat(stored.await(1, TimeUnit.SECONDS)).isFalse();
+    assertThat(stored.await(5, TimeUnit.SECONDS)).isTrue();
+    assertThat(Files.readString(folder.resolve(SpoolLane.name(0)), StandardCharsets.ISO_8859_1))
+        .contains("\"ticks\":7");
+  }
+
+  @Test
+  void aFullSpoolLosesTheNewestAndSaysSo() throws Exception {
+    publisher = publisher(1_000);
+    kafka.isAway();
+    CountDownLatch lost = new CountDownLatch(1);
+    publisher.start();
+
+    publisher.publish(numbered(1), Receipt.NONE);
+    publisher.publish(numbered(2), Receipt.NONE);
+    SourceEvent third = numbered(3);
+    publisher.publish(third, new Receipt(1, () -> {}, lost::countDown));
+
+    assertThat(lost.await(5, TimeUnit.SECONDS)).isTrue();
+    verify(accounts).dropped(third, Loss.Reason.SPOOL_FULL);
+  }
+
+  @Test
+  void whatWasLeftInTheSpoolGoesBeforeTheNewEvents() {
+    kafka.isAway();
+    publisher.start();
+    publish(0, 20);
+    publisher.stop();
+    kafka.isBack();
+
+    publisher = publisher(MUCH);
+    publisher.start();
+    publish(20, 30);
+
+    await().atMost(Duration.ofSeconds(10)).until(() -> kafka.stored().size() == 30);
+    assertThat(numbers()).isSorted();
+  }
+
+  @Test
+  void aDamagedRecordIsLostAloneAndTheNextIsReplayed() throws IOException {
+    kafka.isAway();
+    publisher.start();
+    publish(0, 3);
+    publisher.stop();
+    Path file = folder.resolve(SpoolLane.name(0));
+    byte[] content = Files.readAllBytes(file);
+    content[content.length / 2] ^= 1;
+    Files.write(file, content, StandardOpenOption.TRUNCATE_EXISTING);
+    kafka.isBack();
+
+    publisher = publisher(MUCH);
+    publisher.start();
+
+    await().atMost(Duration.ofSeconds(5)).until(() -> kafka.stored().size() == 2);
+    assertThat(numbers()).containsExactly(0L, 2L);
+    await().untilAsserted(() -> assertThat(replayed()).hasSize(1));
+    assertThat(replayed().getFirst().damaged()).hasSize(1);
+  }
+
+  @Test
+  void aFailureInsideABatchHoldsBackEverythingBehindIt() {
+    kafka.isAway();
+    publisher.start();
+    publish(0, 10);
+    await().untilAsserted(() -> verify(accounts, times(10)).spooled(any()));
+    kafka.storesOnly(value -> !value.contains("\"ticks\":4}"));
+    await().atMost(Duration.ofSeconds(5)).until(() -> numbers().contains(3L));
+    assertThat(published()).isLessThanOrEqualTo(4);
+
+    kafka.isBack();
+
+    await().atMost(Duration.ofSeconds(5)).until(() -> published() == 10);
+    assertThat(numbers().stream().distinct()).hasSize(10).isSorted();
+  }
+
+  private int published() {
+    return replayed().stream().mapToInt(one -> one.published().size()).sum();
+  }
+
+  @Test
+  void anEventThatKafkaCallsTooLargeIsLostAndHoldsUpNothing() {
+    kafka.refuses(new RecordTooLargeException("large"), value -> value.contains("\"ticks\":1}"));
+    publisher.start();
+
+    publish(0, 3);
+
+    await().until(() -> kafka.stored().size() == 2);
+    verify(accounts, times(1)).dropped(any(), any());
+    verify(accounts, never()).spooled(any());
+  }
+
+  @Test
+  void sendsAgainAfterAStopAndANewStart() {
+    publisher.start();
+    publisher.stop();
+    publisher.start();
+    publish(0, 1);
+    publisher.stop();
+
+    assertThat(kafka.stored()).hasSize(1);
+  }
+
+  private void publish(int from, int to) {
+    LongStream.range(from, to).forEach(i -> publisher.publish(numbered(i), Receipt.NONE));
+  }
+
+  private List<Long> numbers() {
+    return kafka.stored().stream()
+        .map(value -> JsonMapper.shared().readTree(value).get("sourceSeq").get("ticks").asLong())
+        .toList();
+  }
+
+  private List<Replayed> replayed() {
+    ArgumentCaptor<Replayed> all = ArgumentCaptor.captor();
+    verify(accounts, atLeast(0)).replayed(all.capture());
+    return all.getAllValues();
+  }
+
+  static SourceEvent numbered(long number) {
     return new SourceEvent(
         UUID.randomUUID(),
         UUID.randomUUID(),
@@ -159,26 +308,13 @@ class KafkaEventPublisherTest {
         SourceChannel.SNMP_INFORM,
         Instant.EPOCH,
         null,
-        new SourceSeq(null, 1L, null, null),
+        new SourceSeq(null, number, null, null),
         1,
         Instant.EPOCH,
         false,
         new Snmp("1.3.6.1.6.3.1.1.5.3", List.of()),
         null,
+        null,
         null);
-  }
-
-  @Test
-  void sendsAgainAfterAStopAndANewStart() {
-    given(kafka.send(ArgumentMatchers.<ProducerRecord<String, String>>any()))
-        .willReturn(new CompletableFuture<>());
-
-    publisher.start();
-    publisher.stop();
-    publisher.start();
-    publisher.publish(inform(), Receipt.NONE);
-    publisher.stop();
-
-    verify(kafka).send(ArgumentMatchers.<ProducerRecord<String, String>>any());
   }
 }

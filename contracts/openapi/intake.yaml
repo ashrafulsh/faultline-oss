@@ -617,6 +617,27 @@ paths:
         "403": { $ref: "#/components/responses/NotPermitted" }
         "422": { $ref: "#/components/responses/NotPossible" }
         "503": { $ref: "#/components/responses/Away" }
+  /api/intake/v1/losses:
+    get:
+      operationId: listLosses
+      tags: [Accounting]
+      summary: Events that were lost or may be missing, kept for 35 days
+      description: The newest 1,000 records that touch the time. A record without a count says that events may be missing and nobody knows how many.
+      x-permission: alarm:read
+      parameters:
+        - { name: from, in: query, required: true, description: The first moment, schema: { type: string, format: date-time } }
+        - { name: to, in: query, required: true, description: "The moment after the last, at most one day after the first", schema: { type: string, format: date-time } }
+      responses:
+        "200":
+          description: Newest record first
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/LossRecord" } }
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "422": { $ref: "#/components/responses/NotPossible" }
+        "503": { $ref: "#/components/responses/Away" }
 components:
   securitySchemes:
     accessToken:
@@ -701,6 +722,16 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
   schemas:
+    LossRecord:
+      type: object
+      required: [id, sourceId, reason, from, to, count]
+      properties:
+        id: { type: string, format: uuid }
+        sourceId: { type: [string, "null"], format: uuid, description: Null when it may be any source }
+        reason: { type: string, enum: [QUEUE_FULL, SPOOL_FULL, SPOOL_CORRUPT, REFUSED_BY_KAFKA, RESTART_GAP] }
+        from: { type: string, format: date-time }
+        to: { type: string, format: date-time }
+        count: { type: [integer, "null"], format: int64, description: "Null means unknown, never 0" }
     AccountingMinute:
       type: object
       description: received is the sum of the next five as soon as every event of the minute has ended

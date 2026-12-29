@@ -215,6 +215,7 @@ class FoldingTest {
         false,
         new Snmp(kind, List.of()),
         null,
+        null,
         null);
   }
 
@@ -235,6 +236,7 @@ class FoldingTest {
         truncated,
         one.snmp(),
         one.syslog(),
-        one.ves());
+        one.ves(),
+        one.internal());
   }
 }

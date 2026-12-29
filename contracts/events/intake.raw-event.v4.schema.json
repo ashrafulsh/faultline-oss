@@ -1,0 +1,285 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "One message of a registered event source, or of the intake about one",
+  "type": "object",
+  "required": [
+    "messageId",
+    "tenantId",
+    "sourceId",
+    "elementId",
+    "trust",
+    "channel",
+    "receivedAt",
+    "sourceTime",
+    "sourceSeq",
+    "repeatCount",
+    "firstReceivedAt",
+    "truncated",
+    "snmp",
+    "syslog"
+  ],
+  "properties": {
+    "messageId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "tenantId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "sourceId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "elementId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid",
+      "description": "The network element the source belongs to"
+    },
+    "trust": {
+      "enum": [
+        "HIGH",
+        "LOW"
+      ],
+      "description": "LOW for version 2c, SHA-1 and syslog over UDP"
+    },
+    "channel": {
+      "enum": [
+        "SNMP_TRAP",
+        "SNMP_INFORM",
+        "SYSLOG_UDP",
+        "SYSLOG_TLS",
+        "VES",
+        "RESYNC",
+        "INTERNAL"
+      ],
+      "description": "INTERNAL is said by the intake itself and counts in no balance; RESYNC is an alarm list read again"
+    },
+    "receivedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "sourceTime": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "description": "The time the device names; traps name none"
+    },
+    "sourceSeq": {
+      "type": "object",
+      "description": "The restarts of the device and its time since the last one in hundredths of a second for SNMP, the sequence and the id of the event for VES; empty for syslog",
+      "properties": {
+        "boots": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "ticks": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "sequence": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "eventId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "repeatCount": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "firstReceivedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "truncated": {
+      "type": "boolean",
+      "description": "A trap had more than 64 values or 32 KiB, a line more than 8,192 bytes"
+    },
+    "snmp": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "The trap and its values without sysUpTime and snmpTrapOID",
+      "required": [
+        "trapOid",
+        "varbinds"
+      ],
+      "properties": {
+        "trapOid": {
+          "type": "string"
+        },
+        "varbinds": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "required": [
+              "oid",
+              "type",
+              "value"
+            ],
+            "properties": {
+              "oid": {
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "Integer32",
+                  "Counter32",
+                  "Gauge32",
+                  "TimeTicks",
+                  "Counter64",
+                  "IpAddress",
+                  "ObjectIdentifier",
+                  "OctetString",
+                  "OctetStringHex",
+                  "Opaque",
+                  "Null"
+                ]
+              },
+              "value": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "syslog": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "A line of RFC 5424 or RFC 3164",
+      "required": [
+        "facility",
+        "severity",
+        "host",
+        "app",
+        "procId",
+        "msgId",
+        "structured",
+        "text",
+        "parse"
+      ],
+      "properties": {
+        "facility": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 23
+        },
+        "severity": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 7
+        },
+        "host": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "app": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "procId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "msgId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "structured": {
+          "type": "object",
+          "description": "Values by element and name; repeated ones are joined with a comma",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "text": {
+          "type": "string"
+        },
+        "parse": {
+          "enum": [
+            "FULL",
+            "PARTIAL"
+          ],
+          "description": "PARTIAL when the priority is missing or wrong, or when the head cannot be read. In the second case text holds everything after the priority"
+        }
+      }
+    },
+    "ves": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "The VES event as the device sent it, in the ONAP Common Event Format 30.2.1"
+    },
+    "internal": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "What the intake says about a source itself. A second event with the same messageId and a later receivedAt holds the newer count",
+      "required": [
+        "type",
+        "severity"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "faultline.intake.loss: messages were lost; the other fields belong to it"
+        },
+        "severity": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string",
+          "description": "QUEUE_FULL, SPOOL_FULL, SPOOL_CORRUPT or REFUSED_BY_KAFKA"
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Messages of the source that were received and then lost in one minute"
+        },
+        "from": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "to": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    }
+  }
+}

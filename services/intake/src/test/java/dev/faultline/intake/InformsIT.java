@@ -18,8 +18,10 @@ import org.junit.jupiter.api.Test;
 import org.snmp4j.security.USM;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.test.context.TestPropertySource;
 import tools.jackson.databind.JsonNode;
 
+@TestPropertySource(properties = ListenerTest.NO_ROOM)
 class InformsIT extends ListenerTest {
 
   private record Ours(String engine, int boots) {}

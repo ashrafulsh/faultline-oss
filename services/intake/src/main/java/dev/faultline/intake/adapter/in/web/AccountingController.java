@@ -2,8 +2,10 @@ package dev.faultline.intake.adapter.in.web;
 
 import dev.faultline.intake.adapter.in.web.generated.AccountingApi;
 import dev.faultline.intake.adapter.in.web.generated.AccountingMinute;
+import dev.faultline.intake.adapter.in.web.generated.LossRecord;
 import dev.faultline.intake.application.AccountBook;
 import dev.faultline.intake.application.AccountBook.Line;
+import dev.faultline.intake.application.AccountBook.Lost;
 import dev.faultline.platform.identity.Permission;
 import dev.faultline.platform.identity.RequiresPermission;
 import dev.faultline.platform.web.Problems;
@@ -32,14 +34,36 @@ class AccountingController implements AccountingApi {
   @RequiresPermission(Permission.ALARM_READ)
   public ResponseEntity<List<AccountingMinute>> listAccounting(
       Instant from, Instant to, @Nullable UUID sourceId) {
+    checkRange(from, to);
+    return ResponseEntity.ok(
+        book.perMinute(from, to, sourceId).stream().map(AccountingController::shown).toList());
+  }
+
+  @Override
+  @RequiresPermission(Permission.ALARM_READ)
+  public ResponseEntity<List<LossRecord>> listLosses(Instant from, Instant to) {
+    checkRange(from, to);
+    return ResponseEntity.ok(
+        book.losses(from, to).stream().map(AccountingController::shown).toList());
+  }
+
+  private static void checkRange(Instant from, Instant to) {
     if (from.isBefore(Instant.EPOCH) || from.isAfter(LATEST)) {
       Problems.refuse(Map.of("from", "must be between the years 1970 and 9999"));
     }
     if (!from.isBefore(to) || from.plus(LONGEST).isBefore(to)) {
       Problems.refuse(Map.of("to", "must be after from, by one day at most"));
     }
-    return ResponseEntity.ok(
-        book.perMinute(from, to, sourceId).stream().map(AccountingController::shown).toList());
+  }
+
+  private static LossRecord shown(Lost lost) {
+    return new LossRecord(
+        lost.id(),
+        lost.source(),
+        LossRecord.ReasonEnum.valueOf(lost.reason().name()),
+        lost.from(),
+        lost.to(),
+        lost.count());
   }
 
   private static AccountingMinute shown(Line line) {

@@ -51,6 +51,7 @@ services:
   intake:
     <<: *service
     image: faultline/intake:local
+    stop_grace_period: 40s
     environment:
       <<: *telemetry
       KAFKA_ADDRESS: kafka:9092
@@ -60,6 +61,7 @@ services:
       IDENTITY_KEYS: http://keycloak:8080/realms/faultline/protocol/openid-connect/certs
     secrets: [postgres_intake_owner, postgres_intake_app, postgres_intake_relay, postgres_intake_seal, postgres_intake_platform, postgres_intake_registry, kafka_intake, intake_syslog_certificate, intake_syslog_key, { source: intake_kek_1, target: kek-1 }]
     mem_limit: 512m
+    volumes: ["intake-spool:/data/spool"]
     ports: ["127.0.0.1:21132:6514", "127.0.0.1:21102:21102"]
     networks:
       devices: { ipv4_address: 10.211.7.20 }
@@ -323,6 +325,7 @@ volumes:
   postgres-data:
   kafka-data:
   rabbitmq-data:
+  intake-spool:
   keycloak-build:
     name: faultline-oss_keycloak-build-d6fa62cdbf02
 

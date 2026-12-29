@@ -18,6 +18,7 @@ import dev.faultline.intake.domain.EngineId;
 import dev.faultline.intake.domain.KeyExtension;
 import dev.faultline.intake.domain.LocalKeys;
 import dev.faultline.intake.domain.Login;
+import dev.faultline.intake.domain.Loss;
 import dev.faultline.intake.domain.Passphrases;
 import dev.faultline.intake.domain.PrivacyProtocol;
 import dev.faultline.intake.domain.SourceChannel;
@@ -102,7 +103,23 @@ class TenantIsolationIT extends TenantIsolation {
           ranges.replace(
               AddressRange.tag(ranges.ofThisTenant()),
               List.of(tenant.equals(VELDMARK) ? "10.211.7.0/25" : "10.211.7.128/25"));
-          accounts.add(List.of(new AccountMinute(tenant, source, Instant.EPOCH, 1, 1, 0, 0, 0, 0)));
+          accounts.add(
+              new AccountStore.Entry(
+                  UUID.randomUUID(),
+                  Instant.EPOCH,
+                  Instant.EPOCH,
+                  List.of(new AccountMinute(tenant, source, Instant.EPOCH, 1, 1, 0, 0, 0, 0)),
+                  List.of(
+                      new Loss(
+                          tenant,
+                          source,
+                          null,
+                          Instant.EPOCH,
+                          Loss.Reason.QUEUE_FULL,
+                          Instant.EPOCH,
+                          Instant.EPOCH,
+                          1)),
+                  null));
           transactions.executeWithoutResult(begun -> writeSharedRows(tenant));
         });
   }

@@ -16,6 +16,9 @@ spring:
 faultline:
   vault:
     key: 1
+  spool:
+    folder: ${SPOOL_FOLDER:/data/spool}
+    most-bytes: 1073741824
   syslog:
     udp-port: 5514
     tls-port: 6514

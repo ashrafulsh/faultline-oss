@@ -15,6 +15,7 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.common.config.SaslConfigs;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,10 +23,14 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.kafka.annotation.PartitionOffset;
+import org.springframework.kafka.annotation.TopicPartition;
 import tools.jackson.databind.JsonNode;
 
 @Import(ListenerTest.Reader.class)
 abstract class ListenerTest extends RegistryTest {
+
+  static final String NO_ROOM = "faultline.spool.most-bytes=0";
 
   static final String QUARANTINE = "/api/intake/v1/quarantine";
 
@@ -106,13 +111,33 @@ abstract class ListenerTest extends RegistryTest {
 
     private final Map<String, BlockingQueue<ConsumerRecord<String, String>>> perSource =
         new ConcurrentHashMap<>();
+    private final Map<String, Consumer<String>> watchers = new ConcurrentHashMap<>();
+    private final Map<Integer, Long> readTo = new ConcurrentHashMap<>();
 
     @KafkaListener(
-        topics = "intake.raw-event.v3",
+        topicPartitions =
+            @TopicPartition(
+                topic = "intake.raw-event.v4",
+                partitions = "0-11",
+                partitionOffsets = @PartitionOffset(partition = "*", initialOffset = "0")),
         groupId = "fault-normaliser",
         properties = "sasl.jaas.config=#{__listener.loginOfFault()}")
     void take(ConsumerRecord<String, String> stored) {
-      of(stored.key().substring(stored.key().indexOf(':') + 1)).add(stored);
+      if (stored.offset() <= readTo.getOrDefault(stored.partition(), -1L)) {
+        return;
+      }
+      readTo.put(stored.partition(), stored.offset());
+      String source = stored.key().substring(stored.key().indexOf(':') + 1);
+      Consumer<String> watcher = watchers.get(source);
+      if (watcher == null) {
+        of(source).add(stored);
+      } else {
+        watcher.accept(stored.value());
+      }
+    }
+
+    void watch(String source, Consumer<String> watcher) {
+      watchers.put(source, watcher);
     }
 
     public String loginOfFault() {

@@ -2,6 +2,7 @@ package dev.faultline.intake.adapter.out.kafka;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 class WaitingRoomTest {
@@ -18,7 +19,7 @@ class WaitingRoomTest {
     }
 
     assertThat(taken).isEqualTo(63);
-    assertThat(room.next()).isZero();
+    assertThat(room.next(1_000)).isZero();
     assertThat(room.offer(taken, MEGABYTE)).isTrue();
     assertThat(room.offer(taken, MEGABYTE)).isFalse();
   }
@@ -29,8 +30,28 @@ class WaitingRoomTest {
     room.offer(2, 1);
     room.close();
 
-    assertThat(room.next()).isEqualTo(1);
-    assertThat(room.next()).isEqualTo(2);
-    assertThat(room.next()).isNull();
+    assertThat(room.next(1_000)).isEqualTo(1);
+    assertThat(room.next(1_000)).isEqualTo(2);
+    assertThat(room.next(1_000)).isNull();
+  }
+
+  @Test
+  void whoAsksAnEmptyRoomGetsNobodyAfterAWhile() {
+    assertThat(room.next(20)).isNull();
+    assertThat(room.isOver()).isFalse();
+
+    room.close();
+
+    assertThat(room.isOver()).isTrue();
+  }
+
+  @Test
+  void theRoomIsNearlyFullAboveFourFifths() {
+    IntStream.range(0, 51).forEach(i -> room.offer(i, MEGABYTE));
+    assertThat(room.isNearlyFull()).isFalse();
+
+    room.offer(51, MEGABYTE);
+
+    assertThat(room.isNearlyFull()).isTrue();
   }
 }

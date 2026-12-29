@@ -1,6 +1,7 @@
 package dev.faultline.intake.adapter.out.jdbc;
 
 import dev.faultline.intake.application.AccountBook;
+import dev.faultline.intake.domain.Loss;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -47,6 +48,29 @@ class JdbcAccountBook implements AccountBook {
                     row.getLong("rejected"),
                     row.getLong("dropped"),
                     row.getBoolean("gap")))
+        .list();
+  }
+
+  @Override
+  public List<Lost> losses(Instant from, Instant to) {
+    return database
+        .sql(
+            """
+            select id, source_id, reason, from_at, to_at, count from loss_record
+             where to_at >= :from and from_at < :to
+             order by to_at desc, id limit 1000
+            """)
+        .param("from", Timestamp.from(from))
+        .param("to", Timestamp.from(to))
+        .query(
+            (row, number) ->
+                new Lost(
+                    row.getObject("id", UUID.class),
+                    row.getObject("source_id", UUID.class),
+                    Loss.Reason.valueOf(row.getString("reason")),
+                    Rows.moment(row, "from_at"),
+                    Rows.moment(row, "to_at"),
+                    row.getObject("count", Long.class)))
         .list();
   }
 }

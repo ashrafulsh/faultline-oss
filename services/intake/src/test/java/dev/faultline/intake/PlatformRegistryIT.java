@@ -146,8 +146,20 @@ class PlatformRegistryIT extends RegistryTest {
             "intake_account_minute INSERT",
             "intake_account_minute SELECT",
             "intake_account_minute UPDATE",
+            "intake_run DELETE",
+            "intake_run INSERT",
+            "intake_run SELECT",
+            "intake_run UPDATE",
+            "loss_record DELETE",
+            "loss_record INSERT",
+            "loss_record SELECT",
+            "loss_record UPDATE",
             "quarantined_event DELETE",
-            "quarantined_event SELECT");
+            "quarantined_event SELECT",
+            "spool_position INSERT",
+            "spool_position SELECT",
+            "spool_position UPDATE",
+            "tenant_ref SELECT");
   }
 
   @Test
