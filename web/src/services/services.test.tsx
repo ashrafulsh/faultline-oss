@@ -129,7 +129,7 @@ test('needs that somebody else changed can be loaded again and are then saved', 
 
   await userEvent.click(await within(drawer).findByRole('button', { name: 'Load the newer version' }))
   expect(await within(drawer).findByRole('region', { name: 'power' })).toBeTruthy()
-  await userEvent.click(within(drawer).getByRole('button', { name: 'Save needs' }))
+  await userEvent.click(await within(drawer).findByRole('button', { name: 'Save needs' }))
   await waitFor(() => {
     expect(sent('PUT').map(({ headers }) => headers.get('if-match'))).toEqual(['"7"', '"9"'])
   })
