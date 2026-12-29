@@ -22,6 +22,7 @@ class FakeKafka {
   private Predicate<String> isStored = value -> true;
   private RuntimeException failure = new TimeoutException("away");
   private boolean isSilent;
+  private int flushes;
 
   FakeKafka() {
     when(template.send(ArgumentMatchers.<ProducerRecord<String, String>>any()))
@@ -53,6 +54,7 @@ class FakeKafka {
     synchronized (this) {
       all = List.copyOf(unanswered);
       unanswered.clear();
+      flushes++;
     }
     all.forEach(one -> one.completeExceptionally(new TimeoutException("no answer")));
   }
@@ -79,6 +81,10 @@ class FakeKafka {
   synchronized void isBack() {
     isStored = value -> true;
     isSilent = false;
+  }
+
+  synchronized int flushes() {
+    return flushes;
   }
 
   synchronized List<String> stored() {

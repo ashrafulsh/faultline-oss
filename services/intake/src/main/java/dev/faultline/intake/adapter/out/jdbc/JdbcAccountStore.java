@@ -7,7 +7,6 @@ import dev.faultline.intake.domain.Loss;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Collection;
-import java.util.List;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.ToLongFunction;
@@ -125,11 +124,10 @@ class JdbcAccountStore implements AccountStore {
 
   @Override
   public void removeBefore(Instant oldest) {
-    List.of(
-            "delete from intake_account_minute where minute < ?",
-            "delete from loss_record where to_at < ?",
-            "delete from intake_run where last_flush_at < ?")
-        .forEach(old -> database.sql(old).param(Timestamp.from(oldest)).update());
+    Timestamp end = Timestamp.from(oldest);
+    database.sql("delete from intake_account_minute where minute < ?").param(end).update();
+    database.sql("delete from loss_record where to_at < ?").param(end).update();
+    database.sql("delete from intake_run where last_flush_at < ?").param(end).update();
   }
 
   private static <T> UUID[] ids(Collection<T> all, Function<T, UUID> id) {

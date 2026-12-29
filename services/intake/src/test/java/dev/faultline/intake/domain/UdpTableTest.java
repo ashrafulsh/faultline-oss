@@ -22,8 +22,8 @@ class UdpTableTest {
   void waitingBytesAndDropsAreReadPerPort() {
     UdpTable table = UdpTable.of(List.of(TITLE, TRAPS, SYSLOG));
 
-    assertThat(table.sockets())
-        .containsExactly(new UdpTable.Socket(1162, 50_000, 1_717), new UdpTable.Socket(5514, 0, 0));
+    assertThat(table.rows())
+        .containsExactly(new UdpTable.Row(1162, 50_000, 1_717), new UdpTable.Row(5514, 0, 0));
   }
 
   @Test
@@ -37,7 +37,6 @@ class UdpTableTest {
 
   @Test
   void linesOfAnotherShapeAreLeftOut() {
-    assertThat(UdpTable.of(List.of(TITLE, "", "broken", " 1: zz:048A a b c d")).sockets())
-        .isEmpty();
+    assertThat(UdpTable.of(List.of(TITLE, "", "broken", " 1: zz:048A a b c d")).rows()).isEmpty();
   }
 }

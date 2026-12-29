@@ -46,6 +46,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.core.ProducerFactory;
@@ -253,6 +255,23 @@ class KafkaEventPublisherTest {
 
     await().atMost(Duration.ofSeconds(5)).until(() -> published() == 10);
     assertThat(numbers().stream().distinct()).hasSize(10).isSorted();
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {1, 50})
+  void replayWaitsForKafkaOncePerBatch(int events) {
+    kafka.isAway();
+    publisher.start();
+    publish(0, events);
+    publisher.stop();
+    kafka.isBack();
+    int before = kafka.flushes();
+
+    publisher = publisher(MUCH);
+    publisher.start();
+
+    await().atMost(Duration.ofSeconds(5)).until(() -> published() == events);
+    assertThat(kafka.flushes() - before).isEqualTo(1);
   }
 
   private int published() {

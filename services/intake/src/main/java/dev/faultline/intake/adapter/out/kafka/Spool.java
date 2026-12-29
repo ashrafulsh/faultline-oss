@@ -180,15 +180,19 @@ class Spool {
   private List<OnItsWay> send(List<byte[]> contents) {
     List<OnItsWay> sent = new ArrayList<>();
     for (byte[] content : contents) {
-      SourceEvent event = records.read(content);
-      CompletableFuture<?> answer =
-          kafka.send(records.of(event, new String(content, StandardCharsets.UTF_8)));
-      sent.add(new OnItsWay(event, answer));
-      if (answer.isCompletedExceptionally() && !isTooLarge(answer.exceptionNow())) {
+      OnItsWay one = handOver(content);
+      sent.add(one);
+      if (one.answer().isCompletedExceptionally() && !isTooLarge(one.answer().exceptionNow())) {
         return sent;
       }
     }
     return sent;
+  }
+
+  private OnItsWay handOver(byte[] content) {
+    SourceEvent event = records.read(content);
+    return new OnItsWay(
+        event, kafka.send(records.of(event, new String(content, StandardCharsets.UTF_8))));
   }
 
   private void settle(Replayed done) {
