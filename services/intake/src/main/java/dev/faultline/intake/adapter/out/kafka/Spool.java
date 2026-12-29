@@ -15,6 +15,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
@@ -53,6 +54,7 @@ class Spool {
   private final SpoolLane lane;
   private final @Nullable TokenBucket quota;
   private volatile BooleanSupplier isItsTurn;
+  private final SpoolPosition storedBefore;
   private volatile SpoolPosition position;
   private volatile boolean isFlowing;
   private volatile boolean isOpen;
@@ -79,6 +81,7 @@ class Spool {
     } catch (IOException unusable) {
       throw new UncheckedIOException("the spool folder " + folder + " cannot be used", unusable);
     }
+    storedBefore = from;
     position = from;
     isOpen = true;
     replay = Thread.ofPlatform().name("spool-" + name).start(this::replay);
@@ -139,7 +142,11 @@ class Spool {
   }
 
   boolean isStoredToItsEnd() {
-    return isIdle() && position.equals(accounts.storedPosition(name));
+    return isIdle() && position.equals(storedPosition());
+  }
+
+  private SpoolPosition storedPosition() {
+    return Objects.requireNonNullElse(accounts.storedPosition(name), storedBefore);
   }
 
   void delete() throws InterruptedException {
@@ -168,8 +175,8 @@ class Spool {
   }
 
   private void removeOldFiles() throws IOException {
-    SpoolPosition stored = accounts.storedPosition(name);
-    if (stored != null && !stored.equals(removedTo)) {
+    SpoolPosition stored = storedPosition();
+    if (!stored.equals(removedTo)) {
       lane.removeBefore(stored);
       removedTo = stored;
     }
@@ -246,7 +253,7 @@ class Spool {
     try {
       return new OnItsWay(
           event, kafka.send(records.of(event, new String(content, StandardCharsets.UTF_8))));
-    } catch (KafkaException away) {
+    } catch (KafkaException | IllegalStateException away) {
       return new OnItsWay(event, CompletableFuture.failedFuture(away));
     }
   }

@@ -118,7 +118,7 @@ public class TrapIntake {
   }
 
   public boolean mayDiscover() {
-    if (isTooMuch()) {
+    if (!isAllowed(strangers.mayAsk())) {
       return false;
     }
     counts.discovery();
@@ -126,10 +126,13 @@ public class TrapIntake {
   }
 
   private boolean isTooMuch() {
-    if (strangers.mayCome()) {
-      return false;
+    return !isAllowed(strangers.mayCome());
+  }
+
+  private boolean isAllowed(boolean isWithinTheLimit) {
+    if (!isWithinTheLimit) {
+      rejected(Rejection.UNREGISTERED_LIMIT, Optional.empty());
     }
-    rejected(Rejection.UNREGISTERED_LIMIT, Optional.empty());
-    return true;
+    return isWithinTheLimit;
   }
 }

@@ -31,6 +31,7 @@ public final class FairRoom {
   private int bytes;
   private long drops;
   private boolean isClosed;
+  private boolean isWorking;
 
   public FairRoom(String name) {
     worker = Thread.ofPlatform().name(name).unstarted(this::work);
@@ -59,7 +60,7 @@ public final class FairRoom {
   }
 
   public synchronized boolean isEmpty() {
-    return lines.isEmpty();
+    return lines.isEmpty() && !isWorking;
   }
 
   public synchronized long drops() {
@@ -95,6 +96,7 @@ public final class FairRoom {
   }
 
   private synchronized @Nullable Runnable next() {
+    isWorking = false;
     try {
       while (lines.isEmpty() && !isClosed) {
         wait();
@@ -111,6 +113,7 @@ public final class FairRoom {
     InetAddress sender = first.getKey();
     Line line = first.getValue();
     all.remove();
+    isWorking = true;
     Seat seat = line.seats.removeFirst();
     line.bytes -= seat.bytes();
     bytes -= seat.bytes();

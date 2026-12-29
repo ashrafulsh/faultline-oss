@@ -14,4 +14,13 @@ class StrangersTest {
     assertThat(IntStream.range(0, 3).allMatch(i -> strangers.mayCome())).isTrue();
     assertThat(strangers.mayCome()).isFalse();
   }
+
+  @Test
+  void aFloodOfMessagesLeavesRoomForTheQuestionBeforeAnInform() {
+    Strangers strangers = new Strangers(3);
+    IntStream.range(0, 10).forEach(i -> strangers.mayCome());
+
+    assertThat(IntStream.range(0, 3).allMatch(i -> strangers.mayAsk())).isTrue();
+    assertThat(strangers.mayAsk()).isFalse();
+  }
 }
