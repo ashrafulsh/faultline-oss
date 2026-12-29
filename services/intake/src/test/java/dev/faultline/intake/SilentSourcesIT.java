@@ -9,6 +9,7 @@ import dev.faultline.intake.application.SourceStateStore;
 import dev.faultline.intake.application.SourceStateStore.Change;
 import dev.faultline.intake.application.SourceStateStore.Heard;
 import dev.faultline.intake.domain.Loss;
+import dev.faultline.intake.domain.SocketLoss;
 import dev.faultline.intake.domain.SourceState.Word;
 import dev.faultline.platform.tenancy.TenantContext;
 import dev.faultline.platformtest.LocalService;
@@ -19,6 +20,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -197,6 +199,7 @@ class SilentSourcesIT extends ListenerTest {
         List.of(
             new Heard(UUID.fromString(quiet), tenant, longAgo, false),
             new Heard(UUID.fromString(beating), tenant, longAgo, true)));
+    states.heard(List.of(new Heard(UUID.fromString(beating), tenant, longAgo, false)));
 
     List<Change> due = states.due(clock.instant(), longAgo, 100_000);
 
@@ -209,6 +212,41 @@ class SilentSourcesIT extends ListenerTest {
         .as("nobody is silent before the service has listened for three intervals")
         .extracting(one -> one.source().toString())
         .doesNotContain(beating);
+  }
+
+  @Test
+  void oneLossWithoutANumberLeavesTheWholeCountUnknown() {
+    lose(3);
+    Change silent =
+        new Change(
+            UUID.fromString(source),
+            tenant,
+            null,
+            Word.SILENT,
+            false,
+            null,
+            clock.instant().minus(Duration.ofDays(3)));
+    assertThat(lossesOf(silent).count()).isEqualTo(3);
+    Instant before = clock.instant().minus(Duration.ofDays(2)).truncatedTo(ChronoUnit.MICROS);
+    accounts.add(
+        new AccountStore.Entry(
+            UUID.randomUUID(),
+            before,
+            before,
+            List.of(),
+            List.of(),
+            Map.of(),
+            List.of(
+                new SocketLoss(
+                    before.truncatedTo(ChronoUnit.MINUTES), before.minusSeconds(1), before))));
+
+    assertThat(lossesOf(silent).count()).isNull();
+  }
+
+  private SourceStateStore.LossSince lossesOf(Change change) {
+    List<SourceStateStore.LossSince> found = new ArrayList<>();
+    TenantContext.run(tenant, () -> found.addAll(states.losses(List.of(change)).values()));
+    return found.getFirst();
   }
 
   @Test
