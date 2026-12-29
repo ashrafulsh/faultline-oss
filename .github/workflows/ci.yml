@@ -99,7 +99,7 @@ jobs:
       - run: scripts/seed.sh devices
       - run: |
           npm --prefix e2e ci --ignore-scripts --no-fund
-          (cd e2e && npx playwright install --with-deps --only-shell chromium && npm test)
+          (cd e2e && npx playwright install --only-shell chromium && npm test)
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: browser-traces, path: e2e/test-results, retention-days: 3 }
