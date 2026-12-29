@@ -24,6 +24,7 @@ public class TrapIntake {
   private final EngineClocks clocks;
   private final SourceTraffic traffic;
   private final Quarantine quarantine;
+  private final Strangers strangers;
   private final IntakeCounts counts;
 
   TrapIntake(
@@ -31,11 +32,13 @@ public class TrapIntake {
       EngineClocks clocks,
       SourceTraffic traffic,
       Quarantine quarantine,
+      Strangers strangers,
       IntakeCounts counts) {
     this.arrivals = arrivals;
     this.clocks = clocks;
     this.traffic = traffic;
     this.quarantine = quarantine;
+    this.strangers = strangers;
     this.counts = counts;
   }
 
@@ -95,16 +98,38 @@ public class TrapIntake {
       EngineId engine,
       String user,
       byte[] sample) {
+    if (login.isEmpty() && isTooMuch()) {
+      return;
+    }
     rejected(reason, login);
     quarantine.put(address, channel, engine.hex() + "/" + user, reason, sample);
   }
 
   public void unregistered(String address, SourceChannel channel) {
+    if (isTooMuch()) {
+      return;
+    }
     rejected(Rejection.UNREGISTERED, Optional.empty());
     quarantine.put(address, channel, VERSION_2C, Rejection.UNREGISTERED, null);
   }
 
   public void discovery() {
     counts.discovery();
+  }
+
+  public boolean mayDiscover() {
+    if (isTooMuch()) {
+      return false;
+    }
+    counts.discovery();
+    return true;
+  }
+
+  private boolean isTooMuch() {
+    if (strangers.mayCome()) {
+      return false;
+    }
+    rejected(Rejection.UNREGISTERED_LIMIT, Optional.empty());
+    return true;
   }
 }

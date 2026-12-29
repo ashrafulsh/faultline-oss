@@ -16,6 +16,8 @@ public record Loss(
 
   public enum Reason {
     QUEUE_FULL,
+    LANE_LIMIT,
+    SOCKET_DROP,
     SPOOL_FULL,
     SPOOL_CORRUPT,
     REFUSED_BY_KAFKA,

@@ -9,10 +9,12 @@ import dev.faultline.intake.application.RunStore;
 import dev.faultline.intake.application.SpoolPosition;
 import dev.faultline.intake.domain.AccountMinute;
 import dev.faultline.intake.domain.Loss;
+import dev.faultline.intake.domain.SocketLoss;
 import dev.faultline.platform.tenancy.Tenant;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.IntStream;
 import javax.sql.DataSource;
@@ -69,7 +71,8 @@ class RunsIT extends RegistryTest {
             List.of(
                 minute(active, source, 1), minute(active, source, 2), minute(active, source, 3)),
             List.of(),
-            null));
+            Map.of(),
+            List.of()));
 
     UUID second = begin(MINUTE.plusSeconds(200));
 
@@ -104,20 +107,25 @@ class RunsIT extends RegistryTest {
             MINUTE.plusSeconds(255),
             List.of(minute(active, other, 3), minute(active, other, 4)),
             List.of(),
-            null));
+            Map.of(),
+            List.of()));
     assertThat(gapMarks(active, other)).containsExactly(true, false);
   }
 
   @Test
   void thePositionIsStoredWithTheCountsOfItsRunOnly() {
     UUID run = begin(MINUTE);
-    assertThat(runs.position(instance)).isEqualTo(SpoolPosition.START);
+    assertThat(runs.positions(instance)).isEmpty();
 
-    accounts.add(at(run, new SpoolPosition(3, 70)));
-    accounts.add(at(run, null));
+    accounts.add(at(run, Map.of("common", new SpoolPosition(3, 70))));
+    accounts.add(at(run, Map.of()));
+    accounts.add(
+        at(run, Map.of("common", new SpoolPosition(3, 90), "one", new SpoolPosition(0, 10))));
 
-    assertThat(runs.position(instance)).isEqualTo(new SpoolPosition(3, 70));
-    assertThatThrownBy(() -> accounts.add(at(UUID.randomUUID(), new SpoolPosition(4, 0))))
+    assertThat(runs.positions(instance))
+        .isEqualTo(Map.of("common", new SpoolPosition(3, 90), "one", new SpoolPosition(0, 10)));
+    assertThatThrownBy(
+            () -> accounts.add(at(UUID.randomUUID(), Map.of("common", new SpoolPosition(4, 0)))))
         .isInstanceOf(DataAccessException.class);
   }
 
@@ -168,6 +176,30 @@ class RunsIT extends RegistryTest {
   }
 
   @Test
+  void f10T09_dropsOfTheSystemMayConcernEveryActiveOperator() {
+    UUID tenant = operator(false);
+    Instant from = MINUTE.plusSeconds(20);
+    accounts.add(dropped(new SocketLoss(MINUTE, from, from.plusSeconds(1))));
+    accounts.add(dropped(new SocketLoss(MINUTE, from.minusSeconds(9), from)));
+
+    assertThat(losses(tenant).valueStream())
+        .singleElement()
+        .satisfies(
+            one -> {
+              assertThat(one.get("reason").asString()).isEqualTo("SOCKET_DROP");
+              assertThat(one.get("sourceId").isNull()).isTrue();
+              assertThat(one.get("count").isNull()).isTrue();
+              assertThat(one.get("from").asString()).isEqualTo(from.minusSeconds(9).toString());
+              assertThat(one.get("to").asString()).isEqualTo(from.plusSeconds(1).toString());
+            });
+  }
+
+  private static Entry dropped(SocketLoss loss) {
+    return new Entry(
+        UUID.randomUUID(), MINUTE, MINUTE, List.of(), List.of(), Map.of(), List.of(loss));
+  }
+
+  @Test
   void fiftyLossesTakeAsManyStatementsAsOne() {
     UUID tenant = operator(false);
     List<Loss> fifty =
@@ -187,12 +219,13 @@ class RunsIT extends RegistryTest {
     return run;
   }
 
-  private static Entry at(UUID run, SpoolPosition position) {
-    return new Entry(run, MINUTE, MINUTE, List.of(), List.of(), position);
+  private static Entry at(UUID run, Map<String, SpoolPosition> positions) {
+    return new Entry(run, MINUTE, MINUTE, List.of(), List.of(), positions, List.of());
   }
 
   private void lose(List<Loss> losses) {
-    accounts.add(new Entry(UUID.randomUUID(), MINUTE, MINUTE, List.of(), losses, null));
+    accounts.add(
+        new Entry(UUID.randomUUID(), MINUTE, MINUTE, List.of(), losses, Map.of(), List.of()));
   }
 
   private static Loss loss(UUID tenant, UUID source, Loss.Reason reason, int second, long count) {

@@ -4,11 +4,10 @@ import dev.faultline.intake.adapter.out.kafka.SpoolLane.Batch;
 import dev.faultline.intake.application.Accounts;
 import dev.faultline.intake.application.IntakeCounts;
 import dev.faultline.intake.application.Replayed;
-import dev.faultline.intake.application.RunStore;
 import dev.faultline.intake.application.SpoolPosition;
 import dev.faultline.intake.domain.Damaged;
 import dev.faultline.intake.domain.SourceEvent;
-import io.micrometer.core.instrument.MeterRegistry;
+import dev.faultline.intake.domain.TokenBucket;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -17,15 +16,14 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.BooleanSupplier;
 import org.apache.kafka.common.errors.RecordTooLargeException;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.core.KafkaTemplate;
-import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
 
-@Component
 class Spool {
 
   private static final Logger LOG = LoggerFactory.getLogger(Spool.class);
@@ -36,65 +34,73 @@ class Spool {
   private static final long AFTER_A_FAILURE_MILLIS = 1_000;
   private static final Duration LONGEST_GOODBYE = Duration.ofSeconds(8);
 
+  record Tools(
+      KafkaTemplate<String, String> kafka,
+      EventRecords records,
+      Accounts accounts,
+      IntakeCounts counts) {}
+
   private record OnItsWay(SourceEvent event, CompletableFuture<?> answer) {}
 
   private final KafkaTemplate<String, String> kafka;
   private final EventRecords records;
   private final Accounts accounts;
   private final IntakeCounts counts;
-  private final RunStore runs;
-  private final String instance;
-  private final Path folder;
-  private final long mostBytes;
-  private volatile @Nullable SpoolLane lane;
-  private volatile @Nullable SpoolPosition position;
+  private final String name;
+  private final SpoolLane lane;
+  private final @Nullable TokenBucket quota;
+  private volatile BooleanSupplier isItsTurn;
+  private volatile SpoolPosition position;
   private volatile boolean isFlowing;
   private volatile boolean isOpen;
   private @Nullable SpoolPosition removedTo;
-  private @Nullable Thread replay;
+  private final Thread replay;
 
   Spool(
-      KafkaTemplate<String, String> kafka,
-      EventRecords records,
-      Accounts accounts,
-      IntakeCounts counts,
-      RunStore runs,
-      MeterRegistry metrics,
-      @Value("${faultline.snmp.instance}") String instance,
-      @Value("${faultline.spool.folder}") Path folder,
-      @Value("${faultline.spool.most-bytes}") long mostBytes) {
-    this.kafka = kafka;
-    this.records = records;
-    this.accounts = accounts;
-    this.counts = counts;
-    this.runs = runs;
-    this.instance = instance;
-    this.folder = folder;
-    this.mostBytes = mostBytes;
-    metrics.gauge("faultline.intake.spool.bytes", this, Spool::bytes);
-  }
-
-  void open() {
-    SpoolPosition from = position == null ? runs.position(instance) : position;
+      Tools tools,
+      String name,
+      Path folder,
+      SpoolRoom room,
+      SpoolPosition from,
+      @Nullable TokenBucket quota,
+      BooleanSupplier isItsTurn) {
+    kafka = tools.kafka();
+    records = tools.records();
+    accounts = tools.accounts();
+    counts = tools.counts();
+    this.name = name;
+    this.quota = quota;
+    this.isItsTurn = isItsTurn;
     try {
-      lane = new SpoolLane(folder, FILE_BYTES, mostBytes, from);
+      lane = new SpoolLane(folder, FILE_BYTES, room, from);
     } catch (IOException unusable) {
       throw new UncheckedIOException("the spool folder " + folder + " cannot be used", unusable);
     }
     position = from;
-    isFlowing = false;
     isOpen = true;
-    replay = Thread.ofPlatform().name("spool-replay").start(this::replay);
+    replay = Thread.ofPlatform().name("spool-" + name).start(this::replay);
   }
 
-  void close() throws InterruptedException {
+  void startWhen(BooleanSupplier isItsTurn) {
+    this.isItsTurn = isItsTurn;
+  }
+
+  void endSoon() {
     isOpen = false;
     synchronized (this) {
       notifyAll();
     }
+  }
+
+  private void endReplay() throws InterruptedException {
+    endSoon();
     if (!replay.join(LONGEST_GOODBYE)) {
       LOG.warn("the replay of the spool did not end in time");
     }
+  }
+
+  void close() throws InterruptedException {
+    endReplay();
     try {
       lane.close();
     } catch (IOException broken) {
@@ -117,13 +123,29 @@ class Spool {
     return lane.left(position) == 0;
   }
 
+  boolean isIdle() {
+    return lane.isReadTo(position);
+  }
+
   boolean isNearlyReplayed() {
     return isFlowing && lane.left(position) < NEARLY_DONE;
   }
 
-  private double bytes() {
-    SpoolLane open = lane;
-    return open == null ? 0 : open.bytes();
+  SpoolPosition position() {
+    return position;
+  }
+
+  boolean isStoredToItsEnd() {
+    return isIdle() && position.equals(accounts.storedPosition(name));
+  }
+
+  void delete() throws InterruptedException {
+    endReplay();
+    try {
+      lane.delete();
+    } catch (IOException broken) {
+      LOG.warn("the empty lane {} is not deleted: {}", name, broken.toString());
+    }
   }
 
   private void replay() {
@@ -143,7 +165,7 @@ class Spool {
   }
 
   private void removeOldFiles() throws IOException {
-    SpoolPosition stored = accounts.storedPosition();
+    SpoolPosition stored = accounts.storedPosition(name);
     if (stored != null && !stored.equals(removedTo)) {
       lane.removeBefore(stored);
       removedTo = stored;
@@ -151,11 +173,33 @@ class Spool {
   }
 
   private long replayOnce() throws IOException {
-    Batch batch = lane.read(position, AT_ONCE);
-    if (batch.next().equals(position)) {
+    if (!isItsTurn.getAsBoolean()) {
       return IDLE_MILLIS;
     }
-    List<OnItsWay> sent = send(batch.records());
+    int most = quota == null ? AT_ONCE : quota.takeUpTo(AT_ONCE);
+    int used = 0;
+    try {
+      Batch batch = most == 0 ? null : lane.read(position, most);
+      if (batch == null || batch.next().equals(position)) {
+        return IDLE_MILLIS;
+      }
+      if (!isStored(batch)) {
+        isFlowing = false;
+        return AFTER_A_FAILURE_MILLIS;
+      }
+      used = batch.records().size();
+      isFlowing = true;
+      return 0;
+    } finally {
+      if (quota != null) {
+        quota.giveBack(most - used);
+      }
+    }
+  }
+
+  private boolean isStored(Batch batch) {
+    List<Damaged> damaged = new ArrayList<>(batch.damaged().stream().map(Damaged::of).toList());
+    List<OnItsWay> sent = send(batch.records(), damaged);
     kafka.flush();
     List<SourceEvent> stored = new ArrayList<>();
     List<SourceEvent> refused = new ArrayList<>();
@@ -166,21 +210,21 @@ class Spool {
       } else if (isTooLarge(failure)) {
         refused.add(one.event());
       } else {
-        isFlowing = false;
-        return AFTER_A_FAILURE_MILLIS;
+        return false;
       }
     }
-    settle(
-        new Replayed(
-            stored, refused, batch.damaged().stream().map(Damaged::of).toList(), batch.next()));
-    isFlowing = true;
-    return 0;
+    settle(new Replayed(name, stored, refused, damaged, batch.next()));
+    return true;
   }
 
-  private List<OnItsWay> send(List<byte[]> contents) {
+  private List<OnItsWay> send(List<byte[]> contents, List<Damaged> damaged) {
     List<OnItsWay> sent = new ArrayList<>();
     for (byte[] content : contents) {
       OnItsWay one = handOver(content);
+      if (one == null) {
+        damaged.add(Damaged.of(content));
+        continue;
+      }
       sent.add(one);
       if (one.answer().isCompletedExceptionally() && !isTooLarge(one.answer().exceptionNow())) {
         return sent;
@@ -189,8 +233,13 @@ class Spool {
     return sent;
   }
 
-  private OnItsWay handOver(byte[] content) {
-    SourceEvent event = records.read(content);
+  private @Nullable OnItsWay handOver(byte[] content) {
+    SourceEvent event;
+    try {
+      event = records.read(content);
+    } catch (JacksonException ofAnotherVersion) {
+      return null;
+    }
     return new OnItsWay(
         event, kafka.send(records.of(event, new String(content, StandardCharsets.UTF_8))));
   }

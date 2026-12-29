@@ -30,6 +30,9 @@ public final class IntakeServices extends LocalServices {
             "faultline.syslog.tls-port=0",
             "faultline.ves.port=0",
             "faultline.snmp.trap-port=0",
+            "faultline.fair-share.per-second=100000",
+            "faultline.fair-share.ves-per-second=100000",
+            "faultline.fair-share.unregistered-per-second=100000",
             "faultline.spool.folder=" + spoolFolder(),
             "intake_syslog_certificate=" + SERVER.certificate(),
             "intake_syslog_key=" + SERVER.key())

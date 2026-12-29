@@ -7,4 +7,6 @@ public interface SocketQueues {
   void watch(int port);
 
   Instant emptyAt();
+
+  long drops();
 }

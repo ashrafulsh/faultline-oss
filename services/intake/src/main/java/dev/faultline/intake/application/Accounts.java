@@ -5,6 +5,7 @@ import dev.faultline.intake.domain.AccountMinute;
 import dev.faultline.intake.domain.Damaged;
 import dev.faultline.intake.domain.Loss;
 import dev.faultline.intake.domain.Sender;
+import dev.faultline.intake.domain.SocketLoss;
 import dev.faultline.intake.domain.SourceEvent;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PreDestroy;
@@ -17,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -36,6 +38,7 @@ public class Accounts {
   private static final Duration MARGIN = Duration.ofSeconds(1);
   private static final Duration SHOWN = Duration.ofDays(1);
   private static final UUID NOBODY = new UUID(0, 0);
+  private static final UUID SOCKET = new UUID(0, 1);
 
   private record Key(UUID source, Instant minute) {}
 
@@ -44,14 +47,15 @@ public class Accounts {
   private record Unwritten(
       Map<Key, AccountMinute> minutes,
       Map<LossKey, Loss> losses,
-      @Nullable SpoolPosition position) {
+      Map<Instant, SocketLoss> socketLosses,
+      Map<String, SpoolPosition> positions) {
 
     private Unwritten() {
-      this(new HashMap<>(), new HashMap<>(), null);
+      this(new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
     }
 
-    private Unwritten at(SpoolPosition next) {
-      return new Unwritten(minutes, losses, next);
+    private void add(SocketLoss more) {
+      socketLosses.merge(more.minute(), more, SocketLoss::plus);
     }
 
     private void add(AccountMinute more) {
@@ -71,7 +75,7 @@ public class Accounts {
   private final UUID run = UUID.randomUUID();
   private final TreeMap<Instant, Integer> onTheirWay = new TreeMap<>();
   private Unwritten unwritten = new Unwritten();
-  private volatile @Nullable SpoolPosition storedPosition;
+  private final Map<String, SpoolPosition> storedPositions = new ConcurrentHashMap<>();
 
   Accounts(AccountStore store, SocketQueues queues, MeterRegistry metrics, Clock clock) {
     this.store = store;
@@ -133,11 +137,18 @@ public class Accounts {
           new Loss(
               one.tenant(), one.source(), null, minute(at), Loss.Reason.SPOOL_CORRUPT, at, at, 1));
     }
-    unwritten = unwritten.at(done.position());
+    unwritten.positions().put(done.lane(), done.position());
   }
 
-  public @Nullable SpoolPosition storedPosition() {
-    return storedPosition;
+  synchronized void droppedByTheSocket(long number, Instant from, Instant to) {
+    count(new AccountMinute(NOBODY, SOCKET, minute(to), number, 0, 0, 0, 0, number));
+    unwritten.add(
+        new Loss(NOBODY, SOCKET, null, minute(to), Loss.Reason.SOCKET_DROP, from, to, number));
+    unwritten.add(new SocketLoss(minute(to), from, to));
+  }
+
+  public @Nullable SpoolPosition storedPosition(String lane) {
+    return storedPositions.get(lane);
   }
 
   UUID run() {
@@ -185,11 +196,12 @@ public class Accounts {
                 safeUntil(),
                 List.copyOf(taken.minutes().values()),
                 List.copyOf(taken.losses().values()),
-                taken.position());
+                Map.copyOf(taken.positions()),
+                List.copyOf(taken.socketLosses().values()));
       }
       try {
         store.add(entry);
-        storedPosition = taken.position() == null ? storedPosition : taken.position();
+        storedPositions.putAll(taken.positions());
         return true;
       } catch (DataAccessException | TransactionException away) {
         giveBack(taken);
@@ -213,9 +225,8 @@ public class Accounts {
   private synchronized void giveBack(Unwritten taken) {
     taken.minutes().values().forEach(unwritten::add);
     taken.losses().values().forEach(unwritten::add);
-    if (unwritten.position() == null && taken.position() != null) {
-      unwritten = unwritten.at(taken.position());
-    }
+    taken.socketLosses().values().forEach(unwritten::add);
+    taken.positions().forEach(unwritten.positions()::putIfAbsent);
   }
 
   @Scheduled(fixedDelay = 1, timeUnit = TimeUnit.HOURS)

@@ -24,7 +24,6 @@ import org.springframework.stereotype.Component;
 public class SyslogUdpListener implements SmartLifecycle {
 
   private static final Logger LOG = LoggerFactory.getLogger(SyslogUdpListener.class);
-  private static final int RECEIVE_BUFFER = 4 * 1024 * 1024;
   private static final int ONE_BYTE_PAST_THE_LIMIT = RawText.MOST_BYTES + 1;
 
   private final SyslogIntake intake;
@@ -32,22 +31,27 @@ public class SyslogUdpListener implements SmartLifecycle {
   private static final Duration LONGEST_GOODBYE = Duration.ofSeconds(1);
 
   private final int port;
+  private final int receiveBuffer;
   private final Quiet quiet = new Quiet();
   private volatile DatagramSocket socket;
   private Thread reader;
 
   SyslogUdpListener(
-      SyslogIntake intake, SocketQueues queues, @Value("${faultline.syslog.udp-port}") int port) {
+      SyslogIntake intake,
+      SocketQueues queues,
+      @Value("${faultline.syslog.udp-port}") int port,
+      @Value("${faultline.receive-buffer-bytes}") int receiveBuffer) {
     this.intake = intake;
     this.queues = queues;
     this.port = port;
+    this.receiveBuffer = receiveBuffer;
   }
 
   @Override
   public void start() {
     try {
       DatagramSocket opened = new DatagramSocket(new InetSocketAddress(port));
-      opened.setReceiveBufferSize(RECEIVE_BUFFER);
+      opened.setReceiveBufferSize(receiveBuffer);
       socket = opened;
       queues.watch(opened.getLocalPort());
     } catch (SocketException taken) {

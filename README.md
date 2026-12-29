@@ -82,7 +82,8 @@ cd e2e && npm ci --ignore-scripts && npx playwright install chromium && npm test
 ## Limits
 
 - The settings of an operator are stored and sent to every service. The features that follow them (SNMP, tickets, paging) are not built yet.
-- While Kafka is down, `intake` keeps what arrives on the disk, up to 1 GiB; beyond that it drops and records how much. Lines that the system threw away before `intake` could read them are not in that number yet.
+- While Kafka is down, `intake` keeps what arrives on the disk, up to 1 GiB; beyond that it drops and records how much. The system may also throw datagrams away before `intake` can read them: the number is known, but not whose they were.
+- `intake` reads that number from `/proc/net/udp`, so it starts only on Linux or in a Linux container.
 - Syslog over UDP has no login. Whoever can send from the address of a device can write in its name, so its events count as low trust. It is meant for a closed device network.
 - Syslog over TLS does not read lists of revoked certificates. A stolen certificate is shut out by taking its common name out of the event source.
 - Protection of the VES port against many slow connections ends at 200 connections and timeouts of 10 and 30 seconds. Put a proxy before it when strangers can reach it.

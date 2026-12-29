@@ -15,6 +15,7 @@ public class IntakeCounts {
   private final Counter discovery;
   private final Counter lost;
   private final Counter repeated;
+  private final Counter droppedByTheSocket;
 
   IntakeCounts(MeterRegistry metrics) {
     this.metrics = metrics;
@@ -24,6 +25,7 @@ public class IntakeCounts {
     discovery = metrics.counter("faultline.intake.discovery");
     repeated = metrics.counter("faultline.ves.repeat");
     lost = metrics.counter("faultline.intake.lost");
+    droppedByTheSocket = metrics.counter("faultline.intake.socket.dropped");
   }
 
   public void received(String channel) {
@@ -48,6 +50,10 @@ public class IntakeCounts {
 
   public void answeredVes(int code) {
     metrics.counter("faultline.ves.response", "code", Integer.toString(code)).increment();
+  }
+
+  void droppedByTheSocket(long messages) {
+    droppedByTheSocket.increment(messages);
   }
 
   public void lost(int events) {

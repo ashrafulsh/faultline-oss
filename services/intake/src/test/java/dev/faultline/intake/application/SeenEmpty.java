@@ -9,6 +9,11 @@ record SeenEmpty(Supplier<Instant> last) implements SocketQueues {
   public void watch(int port) {}
 
   @Override
+  public long drops() {
+    return 0;
+  }
+
+  @Override
   public Instant emptyAt() {
     return last.get();
   }

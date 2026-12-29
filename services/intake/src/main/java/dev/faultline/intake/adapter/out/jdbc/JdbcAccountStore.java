@@ -4,9 +4,11 @@ import dev.faultline.intake.application.AccountStore;
 import dev.faultline.intake.application.SpoolPosition;
 import dev.faultline.intake.domain.AccountMinute;
 import dev.faultline.intake.domain.Loss;
+import dev.faultline.intake.domain.SocketLoss;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.ToLongFunction;
@@ -31,8 +33,9 @@ class JdbcAccountStore implements AccountStore {
   public void add(Entry entry) {
     addMinutes(entry.run(), entry.minutes());
     addLosses(entry.losses());
-    if (entry.position() != null) {
-      move(entry.run(), entry.position());
+    addSocketLosses(entry.socketLosses());
+    if (!entry.positions().isEmpty()) {
+      move(entry.run(), entry.positions());
     }
     database
         .sql("update intake_run set last_flush_at = ?, safe_until = ? where id = ?")
@@ -105,19 +108,47 @@ class JdbcAccountStore implements AccountStore {
         .update();
   }
 
-  private void move(UUID run, SpoolPosition position) {
+  private void addSocketLosses(Collection<SocketLoss> losses) {
+    if (losses.isEmpty()) {
+      return;
+    }
+    database
+        .sql(
+            """
+            insert into loss_record as kept (tenant_id, minute, from_at, to_at, reason)
+            select tenant_id, more.minute, more.from_at, more.to_at, 'SOCKET_DROP'
+              from tenant_ref cross join unnest(?::timestamptz[], ?::timestamptz[],
+                                                ?::timestamptz[]) as more (minute, from_at, to_at)
+             where status = 'ACTIVE'
+            on conflict (tenant_id, minute) where reason = 'SOCKET_DROP' and source_id is null
+            do update set from_at = least(kept.from_at, excluded.from_at),
+                          to_at = greatest(kept.to_at, excluded.to_at), changed_at = now()
+            """)
+        .param(texts(losses, SocketLoss::minute))
+        .param(texts(losses, SocketLoss::from))
+        .param(texts(losses, SocketLoss::to))
+        .update();
+  }
+
+  private void move(UUID run, Map<String, SpoolPosition> positions) {
     int moved =
         database
             .sql(
                 """
                 insert into spool_position (instance, lane, file, position)
-                select instance, 'common', ?, ? from intake_run where id = ?
+                select instance, lane, file, position
+                  from intake_run cross join unnest(?::text[], ?::bigint[], ?::bigint[])
+                         as more (lane, file, position)
+                 where id = ?
                 on conflict (instance, lane) do update
                    set file = excluded.file, position = excluded.position, updated_at = now()
                 """)
-            .params(position.file(), position.offset(), run)
+            .param(texts(positions.keySet(), lane -> lane))
+            .param(numbers(positions.values(), SpoolPosition::file))
+            .param(numbers(positions.values(), SpoolPosition::offset))
+            .param(run)
             .update();
-    if (moved != 1) {
+    if (moved != positions.size()) {
       throw new IncorrectUpdateSemanticsDataAccessException("run " + run + " has not begun");
     }
   }

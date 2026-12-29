@@ -1,6 +1,7 @@
 package dev.faultline.intake.adapter.out.proc;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -22,7 +23,9 @@ class ProcSocketQueuesTest {
   private ProcSocketQueues queues;
 
   @BeforeEach
-  void start() {
+  void start() throws IOException {
+    waiting("udp", 5514, 0);
+    waiting("udp6", 1162, 0);
     at(0);
     queues = new ProcSocketQueues(net, clock);
     queues.watch(1162);
@@ -47,14 +50,39 @@ class ProcSocketQueuesTest {
 
   @Test
   void aSocketNobodyCanSeeIsNotCalledEmpty() throws IOException {
-    waiting("udp", 5514, 0);
+    Files.delete(net.resolve("udp6"));
     at(3);
 
     assertThat(queues.emptyAt()).isEqualTo(START);
   }
 
   @Test
-  void aMachineWithoutTheseFilesIsNeverCalledEmpty() {
+  void f10T09_aPortInNeitherTableStopsTheStart() {
+    assertThatThrownBy(() -> queues.watch(162))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageStartingWith("cannot see socket drops");
+  }
+
+  @Test
+  void dropsOfAllPortsAddUpAlsoWhenASocketIsOpenedAgain() throws IOException {
+    row("udp", 5514, 0, 7);
+    row("udp6", 1162, 0, 1_717);
+    assertThat(queues.drops()).isEqualTo(1_724);
+    assertThat(queues.drops()).isEqualTo(1_724);
+
+    Files.delete(net.resolve("udp6"));
+    assertThat(queues.drops()).isEqualTo(1_724);
+    row("udp6", 1162, 0, 0);
+    queues.watch(1162);
+    row("udp6", 1162, 0, 3);
+
+    assertThat(queues.drops()).isEqualTo(1_727);
+  }
+
+  @Test
+  void aMachineWithoutTheseFilesIsNeverCalledEmpty() throws IOException {
+    Files.delete(net.resolve("udp"));
+    Files.delete(net.resolve("udp6"));
     at(3);
 
     assertThat(queues.emptyAt()).isEqualTo(START);
@@ -65,9 +93,13 @@ class ProcSocketQueuesTest {
   }
 
   private void waiting(String file, int port, int bytes) throws IOException {
+    row(file, port, bytes, 0);
+  }
+
+  private void row(String file, int port, int bytes, int drops) throws IOException {
     Files.writeString(
         net.resolve(file),
-        "  sl  local_address\n  12: 00000000:%04X 00000000:0000 07 00000000:%08X 00:0 0 0 0 1 2 0 0\n"
-            .formatted(port, bytes));
+        "  sl  local_address\n  12: 00000000:%04X 00000000:0000 07 00000000:%08X 00:0 0 0 0 1 2 0 %d\n"
+            .formatted(port, bytes, drops));
   }
 }

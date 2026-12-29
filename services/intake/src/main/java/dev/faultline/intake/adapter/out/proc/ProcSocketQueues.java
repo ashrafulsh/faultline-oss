@@ -8,9 +8,9 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,7 +25,8 @@ class ProcSocketQueues implements SocketQueues {
 
   private final Path net;
   private final Clock clock;
-  private final Set<Integer> ports = ConcurrentHashMap.newKeySet();
+  private final Map<Integer, Long> dropsPerPort = new HashMap<>();
+  private long drops;
   private Instant emptyAt;
   private boolean isTold;
 
@@ -36,8 +37,12 @@ class ProcSocketQueues implements SocketQueues {
   }
 
   @Override
-  public void watch(int port) {
-    ports.add(port);
+  public synchronized void watch(int port) {
+    if (!UdpTable.of(rows()).has(port)) {
+      throw new IllegalStateException(
+          "cannot see socket drops: port " + port + " stands in no table of " + net);
+    }
+    dropsPerPort.put(port, 0L);
   }
 
   @Override
@@ -46,12 +51,25 @@ class ProcSocketQueues implements SocketQueues {
     return emptyAt;
   }
 
+  @Override
+  public synchronized long drops() {
+    look();
+    return drops;
+  }
+
   @Scheduled(fixedDelay = 1, timeUnit = TimeUnit.SECONDS)
   synchronized void look() {
     Instant now = clock.instant();
-    if (UdpTable.of(rows()).isEmptyAt(ports)) {
+    UdpTable table = UdpTable.of(rows());
+    if (table.isEmptyAt(dropsPerPort.keySet())) {
       emptyAt = now;
     }
+    dropsPerPort.replaceAll(
+        (port, before) -> {
+          long all = table.dropsAt(port);
+          drops += Math.max(0, all - before);
+          return Math.max(all, before);
+        });
   }
 
   private List<String> rows() {

@@ -8,6 +8,7 @@ import dev.faultline.intake.domain.Damaged;
 import dev.faultline.intake.domain.Loss;
 import dev.faultline.intake.domain.Sender;
 import dev.faultline.intake.domain.Snmp;
+import dev.faultline.intake.domain.SocketLoss;
 import dev.faultline.intake.domain.SourceChannel;
 import dev.faultline.intake.domain.SourceEvent;
 import dev.faultline.intake.domain.SourceSeq;
@@ -18,6 +19,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
@@ -145,7 +147,7 @@ class AccountsTest {
     accounts.flush();
     clock.advance(Duration.ofMinutes(10));
     accounts.replayed(replayed(threefold, 4, 80));
-    assertThat(accounts.storedPosition()).isNull();
+    assertThat(accounts.storedPosition("common")).isNull();
 
     accounts.flush();
 
@@ -154,8 +156,9 @@ class AccountsTest {
             List.of(new AccountMinute(sender.tenant(), sender.source(), MINUTE, 3, 0, 2, 1, 0, 0)),
             List.of(
                 new AccountMinute(sender.tenant(), sender.source(), MINUTE, 0, 1, 0, -1, 0, 0)));
-    assertThat(store.entries.getLast().position()).isEqualTo(new SpoolPosition(4, 80));
-    assertThat(accounts.storedPosition()).isEqualTo(new SpoolPosition(4, 80));
+    assertThat(store.entries.getLast().positions())
+        .isEqualTo(Map.of("common", new SpoolPosition(4, 80)));
+    assertThat(accounts.storedPosition("common")).isEqualTo(new SpoolPosition(4, 80));
     assertThat(imbalance()).isZero();
   }
 
@@ -164,16 +167,17 @@ class AccountsTest {
     store.isAway = true;
     accounts.replayed(replayed(event(sender, MINUTE, 1), 0, 10));
     accounts.flush();
-    assertThat(accounts.storedPosition()).isNull();
+    assertThat(accounts.storedPosition("common")).isNull();
     store.isAway = false;
     accounts.replayed(replayed(event(sender, MINUTE, 1), 0, 20));
 
     accounts.flush();
     accounts.flush();
 
-    assertThat(store.entries.getFirst().position()).isEqualTo(new SpoolPosition(0, 20));
-    assertThat(store.entries.getLast().position()).isNull();
-    assertThat(accounts.storedPosition()).isEqualTo(new SpoolPosition(0, 20));
+    assertThat(store.entries.getFirst().positions())
+        .isEqualTo(Map.of("common", new SpoolPosition(0, 20)));
+    assertThat(store.entries.getLast().positions()).isEmpty();
+    assertThat(accounts.storedPosition("common")).isEqualTo(new SpoolPosition(0, 20));
   }
 
   @Test
@@ -185,6 +189,7 @@ class AccountsTest {
 
     accounts.replayed(
         new Replayed(
+            "common",
             List.of(),
             List.of(refused),
             List.of(
@@ -207,7 +212,8 @@ class AccountsTest {
   }
 
   private static Replayed replayed(SourceEvent event, long file, long offset) {
-    return new Replayed(List.of(event), List.of(), List.of(), new SpoolPosition(file, offset));
+    return new Replayed(
+        "common", List.of(event), List.of(), List.of(), new SpoolPosition(file, offset));
   }
 
   @Test
@@ -228,6 +234,36 @@ class AccountsTest {
             loss(Loss.Reason.SPOOL_FULL, at, at.plusSeconds(9), 3),
             loss(Loss.Reason.QUEUE_FULL, at, at, 1));
     assertThat(store.entries.getLast().losses()).isEmpty();
+  }
+
+  @Test
+  void f10T09_whatTheSystemDroppedIsReceivedAndDroppedWithTheNumberForThePlatformOnly() {
+    Instant from = MINUTE.plusSeconds(3);
+    store.isAway = true;
+    accounts.droppedByTheSocket(1_200, from, from.plusSeconds(1));
+    accounts.flush();
+    store.isAway = false;
+    accounts.droppedByTheSocket(4, from.plusSeconds(1), from.plusSeconds(2));
+    accounts.flush();
+
+    UUID socket = new UUID(0, 1);
+    AccountStore.Entry entry = store.entries.getFirst();
+    assertThat(entry.minutes())
+        .containsExactly(new AccountMinute(NOBODY, socket, MINUTE, 1_204, 0, 0, 0, 0, 1_204));
+    assertThat(entry.losses())
+        .containsExactly(
+            new Loss(
+                NOBODY,
+                socket,
+                null,
+                MINUTE,
+                Loss.Reason.SOCKET_DROP,
+                from,
+                from.plusSeconds(2),
+                1_204));
+    assertThat(entry.socketLosses())
+        .containsExactly(new SocketLoss(MINUTE, from, from.plusSeconds(2)));
+    assertThat(imbalance()).isZero();
   }
 
   @Test

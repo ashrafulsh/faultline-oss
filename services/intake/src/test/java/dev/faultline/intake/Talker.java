@@ -22,10 +22,16 @@ final class Talker {
   private final int port;
   private final String host;
   private final int perSecond;
+  private final String more;
   private volatile boolean isOver;
   private Thread thread;
 
   Talker(String device, int port, String host, int perSecond) {
+    this(device, port, host, perSecond, 0);
+  }
+
+  Talker(String device, int port, String host, int perSecond, int moreBytes) {
+    more = " x".repeat(moreBytes / 2);
     this.device = device;
     this.port = port;
     this.host = host;
@@ -49,8 +55,8 @@ final class Talker {
         new DatagramSocket(new InetSocketAddress(InetAddress.getByName(device), 0))) {
       for (int i = from; i < to && !isOver; i++) {
         byte[] line =
-            "<187>1 2027-01-01T00:00:00Z %s app - - - %d"
-                .formatted(host, i)
+            "<187>1 2027-01-01T00:00:00Z %s app - - - %d%s"
+                .formatted(host, i, more)
                 .getBytes(StandardCharsets.UTF_8);
         sentAt.add(Instant.now());
         socket.send(
