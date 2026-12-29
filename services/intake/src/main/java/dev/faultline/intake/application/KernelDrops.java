@@ -35,7 +35,7 @@ class KernelDrops {
     if (all > before) {
       accounts.droppedByTheSocket(all - before, lookedAt, now);
       counts.droppedByTheSocket(all - before);
-      LOG.warn("the system dropped {} messages before they could be read", all - before);
+      LOG.warn("{} messages were dropped before they could be read", all - before);
     }
     before = all;
     lookedAt = now;

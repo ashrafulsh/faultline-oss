@@ -6,7 +6,7 @@ import java.util.function.Supplier;
 record SeenEmpty(Supplier<Instant> last) implements SocketQueues {
 
   @Override
-  public void watch(int port) {}
+  public void watch(int port, FairRoom room) {}
 
   @Override
   public long drops() {
