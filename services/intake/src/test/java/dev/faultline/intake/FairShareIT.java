@@ -60,6 +60,7 @@ class FairShareIT extends ListenerTest {
   void f10T05_oneFloodingDeviceDelaysNobodyElse() throws Exception {
     Device noisy = device(1);
     List<Device> others = IntStream.range(2, 11).mapToObj(this::device).toList();
+    waitUntilKnown(device(11));
     List<Talker> talkers =
         others.stream().map(one -> talker(one, QUIET)).map(Talker::start).toList();
     Talker flood = talker(noisy, 20_000).start();
@@ -117,6 +118,17 @@ class FairShareIT extends ListenerTest {
                 assertThat(counted("UNREGISTERED_LIMIT") - over + counted("UNREGISTERED") - known)
                     .isEqualTo(400));
     assertThat(counted("UNREGISTERED") - known).isBetween(100.0, 250.0);
+  }
+
+  private void waitUntilKnown(Device madeLast) {
+    await()
+        .atMost(Duration.ofSeconds(10))
+        .pollInterval(Duration.ofMillis(100))
+        .until(
+            () -> {
+              talker(madeLast, QUIET).talk(0, 1);
+              return !madeLast.arrived().isEmpty();
+            });
   }
 
   private Talker talker(Device one, int perSecond) {

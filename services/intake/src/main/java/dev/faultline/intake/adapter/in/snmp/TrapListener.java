@@ -2,6 +2,7 @@ package dev.faultline.intake.adapter.in.snmp;
 
 import dev.faultline.intake.adapter.in.snmp.TrapUsm.Attempt;
 import dev.faultline.intake.application.EventPublisher.Receipt;
+import dev.faultline.intake.application.FairRoom;
 import dev.faultline.intake.application.LiveRegistry;
 import dev.faultline.intake.application.OwnEngineStore;
 import dev.faultline.intake.application.Quiet;
@@ -69,6 +70,7 @@ public class TrapListener implements SmartLifecycle, CommandResponder {
   private TrapModel model;
   private Registry registry = Registry.EMPTY;
   private volatile @Nullable TrapSocket socket;
+  private volatile FairRoom room;
   private boolean isDecoded;
   private boolean isAnswered;
   private boolean isMisplaced;
@@ -112,9 +114,11 @@ public class TrapListener implements SmartLifecycle, CommandResponder {
       opened.addTransportListener(dispatcher);
       dispatcher.addTransportMapping(opened);
       buffer.set(opened.widen());
+      room = new FairRoom("traps");
+      room.open();
       opened.listen();
       socket = opened;
-      queues.watch(port());
+      queues.watch(port(), room);
     } catch (IOException taken) {
       throw new UncheckedIOException("cannot listen for traps on port " + port, taken);
     }
@@ -136,6 +140,7 @@ public class TrapListener implements SmartLifecycle, CommandResponder {
   @Override
   public void stop() {
     quiet.await();
+    room.close();
     TrapSocket open;
     synchronized (trapUsm) {
       open = socket;
@@ -161,7 +166,6 @@ public class TrapListener implements SmartLifecycle, CommandResponder {
   }
 
   private void receive(UdpAddress sender, ByteBuffer message, Runnable decode) {
-    quiet.heard();
     ByteBuffer copy = message.duplicate();
     synchronized (trapUsm) {
       trapUsm.begin(intake::mayDiscover);
@@ -344,7 +348,12 @@ public class TrapListener implements SmartLifecycle, CommandResponder {
     @Override
     protected void fireProcessMessage(
         UdpAddress sender, ByteBuffer message, TransportStateReference reference) {
-      receive(sender, message, () -> super.fireProcessMessage(sender, message, reference));
+      quiet.heard();
+      ByteBuffer kept = ByteBuffer.allocate(message.remaining()).put(message).flip();
+      room.offer(
+          sender.getInetAddress(),
+          kept.remaining(),
+          () -> receive(sender, kept, () -> super.fireProcessMessage(sender, kept, reference)));
     }
   }
 }

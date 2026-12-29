@@ -27,6 +27,6 @@ SNMP4J reads the messages, checks the digest and decrypts. Its parts are put tog
 
 ## Consequences
 
-- One thread receives and checks. A message that waits stands in the 4 MiB of the socket. How many it can take is measured with the load tests.
+- One thread receives, one checks. Between them the senders take turns, so a device that floods delays only itself. A message that waits stands in the 4 MiB of the socket or in 16 MiB of memory. How many it can take is measured with the load tests.
 - A device whose restart counter goes backwards, for example after a swap, is refused until somebody resets its clock: [runbook](../runbooks/device-not-in-window.md).
 - An update of the library has to pass the tests with net-snmp in `TrapsIT`.

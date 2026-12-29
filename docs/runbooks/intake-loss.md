@@ -17,7 +17,7 @@ scripts/sql.sh intake "select minute, tenant_id, source_id, reason, count from l
 | `SPOOL_FULL` | Kafka was away and the disk had no room left, or could not be written |
 | `QUEUE_FULL` | more came in than `intake` could hand on, 64 MiB waited in memory |
 | `LANE_LIMIT` | 32 sources sent more than their share already and waited on the disk, this one is the next |
-| `SOCKET_DROP` | the system threw datagrams away before `intake` read them. The number stands with the operator `00000000-0000-0000-0000-000000000000`; whose they were nobody knows, so every active operator has a record with an empty `count` |
+| `SOCKET_DROP` | datagrams were thrown away before `intake` looked into them: by the system, because the socket was full, or by `intake`, because one address sent faster than its messages can be read. One address may fill half of the free room in memory, so the others lose nothing. The number stands with the operator `00000000-0000-0000-0000-000000000000`; whose they were nobody knows, so every active operator has a record with an empty `count` |
 | `REFUSED_BY_KAFKA` | one event was larger than Kafka takes |
 | `SPOOL_CORRUPT` | a record on the disk was damaged; the ones around it were read |
 | `RESTART_GAP` | `intake` was not running; the number is not known, so `count` is empty |

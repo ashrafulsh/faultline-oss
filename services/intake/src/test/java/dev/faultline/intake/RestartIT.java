@@ -175,6 +175,7 @@ class RestartIT extends ListenerTest {
     Instant next = Instant.now().truncatedTo(ChronoUnit.MINUTES).plusSeconds(61);
     TimeUnit.MILLISECONDS.sleep(Duration.between(Instant.now(), next).toMillis());
     new Talker(DEVICE, intake.syslogPort, host, USUAL).talk(0, USUAL);
+    intake.awaitWrite();
     wholeMinutesBalance();
     assertThat(minutes())
         .filteredOn(line -> !line.get("gap").asBoolean())

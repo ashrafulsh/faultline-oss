@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import dev.faultline.intake.application.FairRoom;
 import java.io.IOException;
+import java.net.InetAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -20,6 +22,7 @@ class ProcSocketQueuesTest {
 
   @TempDir private Path net;
   private final Clock clock = mock();
+  private final FairRoom room = new FairRoom("test");
   private ProcSocketQueues queues;
 
   @BeforeEach
@@ -28,8 +31,8 @@ class ProcSocketQueuesTest {
     waiting("udp6", 1162, 0);
     at(0);
     queues = new ProcSocketQueues(net, clock);
-    queues.watch(1162);
-    queues.watch(5514);
+    queues.watch(1162, room);
+    queues.watch(5514, room);
   }
 
   @Test
@@ -49,6 +52,26 @@ class ProcSocketQueuesTest {
   }
 
   @Test
+  void aMessageThatWaitsForItsTurnIsNotReadYet() {
+    room.offer(InetAddress.ofLiteral("192.0.2.1"), 10, () -> {});
+    at(3);
+    assertThat(queues.emptyAt()).isEqualTo(START);
+
+    room.open();
+    room.close();
+
+    assertThat(queues.emptyAt()).isEqualTo(START.plusSeconds(3));
+  }
+
+  @Test
+  void whatTheRoomRefusesCountsAsADrop() throws IOException {
+    row("udp", 5514, 0, 7);
+    room.offer(InetAddress.ofLiteral("192.0.2.1"), Integer.MAX_VALUE / 2, () -> {});
+
+    assertThat(queues.drops()).isEqualTo(8);
+  }
+
+  @Test
   void aSocketNobodyCanSeeIsNotCalledEmpty() throws IOException {
     Files.delete(net.resolve("udp6"));
     at(3);
@@ -58,7 +81,7 @@ class ProcSocketQueuesTest {
 
   @Test
   void f10T09_aPortInNeitherTableStopsTheStart() {
-    assertThatThrownBy(() -> queues.watch(162))
+    assertThatThrownBy(() -> queues.watch(162, room))
         .isInstanceOf(IllegalStateException.class)
         .hasMessageStartingWith("cannot see socket drops");
   }
@@ -73,7 +96,7 @@ class ProcSocketQueuesTest {
     Files.delete(net.resolve("udp6"));
     assertThat(queues.drops()).isEqualTo(1_724);
     row("udp6", 1162, 0, 0);
-    queues.watch(1162);
+    queues.watch(1162, room);
     row("udp6", 1162, 0, 3);
 
     assertThat(queues.drops()).isEqualTo(1_727);
