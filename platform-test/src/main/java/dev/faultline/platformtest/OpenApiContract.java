@@ -32,6 +32,19 @@ public abstract class OpenApiContract {
       [checks.missing_required_header]
       expected-statuses = [400, 401, 403, 406, 415, 422, 428]
       """;
+  private static final String HOOKS = "/hooks.py";
+  private static final String NO_REPLAY_OF_WHAT_IS_DELETED =
+      """
+      import re, uuid
+      import schemathesis
+
+      @schemathesis.hook
+      def before_call(context, case, kwargs):
+          key = (case.headers or {}).get("Idempotency-Key")
+          is_valid = isinstance(key, str) and re.fullmatch("[A-Za-z0-9_-]{8,64}", key)
+          if is_valid and case.meta and case.meta.phase.name == "stateful":
+              case.headers["Idempotency-Key"] = uuid.uuid4().hex
+      """;
   private static final String HOST = "host.docker.internal";
 
   @LocalServerPort private int port;
@@ -75,6 +88,8 @@ public abstract class OpenApiContract {
     return new GenericContainer<>(PinnedImages.named("SCHEMATHESIS", "schemathesis/schemathesis"))
         .withCopyToContainer(Transferable.of(contract()), CONTRACT)
         .withCopyToContainer(Transferable.of(REFUSALS), SETTINGS)
+        .withCopyToContainer(Transferable.of(NO_REPLAY_OF_WHAT_IS_DELETED), HOOKS)
+        .withEnv("SCHEMATHESIS_HOOKS", HOOKS)
         .withExtraHost(HOST, "host-gateway")
         .withCommand(
             "--config-file=" + SETTINGS,
