@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.net.InetAddress;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
@@ -70,6 +71,31 @@ class FairRoomTest {
 
     assertThat(done).hasSize(40);
     assertThat(room.drops()).isZero();
+  }
+
+  @Test
+  void aMessageThatIsBeingReadStillWaits() throws Exception {
+    CountDownLatch begun = new CountDownLatch(1);
+    CountDownLatch goOn = new CountDownLatch(1);
+    room.offer(
+        NOISY,
+        1,
+        () -> {
+          begun.countDown();
+          try {
+            goOn.await();
+          } catch (InterruptedException hurried) {
+            Thread.currentThread().interrupt();
+          }
+        });
+
+    room.open();
+    begun.await();
+    assertThat(room.isEmpty()).isFalse();
+
+    goOn.countDown();
+    room.close();
+    assertThat(room.isEmpty()).isTrue();
   }
 
   @Test
