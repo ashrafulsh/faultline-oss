@@ -15,6 +15,7 @@ import dev.faultline.intake.application.SourceStates;
 import dev.faultline.intake.application.SpoolGauge;
 import dev.faultline.intake.domain.SourceState;
 import dev.faultline.platform.identity.Permission;
+import dev.faultline.platform.identity.PlatformEndpoint;
 import dev.faultline.platform.identity.RequiresPermission;
 import dev.faultline.platform.web.Problems;
 import java.time.Duration;
@@ -84,6 +85,7 @@ class AccountingController implements AccountingApi {
   }
 
   @Override
+  @PlatformEndpoint
   @RequiresPermission(Permission.QUARANTINE_MANAGE)
   public ResponseEntity<UnownedMessages> listUnownedMessages(Instant from, Instant to) {
     checkRange(from, to);
