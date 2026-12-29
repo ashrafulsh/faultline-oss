@@ -17,11 +17,13 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.apache.kafka.common.errors.RecordTooLargeException;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.kafka.KafkaException;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 
@@ -34,6 +36,7 @@ class Spool {
   private static final int AT_ONCE = 500;
   private static final long IDLE_MILLIS = 100;
   private static final long AFTER_A_FAILURE_MILLIS = 1_000;
+  private static final long LONGEST_ANSWER = TimeUnit.SECONDS.toNanos(4);
   private static final Duration LONGEST_GOODBYE = Duration.ofSeconds(8);
 
   private record OnItsWay(SourceEvent event, CompletableFuture<?> answer) {}
@@ -156,7 +159,7 @@ class Spool {
       return IDLE_MILLIS;
     }
     List<OnItsWay> sent = send(batch.records());
-    kafka.flush();
+    Answers.awaitOrGiveUpAll(kafka, sent.stream().map(OnItsWay::answer).toList(), LONGEST_ANSWER);
     List<SourceEvent> stored = new ArrayList<>();
     List<SourceEvent> refused = new ArrayList<>();
     for (OnItsWay one : sent) {
@@ -191,8 +194,12 @@ class Spool {
 
   private OnItsWay handOver(byte[] content) {
     SourceEvent event = records.read(content);
-    return new OnItsWay(
-        event, kafka.send(records.of(event, new String(content, StandardCharsets.UTF_8))));
+    try {
+      return new OnItsWay(
+          event, kafka.send(records.of(event, new String(content, StandardCharsets.UTF_8))));
+    } catch (KafkaException away) {
+      return new OnItsWay(event, CompletableFuture.failedFuture(away));
+    }
   }
 
   private void settle(Replayed done) {

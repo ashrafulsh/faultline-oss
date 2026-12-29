@@ -18,6 +18,8 @@ import java.util.concurrent.TimeUnit;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.JsonNode;
 
@@ -97,8 +99,10 @@ class SpoolIT extends ListenerTest {
     setRanges(tenant, List.of());
   }
 
-  @Test
-  void f10T13_whatWasOnItsWayWhenKafkaFellSilentArrivesInTheOrderOfEachSource() throws Exception {
+  @ParameterizedTest
+  @ValueSource(ints = {6, 10})
+  void f10T13_whatWasOnItsWayWhenKafkaFellSilentArrivesInTheOrderOfEachSource(int away)
+      throws Exception {
     UUID tenant = operator(false);
     setRanges(tenant, List.of("127.0.91.88/30"));
     Calls admin = admin(tenant);
@@ -122,7 +126,7 @@ class SpoolIT extends ListenerTest {
     devices.values().forEach(Talker::start);
     TimeUnit.SECONDS.sleep(2);
     LocalService.KAFKA.pause();
-    TimeUnit.SECONDS.sleep(10);
+    TimeUnit.SECONDS.sleep(away);
     LocalService.KAFKA.resume();
     TimeUnit.SECONDS.sleep(2);
 
