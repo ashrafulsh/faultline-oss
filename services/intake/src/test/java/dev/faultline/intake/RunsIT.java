@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.faultline.intake.application.AccountStore;
 import dev.faultline.intake.application.AccountStore.Entry;
+import dev.faultline.intake.application.LossNews;
+import dev.faultline.intake.application.LossNews.Unannounced;
 import dev.faultline.intake.application.RunStore;
 import dev.faultline.intake.application.SpoolPosition;
 import dev.faultline.intake.domain.AccountMinute;
@@ -30,6 +32,7 @@ class RunsIT extends RegistryTest {
 
   @Autowired private RunStore runs;
   @Autowired private AccountStore accounts;
+  @Autowired private LossNews news;
 
   @Autowired
   @Qualifier("platformDatabase")
@@ -168,6 +171,22 @@ class RunsIT extends RegistryTest {
   }
 
   @Test
+  void aLossThatGrowsWhileItIsAnnouncedIsAnnouncedAgain() {
+    UUID tenant = operator(false);
+    UUID source = UUID.randomUUID();
+    lose(List.of(loss(tenant, source, Loss.Reason.SPOOL_FULL, 10, 3)));
+    List<Unannounced> onTheirWay = unannounced(tenant);
+    lose(List.of(loss(tenant, source, Loss.Reason.SPOOL_FULL, 20, 4)));
+
+    news.announced(onTheirWay);
+
+    List<Unannounced> grown = unannounced(tenant);
+    assertThat(grown).singleElement().extracting(one -> one.loss().count()).isEqualTo(7L);
+    news.announced(grown);
+    assertThat(unannounced(tenant)).isEmpty();
+  }
+
+  @Test
   void fiftyLossesTakeAsManyStatementsAsOne() {
     UUID tenant = operator(false);
     List<Loss> fifty =
@@ -179,6 +198,12 @@ class RunsIT extends RegistryTest {
     List<String> forFifty = trips.during(() -> lose(fifty));
 
     assertThat(forFifty).hasSameSizeAs(forOne).isNotEmpty();
+  }
+
+  private List<Unannounced> unannounced(UUID tenant) {
+    return news.unannounced(END, Integer.MAX_VALUE).stream()
+        .filter(one -> one.loss().tenant().equals(tenant))
+        .toList();
   }
 
   private UUID begin(Instant listening) {
