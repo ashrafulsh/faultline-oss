@@ -59,9 +59,9 @@ jobs:
           - modules: ":intake"
             tests: -Dit.test=*IT,!RestartIT,!LossIT,!SpoolIT,!SyslogTlsIT,!FleetIT,!RotationIT,!TrapFuzzIT
           - modules: ":intake"
-            tests: -Dtest=ArchitectureTest -Dit.test=RestartIT,LossIT,SpoolIT -Djacoco.skip
+            tests: -Dtest=ArchitectureTest -Dit.test=RestartIT,SpoolIT -Djacoco.skip
           - modules: ":intake"
-            tests: -Dtest=ArchitectureTest -Dit.test=SyslogTlsIT,FleetIT,RotationIT,TrapFuzzIT -Djacoco.skip
+            tests: -Dtest=ArchitectureTest -Dit.test=LossIT,SyslogTlsIT,FleetIT,RotationIT,TrapFuzzIT -Djacoco.skip
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
