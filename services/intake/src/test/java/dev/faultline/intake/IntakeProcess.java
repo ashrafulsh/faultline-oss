@@ -98,6 +98,23 @@ final class IntakeProcess {
         .until(() -> !lastWrite().equals(before));
   }
 
+  long droppedByTheKernel() throws IOException {
+    String socket = ":%04X".formatted(syslogPort);
+    long dropped = 0;
+    int sockets = 0;
+    for (String table : List.of("udp", "udp6")) {
+      for (String line : Files.readAllLines(Path.of("/proc/net", table))) {
+        String[] columns = line.trim().split("\\s+");
+        if (columns[1].endsWith(socket)) {
+          dropped += Long.parseLong(columns[columns.length - 1]);
+          sockets++;
+        }
+      }
+    }
+    assertThat(sockets).as("sockets of the listener").isEqualTo(1);
+    return dropped;
+  }
+
   boolean endedClean() {
     return runs.sql(
             "select clean from intake_run where instance = ? order by started_at desc limit 1")
