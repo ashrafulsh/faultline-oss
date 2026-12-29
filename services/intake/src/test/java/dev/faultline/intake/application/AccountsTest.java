@@ -181,6 +181,19 @@ class AccountsTest {
   }
 
   @Test
+  void aPositionThatCouldNotBeWrittenIsNotForgottenWhenNothingFollows() {
+    accounts.replayed(replayed(event(sender, MINUTE, 1), 0, 10));
+    store.isAway = true;
+    accounts.flush();
+    store.isAway = false;
+
+    accounts.flush();
+
+    assertThat(store.entries.getLast().position()).isEqualTo(new SpoolPosition(0, 10));
+    assertThat(accounts.storedPosition()).isEqualTo(new SpoolPosition(0, 10));
+  }
+
+  @Test
   void whatTheSpoolCouldNotGiveBackIsLostWithItsReason() {
     SourceEvent refused = event(sender, MINUTE, 3);
     IntStream.range(0, 4).forEach(i -> accounts.received(sender, MINUTE));

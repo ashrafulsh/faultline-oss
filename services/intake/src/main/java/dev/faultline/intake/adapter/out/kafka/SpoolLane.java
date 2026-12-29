@@ -75,9 +75,7 @@ class SpoolLane implements AutoCloseable {
     ByteBuffer record = ByteBuffer.allocate(size);
     record.putInt(event.length).putInt(sum(event, 0, event.length)).put(event).flip();
     try {
-      while (record.hasRemaining()) {
-        tail.write(record);
-      }
+      write(tail, record);
     } catch (IOException noRoom) {
       room.giveBack(size);
       cutTo(written);
@@ -106,6 +104,12 @@ class SpoolLane implements AutoCloseable {
 
   private void cutTo(long end) throws IOException {
     tail.truncate(end).position(end);
+  }
+
+  void write(FileChannel file, ByteBuffer record) throws IOException {
+    while (record.hasRemaining()) {
+      file.write(record);
+    }
   }
 
   void force(FileChannel file) throws IOException {
