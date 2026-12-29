@@ -156,7 +156,7 @@ class KafkaEventPublisher implements EventPublisher, SmartLifecycle {
   @Override
   public void publish(SourceEvent event, Receipt receipt) {
     ProducerRecord<String, String> record = records.ofNew(event);
-    if (held.addAndGet(receipt.heldBytes()) > MOST_HELD_BYTES) {
+    if (held.addAndGet(receipt.heldBytes()) > MOST_HELD_BYTES && receipt.heldBytes() > 0) {
       lost(event, receipt, Loss.Reason.QUEUE_FULL, "too many events wait for an answer already");
     } else if (!waiting.offer(
         new Waiting(record, event, receipt),
@@ -282,7 +282,11 @@ class KafkaEventPublisher implements EventPublisher, SmartLifecycle {
   }
 
   private void beginSpooling() {
-    kafka.flush();
+    long left =
+        isRefused || flights.isEmpty()
+            ? 0
+            : LONGEST_ANSWER - (System.nanoTime() - flights.getFirst().since());
+    Answers.awaitOrGiveUpAll(kafka, flights.stream().map(Flight::stored).toList(), left);
     isSpooling = true;
     isRefused = false;
     for (Flight one = flights.pollFirst(); one != null; one = flights.pollFirst()) {

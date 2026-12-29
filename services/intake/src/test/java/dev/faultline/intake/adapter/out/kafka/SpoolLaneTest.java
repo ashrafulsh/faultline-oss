@@ -155,6 +155,37 @@ class SpoolLaneTest {
   }
 
   @Test
+  void f10T06_eachOfTheDamagedNeighboursIsCounted() throws IOException {
+    List<String> events = events(20);
+    int[] starts = new int[21];
+    for (int i = 0; i < 20; i++) {
+      starts[i + 1] = starts[i] + SpoolLane.HEAD + size(events.get(i));
+    }
+    for (int first : new int[] {0, 7, 17}) {
+      Files.deleteIfExists(folder.resolve(SpoolLane.name(0)));
+      try (SpoolLane lane = lane(MANY, MANY)) {
+        appendAtOnce(lane, events);
+      }
+      byte[] file = Files.readAllBytes(folder.resolve(SpoolLane.name(0)));
+      for (int broken = first; broken < first + 3; broken++) {
+        file[starts[broken] + SpoolLane.HEAD + 4] ^= 1;
+      }
+      Files.write(folder.resolve(SpoolLane.name(0)), file);
+      List<String> left = new ArrayList<>(events);
+      left.subList(first, first + 3).clear();
+      left.add("next");
+
+      try (SpoolLane lane = lane(MANY, MANY)) {
+        append(lane, List.of("next"));
+        Batch batch = lane.read(SpoolPosition.START, 100);
+
+        assertThat(batch.damaged()).hasSize(3);
+        assertThat(texts(batch)).isEqualTo(left);
+      }
+    }
+  }
+
+  @Test
   void aTornEndIsCutAndTheLaneGoesOn() throws IOException {
     List<String> events = events(20);
     try (SpoolLane lane = lane(MANY, MANY)) {

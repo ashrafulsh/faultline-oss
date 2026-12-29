@@ -103,7 +103,7 @@ class VesEndpoint implements Filter {
   private void take(HttpServletRequest request, HttpServletResponse response, Body body)
       throws Refused, InterruptedException {
     if (!intake.isReady()) {
-      throw later("Faultline has just started. Send it again.");
+      throw later("Faultline starts or ends. Send it again.");
     }
     Sender sender = sender(request, response);
     String path = request.getRequestURI();
