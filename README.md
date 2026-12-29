@@ -50,6 +50,7 @@ scripts/sql.sh fault "select received_at, body from slice_event order by id desc
 scripts/topic.sh intake.raw-event.v4 1
 scripts/topic.sh intake.raw-event.v4.dlt.fault-normaliser 5
 scripts/queue.sh list
+scripts/spool.sh drain
 scripts/redis.sh --scan --pattern 'fl:sess:*'
 ```
 

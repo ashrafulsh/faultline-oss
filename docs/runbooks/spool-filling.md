@@ -25,7 +25,7 @@ docker compose -p faultline-oss exec intake df -h /data/spool
 
 ## How to know it is over
 
-The number falls to 0 and stays there.
+The number falls to 0 and stays there. `scripts/spool.sh drain` waits for it and says when the spool is empty; do that before you install a version of Faultline that has no spool.
 
 ## Whom to tell
 

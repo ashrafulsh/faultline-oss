@@ -46,6 +46,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - A device that sends more than 500 events in a second for longer than a burst waits on the disk in a lane of its own and is sent at its share; everybody else is not delayed. Messages of unknown senders together have 100 in a second.
 - Datagrams that the system drops before Faultline can read them are counted, and every operator is told in which minute messages may be missing.
 - A device with an expected interval, or one that sends heartbeats, is reported as silent when nothing came for three intervals, and as back with its first message.
+- A page shows what became of every message, minute by minute, what waits on the disk, what was lost and which devices are silent. While a loss is younger than an hour, every page of the operator says so.
+- `scripts/spool.sh drain` waits until no event of a device is left on the disk.
+- `load/trapgen/run.sh` sends traps at a fixed rate into a counting sink and says at which rate the tool itself falls behind.
 
 ### Changed
 

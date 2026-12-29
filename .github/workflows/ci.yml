@@ -54,7 +54,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        modules: [":platform", ":brokers,:platform-test,:gateway,:simnet,:spikes,:fault", ":inventory"]
+        modules: [":platform", ":brokers,:platform-test,:gateway,:simnet,:spikes,:trapgen,:fault", ":inventory"]
         include:
           - modules: ":intake"
             tests: -Dit.test=*IT,!RestartIT,!LossIT,!SpoolIT,!SyslogTlsIT,!FleetIT,!RotationIT,!TrapFuzzIT,!OverloadIT,!FairShareIT

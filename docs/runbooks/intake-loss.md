@@ -31,7 +31,7 @@ Each operator reads its own records under `GET /api/intake/v1/losses`. When the 
 - `LANE_LIMIT`: find the devices that flood, their lanes are the folders under `/data/spool`.
 - `SOCKET_DROP`: `intake` got too little processor time or the socket has too little room. See whether `sysctl net.core.rmem_max` is at least 4194304 and whether the computer is overloaded.
 - `SPOOL_CORRUPT`: look at the health of the disk before anything else.
-- `RESTART_GAP` alone raises no alert. Find out why `intake` stopped if nobody asked for it.
+- `RESTART_GAP` alone raises no alert. See [intake-restart](intake-restart.md).
 
 What was lost over UDP does not come again. Devices that ask for an answer (INFORM, VES) got none and send the message again by themselves.
 
