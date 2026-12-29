@@ -55,4 +55,4 @@ Rules are in `deploy/observability/alerts.yaml`. They show in Grafana under Aler
 | [spool-filling](runbooks/spool-filling.md) | more than 100 MiB of events wait on the disk of `intake` for a minute |
 | [intake-loss](runbooks/intake-loss.md) | a message that had come in was lost, or the system dropped one before it could be read |
 
-[Events may be missing after a restart](runbooks/intake-restart.md) has no alert: each start of `intake` tells the operators by itself.
+[Events may be missing after a restart](intake-restart.md) has no alert: each start of `intake` tells the operators by itself.
