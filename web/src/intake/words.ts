@@ -4,7 +4,7 @@ import type { Bar, Series } from '../ui'
 export const REASONS: Record<LossRecordReason, string> = {
   QUEUE_FULL: 'More came at once than Faultline could take',
   LANE_LIMIT: 'The device sent far more than its share',
-  SOCKET_DROP: 'The system threw messages away before Faultline read them',
+  SOCKET_DROP: 'The system threw messages away unread',
   SPOOL_FULL: 'The disk for waiting events was full',
   SPOOL_CORRUPT: 'The event was damaged on the disk',
   REFUSED_BY_KAFKA: 'The event was too large to deliver',
