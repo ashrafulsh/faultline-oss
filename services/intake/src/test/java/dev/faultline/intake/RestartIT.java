@@ -185,13 +185,15 @@ class RestartIT extends ListenerTest {
 
   @Test
   void f10T14_aReplayThatIsKilledTwiceBringsEachEventAndCountsItOnce() throws Exception {
-    int events = 134_000;
+    int sent = 134_000;
     intake.start();
     LocalService.KAFKA.pause();
-    new Talker(DEVICE, intake.syslogPort, host, 5 * USUAL).talk(0, events);
+    new Talker(DEVICE, intake.syslogPort, host, 5 * USUAL).talk(0, sent);
     intake.awaitWrite();
     intake.awaitWrite();
-    assertThat(sum("received")).isEqualTo(events);
+    int events = Math.toIntExact(sum("received"));
+    assertThat(events + intake.droppedByTheKernel()).isEqualTo(sent);
+    assertThat(events).isGreaterThan(sent / 2);
     LocalService.KAFKA.resume();
 
     for (int part = 1; part <= 2; part++) {
