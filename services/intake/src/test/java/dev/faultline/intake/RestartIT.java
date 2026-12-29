@@ -172,7 +172,14 @@ class RestartIT extends ListenerTest {
 
     awaitTheLast(sent);
     everythingMissingLiesIn(gaps(1), sent);
+    Instant next = Instant.now().truncatedTo(ChronoUnit.MINUTES).plusSeconds(61);
+    TimeUnit.MILLISECONDS.sleep(Duration.between(Instant.now(), next).toMillis());
+    new Talker(DEVICE, intake.syslogPort, host, USUAL).talk(0, USUAL);
     wholeMinutesBalance();
+    assertThat(minutes())
+        .filteredOn(line -> !line.get("gap").asBoolean())
+        .extracting(line -> line.get("received").asInt())
+        .contains(USUAL);
   }
 
   @Test

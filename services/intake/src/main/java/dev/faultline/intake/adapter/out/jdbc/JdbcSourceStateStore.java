@@ -132,7 +132,7 @@ class JdbcSourceStateStore implements SourceStateStore {
         .sql(
             """
             select asked.source_id, min(l.from_at) as from_at, max(l.to_at) as to_at,
-                   case when bool_and(l.count is not null) then sum(l.count) end as count
+                   case when bool_and(l.count is not null) then sum(l.count)::bigint end as count
               from unnest(?::uuid[], ?::timestamptz[]) as asked (source_id, from_at)
               join loss_record l
                 on l.to_at >= asked.from_at

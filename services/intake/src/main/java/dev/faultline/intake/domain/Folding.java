@@ -52,8 +52,9 @@ public final class Folding<P> {
     if (first == null || last == null) {
       return List.of();
     }
-    Folded<P> folded =
-        new Folded<>(last.repeated(parts.size(), first.receivedAt()), List.copyOf(parts));
+    Instant earliest =
+        first.receivedAt().isBefore(last.receivedAt()) ? first.receivedAt() : last.receivedAt();
+    Folded<P> folded = new Folded<>(last.repeated(parts.size(), earliest), List.copyOf(parts));
     first = null;
     last = null;
     parts.clear();

@@ -232,7 +232,7 @@ class SpoolLane implements AutoCloseable {
               (int) Math.min(left, HEAD + LONGEST),
               left,
               Integer.MAX_VALUE);
-      whole = part.records().isEmpty() ? whole : at + part.wholeEnd();
+      whole = part.wholeEnd() == 0 ? whole : at + part.wholeEnd();
       at += part.read();
     }
     return whole;
@@ -257,12 +257,12 @@ class SpoolLane implements AutoCloseable {
     int at = 0;
     int wholeEnd = 0;
     int bad = -1;
+    int boundary = 0;
     while (at < end && records.size() < most) {
       int length = end - at < HEAD ? 0 : numbers.getInt(at);
       boolean isPlausible = length > 0 && length <= LONGEST;
-      if (isPlausible
-          && length <= end - at - HEAD
-          && numbers.getInt(at + Integer.BYTES) == sum(content, at + HEAD, length)) {
+      boolean isWhole = isPlausible && length <= end - at - HEAD;
+      if (isWhole && numbers.getInt(at + Integer.BYTES) == sum(content, at + HEAD, length)) {
         if (bad >= 0) {
           damaged.add(Arrays.copyOfRange(content, bad, at));
           bad = -1;
@@ -270,11 +270,20 @@ class SpoolLane implements AutoCloseable {
         records.add(Arrays.copyOfRange(content, at + HEAD, at + HEAD + length));
         at += HEAD + length;
         wholeEnd = at;
+        boundary = at;
         continue;
       }
-      boolean isCut = end - at < HEAD || isPlausible && length > end - at - HEAD;
+      boolean isCut = end - at < HEAD || isPlausible && !isWhole;
       if (isCut && !isLast) {
         break;
+      }
+      if (isWhole && at == boundary) {
+        if (bad >= 0) {
+          damaged.add(Arrays.copyOfRange(content, bad, at));
+        }
+        bad = at;
+        boundary = at + HEAD + length;
+        wholeEnd = boundary;
       }
       bad = bad < 0 ? at : bad;
       at++;

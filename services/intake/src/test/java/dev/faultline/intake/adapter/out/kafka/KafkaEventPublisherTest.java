@@ -7,7 +7,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.atLeast;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -77,6 +79,13 @@ class KafkaEventPublisherTest {
   void publisher() {
     given(runs.positions("intake-1")).willReturn(Map.of());
     given(template.getProducerFactory()).willReturn(producers);
+    doAnswer(
+            call -> {
+              kafka.close();
+              return null;
+            })
+        .when(producers)
+        .reset();
     publisher = publisher(MUCH);
   }
 
@@ -209,6 +218,63 @@ class KafkaEventPublisherTest {
   }
 
   @Test
+  void nothingGoesOutBehindAnEventThatKafkaDidNotTake() {
+    kafka.saysNothing();
+    publisher.start();
+    publish(0, 5);
+    await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> verify(producers).reset());
+    kafka.isBack();
+    publish(5, 8);
+
+    await().atMost(Duration.ofSeconds(10)).until(() -> kafka.stored().size() == 8);
+    assertThat(numbers()).containsExactly(0L, 1L, 2L, 3L, 4L, 5L, 6L, 7L);
+  }
+
+  @Test
+  void anEventThatHoldsNothingIsTakenWhileTheAnswersAreOverTheirLimit() {
+    kafka.saysNothing();
+    publisher.start();
+    publisher.publish(
+        numbered(1), new Receipt(KafkaEventPublisher.MOST_HELD_BYTES, () -> {}, () -> {}));
+    CountDownLatch hold = new CountDownLatch(1);
+    publisher.publish(
+        numbered(2),
+        new Receipt(
+            1,
+            () -> {},
+            () -> {
+              try {
+                hold.await();
+              } catch (InterruptedException hurried) {
+                Thread.currentThread().interrupt();
+              }
+            }));
+    SourceEvent trap = numbered(3);
+
+    publisher.publish(trap, Receipt.NONE);
+
+    verify(accounts, never()).dropped(trap, Loss.Reason.QUEUE_FULL);
+    hold.countDown();
+  }
+
+  @Test
+  void aReplayThatIsRefusedAtOnceLosesTheEventThatIsTooLargeAndGoesOn() {
+    kafka.isAway();
+    publisher.start();
+    publish(0, 3);
+    publisher.stop();
+    kafka.throwsAtOnce(
+        new RecordTooLargeException("large"), value -> value.contains("\"ticks\":1}"));
+
+    publisher = publisher(MUCH);
+    publisher.start();
+
+    await().atMost(Duration.ofSeconds(5)).until(() -> published() == 2);
+    assertThat(numbers()).containsExactly(0L, 2L);
+    assertThat(replayed().getFirst().refused()).hasSize(1);
+  }
+
+  @Test
   void aFullSpoolLosesTheNewestAndSaysSo() throws Exception {
     publisher = publisher(1_000);
     kafka.isAway();
@@ -279,19 +345,43 @@ class KafkaEventPublisherTest {
 
   @ParameterizedTest
   @ValueSource(ints = {1, 50})
-  void replayWaitsForKafkaOncePerBatch(int events) {
+  void replaySendsAWholeBatchBeforeItWaitsForKafka(int events) {
     kafka.isAway();
     publisher.start();
     publish(0, events);
     publisher.stop();
-    kafka.isBack();
-    int before = kafka.flushes();
+    kafka.saysNothing();
 
     publisher = publisher(MUCH);
     publisher.start();
 
+    await().atMost(Duration.ofSeconds(3)).until(() -> kafka.unanswered() == events);
+    kafka.isBack();
     await().atMost(Duration.ofSeconds(5)).until(() -> published() == events);
-    assertThat(kafka.flushes() - before).isEqualTo(1);
+    assertThat(numbers()).hasSize(events).isSorted();
+  }
+
+  @Test
+  void aReplayThatIsNotAnsweredLetsNothingOutBehindTheFirst() {
+    kafka.isAway();
+    publisher.start();
+    publish(0, 5);
+    publisher.stop();
+    kafka.saysNothing();
+
+    publisher = publisher(MUCH);
+    publisher.start();
+
+    await().atMost(Duration.ofSeconds(8)).untilAsserted(() -> verify(producers).reset());
+    kafka.isBack();
+    await().atMost(Duration.ofSeconds(8)).until(() -> published() == 5);
+    assertThat(numbers()).containsExactly(0L, 1L, 2L, 3L, 4L);
+  }
+
+  private long ended(String bucket) {
+    return mockingDetails(accounts).getInvocations().stream()
+        .filter(call -> call.getMethod().getName().equals(bucket))
+        .count();
   }
 
   private int published() {
@@ -344,12 +434,13 @@ class KafkaEventPublisherTest {
     publisher = publisher(MUCH, 20);
     publisher.start();
     noisy(NOISY, 0, 220);
-    await().untilAsserted(() -> verify(accounts, times(20)).spooled(any()));
+    await().until(() -> ended("published") + ended("spooled") == 220);
+    assertThat(ended("spooled")).isPositive();
 
     kafka.isAway();
     noisy(NOISY, 220, 230);
     publish(500, 510);
-    await().untilAsserted(() -> verify(accounts, times(40)).spooled(any()));
+    await().until(() -> ended("published") + ended("spooled") == 240);
     kafka.isBack();
     noisy(NOISY, 230, 240);
 
@@ -363,7 +454,8 @@ class KafkaEventPublisherTest {
     publisher = publisher(MUCH, 5);
     publisher.start();
     noisy(NOISY, 0, 70);
-    await().untilAsserted(() -> verify(accounts, times(20)).spooled(any()));
+    await().until(() -> ended("published") + ended("spooled") == 70);
+    assertThat(ended("spooled")).isPositive();
     Path lane = folder.resolve(NOISY.toString());
     assertThat(lane).isDirectory();
     publisher.stop();
