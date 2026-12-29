@@ -14,6 +14,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.testcontainers.containers.Container.ExecResult;
 import org.testcontainers.containers.GenericContainer;
@@ -94,7 +96,18 @@ final class NetSnmp {
       List<String> command = command(retries, seconds);
       command.addAll(List.of("host.docker.internal:" + port, "123456", LINK_DOWN));
       command.addAll(List.of(IF_INDEX, "i", Integer.toString(value)));
-      return CONTAINER.execInContainer(command.toArray(String[]::new)).getExitCode() == 0;
+      return CompletableFuture.supplyAsync(
+              () -> exitCode(command) == 0, task -> Thread.ofVirtual().start(task))
+          .completeOnTimeout(false, (retries + 1L) * seconds + 20, TimeUnit.SECONDS)
+          .get();
+    }
+
+    private static int exitCode(List<String> command) {
+      try {
+        return CONTAINER.execInContainer(command.toArray(String[]::new)).getExitCode();
+      } catch (IOException | InterruptedException broken) {
+        throw new IllegalStateException(broken);
+      }
     }
 
     byte[] addressedTo(String engine) throws Exception {
