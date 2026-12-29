@@ -38,7 +38,12 @@ class InformsIT extends ListenerTest {
 
   private Ours ours() {
     return database
-        .sql("select encode(engine_id, 'hex') as engine, boots from intake_engine")
+        .sql(
+            """
+            select encode(engine_id, 'hex') as engine, boots from intake_engine
+            where instance = ?
+            """)
+        .param(service.getEnvironment().getProperty("faultline.snmp.instance"))
         .query((row, number) -> new Ours(row.getString("engine"), row.getInt("boots")))
         .single();
   }
