@@ -54,7 +54,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        modules: [":platform", ":brokers,:platform-test,:gateway,:simnet,:spikes,:fault", ":intake", ":inventory"]
+        modules: [":platform", ":brokers,:platform-test,:gateway,:simnet,:spikes,:fault", ":inventory"]
+        include:
+          - modules: ":intake"
+            tests: -Dit.test=*IT,!RestartIT,!LossIT,!SpoolIT
+          - modules: ":intake"
+            tests: -Dtest=ArchitectureTest -Dit.test=RestartIT,LossIT,SpoolIT -Djacoco.skip
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -64,9 +69,11 @@ jobs:
         with: { path: ~/.m2, key: "maven-${{ hashFiles('**/pom.xml', '.mvn/**') }}", restore-keys: maven- }
       - run: |
           ./mvnw -q install -am -pl "$MODULES" -DskipTests -DskipITs -Djacoco.skip
-          ./mvnw verify -pl "$MODULES"
+          read -ra tests <<< "$TESTS"
+          ./mvnw verify -pl "$MODULES" "${tests[@]}"
         env:
           MODULES: ${{ matrix.modules }}
+          TESTS: ${{ matrix.tests }}
 
   images:
     needs: build
