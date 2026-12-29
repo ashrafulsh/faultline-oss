@@ -84,6 +84,10 @@ final class NetSnmp {
 
   record Informer(String user, String authPhrase, String privacyPhrase) {
 
+    Informer {
+      assertThat(CONTAINER.isRunning()).as("the device runs before its first message").isTrue();
+    }
+
     Informer(String user) {
       this(user, RegistryTest.AUTH, RegistryTest.PRIVACY);
     }
