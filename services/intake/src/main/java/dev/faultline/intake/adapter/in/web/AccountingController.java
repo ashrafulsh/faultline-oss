@@ -3,11 +3,16 @@ package dev.faultline.intake.adapter.in.web;
 import dev.faultline.intake.adapter.in.web.generated.AccountingApi;
 import dev.faultline.intake.adapter.in.web.generated.AccountingMinute;
 import dev.faultline.intake.adapter.in.web.generated.LossRecord;
+import dev.faultline.intake.adapter.in.web.generated.SilentSource;
 import dev.faultline.intake.adapter.in.web.generated.SourceStatus;
+import dev.faultline.intake.adapter.in.web.generated.SpoolUse;
+import dev.faultline.intake.adapter.in.web.generated.UnownedMessages;
+import dev.faultline.intake.adapter.in.web.generated.UnownedMinute;
 import dev.faultline.intake.application.AccountBook;
 import dev.faultline.intake.application.AccountBook.Line;
 import dev.faultline.intake.application.AccountBook.Lost;
 import dev.faultline.intake.application.SourceStates;
+import dev.faultline.intake.application.SpoolGauge;
 import dev.faultline.intake.domain.SourceState;
 import dev.faultline.platform.identity.Permission;
 import dev.faultline.platform.identity.RequiresPermission;
@@ -29,8 +34,10 @@ class AccountingController implements AccountingApi {
 
   private final AccountBook book;
   private final SourceStates states;
+  private final SpoolGauge spool;
 
-  AccountingController(AccountBook book, SourceStates states) {
+  AccountingController(AccountBook book, SourceStates states, SpoolGauge spool) {
+    this.spool = spool;
     this.book = book;
     this.states = states;
   }
@@ -64,6 +71,34 @@ class AccountingController implements AccountingApi {
             state.lastSeenAt()));
   }
 
+  @Override
+  @RequiresPermission(Permission.ALARM_READ)
+  public ResponseEntity<List<SilentSource>> listSilentSources() {
+    return ResponseEntity.ok(
+        states.silent().stream()
+            .map(
+                one ->
+                    new SilentSource(
+                        one.source(), one.name(), one.element(), one.since(), one.lastSeenAt()))
+            .toList());
+  }
+
+  @Override
+  @RequiresPermission(Permission.QUARANTINE_MANAGE)
+  public ResponseEntity<UnownedMessages> listUnownedMessages(Instant from, Instant to) {
+    checkRange(from, to);
+    SpoolGauge.Use use = spool.use();
+    return ResponseEntity.ok(
+        new UnownedMessages(
+            new SpoolUse(use.bytes(), use.mostBytes(), use.lanes()),
+            book.unowned(from, to).stream()
+                .map(
+                    one ->
+                        new UnownedMinute(
+                            one.minute(), one.unregistered(), one.droppedByTheSystem()))
+                .toList()));
+  }
+
   private static void checkRange(Instant from, Instant to) {
     if (from.isBefore(Instant.EPOCH) || from.isAfter(LATEST)) {
       Problems.refuse(Map.of("from", "must be between the years 1970 and 9999"));
@@ -77,6 +112,7 @@ class AccountingController implements AccountingApi {
     return new LossRecord(
         lost.id(),
         lost.source(),
+        lost.sourceName(),
         LossRecord.ReasonEnum.valueOf(lost.reason().name()),
         lost.from(),
         lost.to(),

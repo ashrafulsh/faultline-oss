@@ -200,6 +200,30 @@ class RunsIT extends RegistryTest {
   }
 
   @Test
+  void onlyThePlatformSeesWhatBelongsToNobodyAndTheDisk() {
+    Instant minute = Instant.parse("2027-01-02T00:00:00Z");
+    accounts.add(
+        AccountingIT.entry(
+            List.of(
+                new AccountMinute(new UUID(0, 0), new UUID(0, 0), minute, 7, 0, 0, 0, 7, 0),
+                new AccountMinute(new UUID(0, 0), new UUID(0, 1), minute, 5, 0, 0, 0, 0, 5))));
+    String path =
+        "/api/intake/v1/unowned-messages?from=" + minute + "&to=" + minute.plusSeconds(60);
+
+    JsonNode seen = platform().get(path).body();
+
+    assertThat(seen.get("minutes"))
+        .singleElement()
+        .satisfies(
+            one -> {
+              assertThat(one.get("unregistered").asLong()).isEqualTo(7);
+              assertThat(one.get("droppedByTheSystem").asLong()).isEqualTo(5);
+            });
+    assertThat(seen.get("spool").get("mostBytes").asLong()).isPositive();
+    refused(admin(operator(false)).get(path), 403, "permission-denied");
+  }
+
+  @Test
   void fiftyLossesTakeAsManyStatementsAsOne() {
     UUID tenant = operator(false);
     List<Loss> fifty =
