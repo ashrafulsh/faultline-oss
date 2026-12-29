@@ -111,7 +111,7 @@ abstract class ListenerTest extends RegistryTest {
 
     private final Map<String, BlockingQueue<ConsumerRecord<String, String>>> perSource =
         new ConcurrentHashMap<>();
-    private final Map<String, Consumer<String>> watchers = new ConcurrentHashMap<>();
+    private static final Map<String, Consumer<String>> WATCHERS = new ConcurrentHashMap<>();
     private final Map<Integer, Long> readTo = new ConcurrentHashMap<>();
 
     @KafkaListener(
@@ -128,7 +128,7 @@ abstract class ListenerTest extends RegistryTest {
       }
       readTo.put(stored.partition(), stored.offset());
       String source = stored.key().substring(stored.key().indexOf(':') + 1);
-      Consumer<String> watcher = watchers.get(source);
+      Consumer<String> watcher = WATCHERS.get(source);
       if (watcher == null) {
         of(source).add(stored);
       } else {
@@ -137,7 +137,7 @@ abstract class ListenerTest extends RegistryTest {
     }
 
     void watch(String source, Consumer<String> watcher) {
-      watchers.put(source, watcher);
+      WATCHERS.put(source, watcher);
     }
 
     public String loginOfFault() {
