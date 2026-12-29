@@ -122,6 +122,10 @@ class Spools {
       return null;
     }
     UUID source = event.sourceId();
+    Spool idle = own.get(source);
+    if (idle != null) {
+      return idle;
+    }
     Spool begun = lane(source, quota(event), () -> false);
     own.put(source, begun);
     LOG.warn("source {} sends more than its share, its events wait on the disk", source);

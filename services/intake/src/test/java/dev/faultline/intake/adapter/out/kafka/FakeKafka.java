@@ -26,6 +26,7 @@ class FakeKafka {
   private RuntimeException failure = new TimeoutException("away");
   private boolean isSilent;
   private boolean isThrown;
+  private boolean isClosed;
 
   FakeKafka() {
     when(template.send(ArgumentMatchers.<ProducerRecord<String, String>>any()))
@@ -40,6 +41,10 @@ class FakeKafka {
   }
 
   private synchronized CompletableFuture<SendResult<String, String>> take(String value) {
+    if (isClosed) {
+      isClosed = false;
+      throw new IllegalStateException("the producer has been closed");
+    }
     if (isSilent) {
       CompletableFuture<SendResult<String, String>> later = new CompletableFuture<>();
       unanswered.add(new Unanswered(value, later));
@@ -98,6 +103,10 @@ class FakeKafka {
   synchronized void throwsAtOnce(RuntimeException why, Predicate<String> which) {
     refuses(why, which);
     isThrown = true;
+  }
+
+  synchronized void isClosedForOneEvent() {
+    isClosed = true;
   }
 
   synchronized void saysNothing() {

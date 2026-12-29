@@ -474,6 +474,52 @@ class KafkaEventPublisherTest {
   }
 
   @Test
+  void aLaneThatWasEmptyBeforeTheRestartIsDeletedAfterIt() {
+    publisher = publisher(MUCH, 5);
+    publisher.start();
+    noisy(NOISY, 0, 60);
+    await().atMost(Duration.ofSeconds(10)).until(() -> kafka.stored().size() == 60);
+    await().until(() -> ended("published") + ended("spooled") == 60);
+    publisher.stop();
+    Path lane = folder.resolve(NOISY.toString());
+    assertThat(lane).isDirectory();
+
+    Map<String, SpoolPosition> stored = Map.of(NOISY.toString(), positionOf(NOISY.toString()));
+    given(runs.positions("intake-1")).willReturn(stored);
+    publisher = publisher(MUCH, 5);
+    publisher.start();
+
+    await().atMost(Duration.ofSeconds(8)).untilAsserted(() -> assertThat(lane).doesNotExist());
+    assertThat(kafka.stored()).hasSize(60);
+  }
+
+  @Test
+  void aLaneThatCannotBeOpenedCostsOnlyTheEventsOfItsSource() throws IOException {
+    Files.writeString(folder.resolve(NOISY.toString()), "in the way");
+    publisher = publisher(MUCH, 5);
+    publisher.start();
+
+    noisy(NOISY, 0, 70);
+    publish(500, 505);
+
+    await().untilAsserted(() -> assertThat(numbers()).contains(500L, 501L, 502L, 503L, 504L));
+    verify(accounts, atLeast(15)).dropped(any(), eq(Loss.Reason.SPOOL_FULL));
+    assertThat(ended("published") + ended("dropped")).isEqualTo(75);
+  }
+
+  @Test
+  void aProducerThatIsClosedMeanwhileStopsNothing() {
+    publisher.start();
+    publish(0, 2);
+    await().until(() -> kafka.stored().size() == 2);
+    kafka.isClosedForOneEvent();
+    publish(2, 6);
+
+    await().atMost(Duration.ofSeconds(10)).until(() -> kafka.stored().size() == 6);
+    assertThat(numbers()).containsExactly(0L, 1L, 2L, 3L, 4L, 5L);
+  }
+
+  @Test
   void theThirtyThirdNoisySourceLosesWhatIsAboveItsShare() {
     publisher = publisher(MUCH, 1);
     publisher.start();

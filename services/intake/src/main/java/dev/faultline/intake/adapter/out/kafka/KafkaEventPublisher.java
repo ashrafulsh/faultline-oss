@@ -10,6 +10,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayDeque;
@@ -167,7 +168,11 @@ class KafkaEventPublisher implements EventPublisher, SmartLifecycle {
 
   private void send() {
     while (!waiting.isOver()) {
-      takeNext();
+      try {
+        takeNext();
+      } catch (RuntimeException broken) {
+        LOG.error("an event did not get an end", broken);
+      }
     }
     if (!isSpooling) {
       beginSpooling();
@@ -206,13 +211,19 @@ class KafkaEventPublisher implements EventPublisher, SmartLifecycle {
       sent++;
       flights.addLast(new Flight(next, handOver(next), System.nanoTime()));
     } else {
-      delay(own, next);
+      delay(next);
     }
   }
 
-  private void delay(@Nullable Spool own, Waiting next) {
+  private void delay(Waiting next) {
     long before = sent;
-    Spool lane = own == null ? spools.begin(next.event()) : own;
+    Spool lane;
+    try {
+      lane = spools.begin(next.event());
+    } catch (UncheckedIOException noRoom) {
+      lost(next.event(), next.receipt(), Loss.Reason.SPOOL_FULL, reason(noRoom));
+      return;
+    }
     if (lane == null) {
       lost(
           next.event(),
@@ -266,7 +277,7 @@ class KafkaEventPublisher implements EventPublisher, SmartLifecycle {
                 }
                 return refused(next, failure);
               });
-    } catch (KafkaException outage) {
+    } catch (KafkaException | IllegalStateException outage) {
       return CompletableFuture.completedFuture(refused(next, outage));
     }
   }
