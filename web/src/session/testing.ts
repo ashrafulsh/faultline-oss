@@ -7,6 +7,8 @@ export const MIRA = {
   endsInSeconds: 28_800,
 }
 
+const LOSSES = '/api/intake/v1/losses?'
+
 export function answer(status: number, content: unknown) {
   if (status === 204) return Promise.resolve(new Response(null, { status }))
   const type = status < 400 ? 'application/json' : 'application/problem+json'
@@ -14,5 +16,8 @@ export function answer(status: number, content: unknown) {
 }
 
 export function signedIn(rest: typeof fetch, session: object = MIRA): typeof fetch {
-  return (url, options) => (url === '/api/session' ? answer(200, session) : rest(url, options))
+  return (url, options) => {
+    if (url === '/api/session') return answer(200, session)
+    return String(url).startsWith(LOSSES) ? answer(200, []) : rest(url, options)
+  }
 }

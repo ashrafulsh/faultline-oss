@@ -2,6 +2,7 @@ import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@ta
 import { useEffect, useState, type ComponentType } from 'react'
 import { Navigate, Outlet, RouterProvider, useRouteError, type createBrowserRouter, type RouteObject } from 'react-router'
 import { RequestFailed, SIGNED_OUT } from './api/request'
+import { LossStrip } from './intake/LossStrip'
 import { Account } from './session/Account'
 import type { Permission } from './session/permissions'
 import { SESSION, useSession, useSessionAnswer, whenAnotherPageChangesIt, whoIs, type Session } from './session/session'
@@ -14,6 +15,7 @@ interface Page {
   to: string
   label: string
   permission: Permission
+  or?: Permission
   load: () => Promise<ComponentType>
 }
 
@@ -32,6 +34,7 @@ const AREAS: { label: string; pages: Page[] }[] = [
     label: 'Administration',
     pages: [
       { to: '/admin/tenants', label: 'Operators', permission: 'tenant:manage', load: async () => (await import('./tenants/TenantsPage')).TenantsPage },
+      { to: '/admin/intake', label: 'Intake', permission: 'alarm:read', or: 'quarantine:manage', load: async () => (await import('./intake/IntakePage')).IntakePage },
       { to: '/admin/quarantine', label: 'Quarantine', permission: 'quarantine:manage', load: async () => (await import('./quarantine/QuarantinePage')).QuarantinePage },
       { to: '/admin/sources', label: 'Event sources', permission: 'source:manage', load: async () => (await import('./sources/SourcesPage')).SourcesPage },
       { to: '/admin/credentials', label: 'Credentials', permission: 'credential:manage', load: async () => (await import('./credentials/CredentialsPage')).CredentialsPage },
@@ -48,14 +51,22 @@ const gallery: RouteObject[] =
 
 function useAreas() {
   const { permissions } = useSession()
-  return AREAS.map(({ label, pages }) => ({ label, pages: pages.filter((page) => permissions.includes(page.permission)) })).filter(({ pages }) => pages.length > 0)
+  return AREAS.map(({ label, pages }) => ({ label, pages: pages.filter((page) => permissions.includes(page.permission) || (page.or && permissions.includes(page.or))) })).filter(({ pages }) => pages.length > 0)
 }
 
 function Frame() {
   const session = useSession()
   const { refetch, error } = useSessionAnswer()
   return (
-    <AppFrame areas={useAreas()} account={<Account session={session} />} notice={error && isSignedOut(error) ? null : <SessionEnds session={session} onRenew={refetch} />}>
+    <AppFrame areas={useAreas()} account={<Account session={session} />} notice={
+        error && isSignedOut(error) ? null : (
+          <>
+            {session.permissions.includes('alarm:read') ? <LossStrip /> : null}
+            <SessionEnds session={session} onRenew={refetch} />
+          </>
+        )
+      }
+    >
       <Outlet />
     </AppFrame>
   )
@@ -114,13 +125,13 @@ export const routes: RouteObject[] = [
         children: [
           { path: '/', element: <FirstPage /> },
           { path: '/index.html', element: <Navigate to="/" replace /> },
-          ...PAGES.map(({ to, permission, load }) => ({
+          ...PAGES.map(({ to, permission, or, load }) => ({
             path: to,
             lazy: async () => {
               const Page = await load()
               return {
                 element: (
-                  <Needs permission={permission}>
+                  <Needs permission={permission} or={or}>
                     <Page />
                   </Needs>
                 ),

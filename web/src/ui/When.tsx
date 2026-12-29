@@ -32,3 +32,15 @@ export function When({ at, plain = false }: { at: string; plain?: boolean }) {
     </Tooltip>
   )
 }
+
+export function ClockTime({ at }: { at: string }) {
+  const { zone } = useSettings()
+  const time = new Date(at)
+  const shown = (options: Intl.DateTimeFormatOptions, moment = time) => new Intl.DateTimeFormat('sv-SE', { ...options, timeZone: zone }).format(moment)
+  const isToday = shown(DAY) === shown(DAY, new Date())
+  return (
+    <time className="fl-figures" dateTime={at}>
+      {shown(isToday ? { hour: '2-digit', minute: '2-digit', second: '2-digit' } : TIME)}
+    </time>
+  )
+}

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { seriousFindings } from './axe.ts'
 
-const PARTS = ['alarms', 'difficult-rows', 'table-states', 'wide-table', 'places', 'map', 'files', 'states', 'form', 'values', 'actions']
+const PARTS = ['alarms', 'difficult-rows', 'table-states', 'wide-table', 'places', 'map', 'files', 'states', 'form', 'values', 'actions', 'charts']
 const WIDTHS = [1440, 1280, 768, 390]
 const PICTURED = [1440, 390]
 
@@ -50,7 +50,7 @@ for (const part of PARTS) {
   }
 }
 
-for (const part of ['alarms', 'states', 'form', 'values']) {
+for (const part of ['alarms', 'states', 'form', 'values', 'charts']) {
   test(`${part} in light colours`, async ({ page }) => {
     await open(page, part)
     await page.getByRole('button', { name: 'Light colours' }).click()

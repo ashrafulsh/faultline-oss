@@ -61,8 +61,9 @@ export function SignedIn({ children }: { children: ReactNode }) {
   )
 }
 
-export function Needs({ permission, children }: { permission: Permission; children: ReactNode }) {
-  if (useSession().permissions.includes(permission)) return children
+export function Needs({ permission, or, children }: { permission: Permission; or?: Permission | undefined; children: ReactNode }) {
+  const { permissions } = useSession()
+  if (permissions.includes(permission) || (or && permissions.includes(or))) return children
   return (
     <>
       <PageHeader title="No access" />
