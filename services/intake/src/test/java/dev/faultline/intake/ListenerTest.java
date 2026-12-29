@@ -18,6 +18,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.common.config.SaslConfigs;
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -37,6 +38,11 @@ abstract class ListenerTest extends RegistryTest {
   @Autowired TrapListener listener;
   @Autowired Records records;
   @Autowired MeterRegistry metrics;
+
+  @BeforeEach
+  void readOnlyWhatThisTestSends() {
+    records.startAfresh();
+  }
 
   String source(Calls admin, Map<String, Object> profile, String engine) {
     String login = admin.made(Calls.PROFILES, profile).get("id").asString();
@@ -109,10 +115,27 @@ abstract class ListenerTest extends RegistryTest {
 
   static class Records {
 
+    private static volatile Records reading;
+
     private final Map<String, BlockingQueue<ConsumerRecord<String, String>>> perSource =
         new ConcurrentHashMap<>();
-    private static final Map<String, Consumer<String>> WATCHERS = new ConcurrentHashMap<>();
+    private final Map<String, Consumer<String>> watchers = new ConcurrentHashMap<>();
     private final Map<Integer, Long> readTo = new ConcurrentHashMap<>();
+    private volatile long since;
+
+    void startAfresh() {
+      since = System.currentTimeMillis();
+      if (reading != null) {
+        reading.forget();
+      }
+      forget();
+      reading = this;
+    }
+
+    private void forget() {
+      perSource.clear();
+      watchers.clear();
+    }
 
     @KafkaListener(
         topicPartitions =
@@ -127,8 +150,11 @@ abstract class ListenerTest extends RegistryTest {
         return;
       }
       readTo.put(stored.partition(), stored.offset());
+      if (reading != this || stored.timestamp() < since) {
+        return;
+      }
       String source = stored.key().substring(stored.key().indexOf(':') + 1);
-      Consumer<String> watcher = WATCHERS.get(source);
+      Consumer<String> watcher = watchers.get(source);
       if (watcher == null) {
         of(source).add(stored);
       } else {
@@ -137,7 +163,7 @@ abstract class ListenerTest extends RegistryTest {
     }
 
     void watch(String source, Consumer<String> watcher) {
-      WATCHERS.put(source, watcher);
+      watchers.put(source, watcher);
     }
 
     public String loginOfFault() {
