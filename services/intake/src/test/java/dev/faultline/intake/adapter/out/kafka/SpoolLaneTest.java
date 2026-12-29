@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import dev.faultline.intake.adapter.out.kafka.SpoolLane.Batch;
 import dev.faultline.intake.application.SpoolPosition;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -63,6 +64,11 @@ class SpoolLaneTest {
       lane.removeBefore(half);
 
       assertThat(lane.bytes()).isLessThan(before);
+      long onTheDisk = 0;
+      for (Path file : files()) {
+        onTheDisk += Files.size(file);
+      }
+      assertThat(onTheDisk).isEqualTo(lane.bytes());
       assertThat(all(lane, half)).isEqualTo(events.subList(100, 200));
     }
   }
@@ -277,6 +283,31 @@ class SpoolLaneTest {
 
       isBroken[0] = false;
       assertThat(lane.bytes()).isEqualTo(before);
+      append(lane, List.of("later"));
+      assertThat(all(lane, SpoolPosition.START)).containsExactly("first", "later");
+    }
+  }
+
+  @Test
+  void anEventThatWasWrittenInPartLeavesNothingBehind() throws IOException {
+    boolean[] isFull = {false};
+    try (SpoolLane lane =
+        new SpoolLane(folder, MANY, MANY, SpoolPosition.START) {
+          @Override
+          void write(FileChannel file, ByteBuffer record) throws IOException {
+            if (isFull[0]) {
+              super.write(file, record.limit(record.limit() / 2));
+              throw new IOException("no space left");
+            }
+            super.write(file, record);
+          }
+        }) {
+      append(lane, List.of("first"));
+      isFull[0] = true;
+
+      assertThatThrownBy(() -> lane.append(bytes("does not fit"))).isInstanceOf(IOException.class);
+
+      isFull[0] = false;
       append(lane, List.of("later"));
       assertThat(all(lane, SpoolPosition.START)).containsExactly("first", "later");
     }
