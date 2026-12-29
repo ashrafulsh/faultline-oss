@@ -450,6 +450,27 @@ class KafkaEventPublisherTest {
   }
 
   @Test
+  void aLaneWaitsUntilKafkaHasAnsweredWhatItsSourceSentBefore() {
+    publisher = publisher(MUCH, 20);
+    publisher.start();
+    kafka.saysNothing();
+
+    noisy(NOISY, 0, 210);
+    await()
+        .pollInterval(Duration.ofMillis(10))
+        .until(() -> ended("spooled") > 0 && kafka.unanswered() + ended("spooled") == 210);
+    int sentBefore = kafka.unanswered();
+
+    await()
+        .during(Duration.ofMillis(700))
+        .atMost(Duration.ofMillis(1_200))
+        .until(() -> kafka.unanswered() == sentBefore);
+    kafka.isBack();
+    await().until(() -> kafka.stored().size() == 210);
+    assertThat(numbers()).containsExactlyElementsOf(LongStream.range(0, 210).boxed().toList());
+  }
+
+  @Test
   void theLaneOfANoisySourceGoesOnAfterARestartAndIsDeletedWhenItIsStored() {
     publisher = publisher(MUCH, 5);
     publisher.start();
