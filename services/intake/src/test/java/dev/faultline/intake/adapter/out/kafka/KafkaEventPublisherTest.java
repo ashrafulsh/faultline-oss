@@ -101,6 +101,10 @@ class KafkaEventPublisherTest {
   }
 
   private KafkaEventPublisher publisher(long mostBytes, int perSecond) {
+    return publisher(mostBytes, perSecond, perSecond);
+  }
+
+  private KafkaEventPublisher publisher(long mostBytes, int perSecond, int vesPerSecond) {
     IntakeCounts counts = mock(IntakeCounts.class);
     SimpleMeterRegistry metrics = new SimpleMeterRegistry();
     return new KafkaEventPublisher(
@@ -117,7 +121,7 @@ class KafkaEventPublisherTest {
             folder,
             mostBytes,
             perSecond,
-            perSecond),
+            vesPerSecond),
         new LossReport(Clock.systemUTC()),
         counts,
         accounts,
@@ -450,6 +454,22 @@ class KafkaEventPublisherTest {
   }
 
   @Test
+  void aSenderOfVesHasItsOwnSmallerShare() {
+    publisher = publisher(MUCH, 20, 2);
+    publisher.start();
+    UUID ves = UUID.randomUUID();
+
+    noisy(NOISY, 0, 50);
+    LongStream.range(100, 150)
+        .forEach(i -> publisher.publish(numbered(ves, i, SourceChannel.VES), Receipt.NONE));
+    await().until(() -> ended("published") + ended("spooled") >= 100);
+
+    ArgumentCaptor<SourceEvent> waiting = ArgumentCaptor.captor();
+    verify(accounts, atLeast(25)).spooled(waiting.capture());
+    assertThat(waiting.getAllValues()).extracting(SourceEvent::sourceId).containsOnly(ves);
+  }
+
+  @Test
   void aLaneWaitsUntilKafkaHasAnsweredWhatItsSourceSentBefore() {
     publisher = publisher(MUCH, 20);
     publisher.start();
@@ -609,13 +629,17 @@ class KafkaEventPublisherTest {
   }
 
   private static SourceEvent numbered(UUID source, long number) {
+    return numbered(source, number, SourceChannel.SNMP_INFORM);
+  }
+
+  private static SourceEvent numbered(UUID source, long number, SourceChannel channel) {
     return new SourceEvent(
         UUID.randomUUID(),
         UUID.randomUUID(),
         source,
         null,
         Trust.HIGH,
-        SourceChannel.SNMP_INFORM,
+        channel,
         Instant.EPOCH,
         null,
         new SourceSeq(null, number, null, null),
