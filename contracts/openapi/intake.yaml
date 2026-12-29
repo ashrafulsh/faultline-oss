@@ -814,10 +814,11 @@ components:
         lanes: { type: integer, format: int32, description: Devices that send more than their share and wait in a lane of their own }
     UnownedMinute:
       type: object
-      required: [minute, unregistered, droppedByTheSystem]
+      required: [minute, unregistered, damaged, droppedByTheSystem]
       properties:
         minute: { type: string, format: date-time }
         unregistered: { type: integer, format: int64, description: Messages of senders that nobody registered }
+        damaged: { type: integer, format: int64, description: Events that were damaged on the disk so that nobody can read whose they are }
         droppedByTheSystem: { type: integer, format: int64, description: Datagrams that the system threw away before anybody read them }
     SourceStatus:
       type: object

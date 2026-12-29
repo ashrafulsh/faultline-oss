@@ -783,6 +783,10 @@ section :is(.fl-table-tools, .fl-bones-rows .ant-skeleton) {
 .fl-ink-danger {
   background: var(--fl-danger);
 }
+.fl-unsure {
+  outline: 1px dashed var(--fl-muted);
+  outline-offset: -1px;
+}
 .fl-verdict {
   font-size: var(--fl-text-title);
   font-weight: 600;

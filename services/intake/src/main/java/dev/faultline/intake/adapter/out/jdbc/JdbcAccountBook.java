@@ -62,20 +62,24 @@ class JdbcAccountBook implements AccountBook {
     return platform
         .sql(
             """
-            select minute, sum(rejected) as unregistered, sum(dropped) as dropped
+            select minute, sum(rejected) as unregistered,
+                   sum(dropped) filter (where source_id = :nobody) as damaged,
+                   sum(dropped) filter (where source_id = :socket) as thrown
               from intake_account_minute
-             where minute >= :from and minute < :to and source_id = any(:nobody)
+             where minute >= :from and minute < :to and source_id in (:nobody, :socket)
              group by minute order by minute limit 1440
             """)
         .param("from", Timestamp.from(from))
         .param("to", Timestamp.from(to))
-        .param("nobody", new UUID[] {Accounts.NOBODY, Accounts.SOCKET})
+        .param("nobody", Accounts.NOBODY)
+        .param("socket", Accounts.SOCKET)
         .query(
             (row, number) ->
                 new Unowned(
                     Rows.moment(row, "minute"),
                     row.getLong("unregistered"),
-                    row.getLong("dropped")))
+                    row.getLong("damaged"),
+                    row.getLong("thrown")))
         .list();
   }
 

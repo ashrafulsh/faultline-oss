@@ -102,13 +102,44 @@ test('another time is read again and stays in the address', async () => {
 })
 
 test('the platform administrator sees what belongs to nobody and the disk, and no losses of an operator', async () => {
-  intake({ unowned: { spool: { bytes: 268_435_456, mostBytes: 1_073_741_824, lanes: 1 }, minutes: [{ minute: before(120), unregistered: 40, droppedByTheSystem: 7 }] } })
+  intake({ unowned: { spool: { bytes: 268_435_456, mostBytes: 1_073_741_824, lanes: 1 }, minutes: [{ minute: before(120), unregistered: 40, damaged: 2, droppedByTheSystem: 7 }] } })
   open('/admin/intake', ['quarantine:manage'])
 
   expect((await screen.findByRole('meter', { name: 'Disk for waiting events' })).getAttribute('aria-valuetext')).toBe('256 MiB of 1,024 MiB used')
   expect(screen.getByText(/The system threw/).textContent).toContain('7 messages away in the last hour')
   expect(screen.getByText(/more than its share/).textContent).toContain('1 device sends')
   expect(asked('/losses')).toEqual([])
+})
+
+test('a time in which nobody listened is not called quiet', async () => {
+  intake({ losses: [{ ...LOSS, sourceId: null, sourceName: null, count: null, reason: 'RESTART_GAP' }] })
+  open('/admin/intake')
+  const chart = within(await screen.findByRole('figure', { name: 'Messages by what became of them' }))
+
+  await waitFor(() => {
+    expect(chart.getByText('Events may be missing')).toBeTruthy()
+  })
+  expect(screen.queryByText('No device sent anything in this time')).toBeNull()
+  await userEvent.click(chart.getByRole('button', { name: 'Show as table' }))
+  expect(within(chart.getByRole('table')).getAllByText('Events may be missing').length).toBeGreaterThan(0)
+})
+
+test('a list of losses that was cut and several restarts are not told as exact', async () => {
+  const many = Array.from({ length: 998 }, (_, place): LossRecord => ({ ...LOSS, id: `m${String(place)}`, count: 1 }))
+  const gap: LossRecord = { ...LOSS, sourceId: null, sourceName: null, count: null, reason: 'RESTART_GAP' }
+  intake({ losses: [...many, { ...gap, id: 'g1' }, { ...gap, id: 'g2', from: before(1200), to: before(1190) }] })
+  open('/elsewhere')
+
+  const said = (await screen.findByRole('link', { name: 'See details' })).parentElement?.textContent ?? ''
+  expect(said).toContain('At least 998 events from at least 1 source were lost between ')
+  expect(said).toContain('Faultline did not listen 2 times')
+})
+
+test('when the losses cannot be read the strip says so', async () => {
+  server.mockImplementation(() => answer(422, { detail: 'Not now.' }))
+  open('/elsewhere')
+
+  expect(await screen.findByText('Faultline cannot say at the moment whether events were lost.')).toBeTruthy()
 })
 
 test('a failure is shown with a way to try again', async () => {

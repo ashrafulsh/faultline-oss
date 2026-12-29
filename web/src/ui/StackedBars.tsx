@@ -13,6 +13,7 @@ export interface Series {
 export interface Bar {
   at: string
   values: Record<string, number>
+  isUnsure?: boolean
 }
 
 interface StackedBarsProps {
@@ -25,6 +26,7 @@ interface StackedBarsProps {
 
 const MINUTE = 60_000
 const HALF = 0.5
+const UNSURE = 'Events may be missing'
 
 export function roundTop(highest: number) {
   if (highest <= 2) return 2
@@ -41,20 +43,26 @@ export function StackedBars({ label, series, bars, minutes, alarming }: StackedB
   const [pointed, setPointed] = useState<string>()
   const [asTable, setAsTable] = useState(false)
   const clock = (at: number) => new Intl.DateTimeFormat('sv-SE', { timeZone: zone, hour: '2-digit', minute: '2-digit' }).format(at)
-  const spanOf = ({ at }: Bar) => `${clock(Date.parse(at))} to ${clock(Date.parse(at) + minutes * MINUTE)}`
+  const day = (at: number) => new Intl.DateTimeFormat('sv-SE', { timeZone: zone, dateStyle: 'short' }).format(at)
+  const spanOf = (from: Bar, to: Bar) => {
+    const [begin, end] = [Date.parse(from.at), Date.parse(to.at) + minutes * MINUTE]
+    return day(begin) === day(end) ? `${clock(begin)} to ${clock(end)}` : `${day(begin)} ${clock(begin)} to ${day(end)} ${clock(end)}`
+  }
   const one = bars.find(({ at }) => at === pointed)
   const [first, last] = [bars[0], bars.at(-1)]
   if (!first || !last) return null
+  const isAnyUnsure = bars.some(({ isUnsure }) => isUnsure)
   const top = roundTop(Math.max(...bars.map((bar) => totalOf(bar, series))))
   const amountOf = (name: string) => (one ? [one] : bars).reduce((total, { values }) => total + (values[name] ?? 0), 0)
   const columns: Column<Bar>[] = [
     { name: 'at', title: 'From', type: 'time', width: 210, value: ({ at }) => at },
     ...series.map(({ name, title }): Column<Bar> => ({ name, title, type: 'amount', width: 160, value: ({ values }) => values[name] })),
+    ...(isAnyUnsure ? [{ name: 'unsure', title: 'Counts', type: 'text', width: 200, value: ({ isUnsure }) => (isUnsure ? UNSURE : 'Complete') } satisfies Column<Bar>] : []),
   ]
   return (
     <figure className="fl-chart" aria-label={label}>
       <div className="fl-chart-head">
-        <figcaption>{one ? spanOf(one) : `${clock(Date.parse(first.at))} to ${clock(Date.parse(last.at) + minutes * MINUTE)}, all together`}</figcaption>
+        <figcaption>{one ? `${spanOf(one, one)}${one.isUnsure ? `, ${UNSURE.toLowerCase()}` : ''}` : `${spanOf(first, last)}, all together`}</figcaption>
         <Button
           type="link"
           onClick={() => {
@@ -71,6 +79,12 @@ export function StackedBars({ label, series, bars, minutes, alarming }: StackedB
             {title} <strong className="fl-figures">{showAmount(amountOf(name), locale)}</strong>
           </li>
         ))}
+        {isAnyUnsure ? (
+          <li>
+            <span className="fl-swatch fl-unsure" aria-hidden />
+            {UNSURE}
+          </li>
+        ) : null}
       </ul>
       {asTable ? (
         <DataTable
@@ -98,7 +112,7 @@ export function StackedBars({ label, series, bars, minutes, alarming }: StackedB
             {bars.map((bar) => (
               <div
                 key={bar.at}
-                className={`fl-bar${bar.at === pointed ? ' fl-pointed' : ''}${(bar.values[alarming] ?? 0) > 0 ? ' fl-marked' : ''}`}
+                className={`fl-bar${bar.at === pointed ? ' fl-pointed' : ''}${(bar.values[alarming] ?? 0) > 0 ? ' fl-marked' : ''}${bar.isUnsure ? ' fl-unsure' : ''}`}
                 onPointerEnter={() => {
                   setPointed(bar.at)
                 }}

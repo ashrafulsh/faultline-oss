@@ -29,7 +29,7 @@ public interface AccountBook {
 
   List<Line> perMinute(Instant from, Instant to, @Nullable UUID source);
 
-  record Unowned(Instant minute, long unregistered, long droppedByTheSystem) {}
+  record Unowned(Instant minute, long unregistered, long damaged, long droppedByTheSystem) {}
 
   List<Unowned> unowned(Instant from, Instant to);
 

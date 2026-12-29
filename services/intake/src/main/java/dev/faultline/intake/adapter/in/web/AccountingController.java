@@ -97,7 +97,10 @@ class AccountingController implements AccountingApi {
                 .map(
                     one ->
                         new UnownedMinute(
-                            one.minute(), one.unregistered(), one.droppedByTheSystem()))
+                            one.minute(),
+                            one.unregistered(),
+                            one.damaged(),
+                            one.droppedByTheSystem()))
                 .toList()));
   }
 

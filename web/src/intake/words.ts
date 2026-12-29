@@ -21,6 +21,7 @@ export const BUCKETS: Series[] = [
 
 export const NOBODYS: Series[] = [
   { name: 'unregistered', title: 'From unknown senders', ink: 'edge' },
+  { name: 'damaged', title: 'Damaged on the disk', ink: 'warn' },
   { name: 'droppedByTheSystem', title: 'Thrown away by the system', ink: 'danger' },
 ]
 
@@ -40,18 +41,33 @@ export function spanOf({ hours, minutes }: Range, now: number) {
   return { from: new Date(to - hours * 60 * MINUTE).toISOString(), to: new Date(to).toISOString() }
 }
 
-export function barsOf(lines: (AccountingMinute | UnownedMinute)[], series: Series[], { from, to }: { from: string; to: string }, minutes: number): Bar[] {
+interface Span {
+  from: string
+  to: string
+}
+
+export function barsOf(lines: (AccountingMinute | UnownedMinute)[], series: Series[], { from, to }: Span, minutes: number, gaps: Span[] = []): Bar[] {
   const step = minutes * MINUTE
   const start = Date.parse(from)
-  const bars = Array.from({ length: (Date.parse(to) - start) / step }, (_, place): Bar => ({ at: new Date(start + place * step).toISOString(), values: {} }))
+  const bars = Array.from({ length: (Date.parse(to) - start) / step }, (_, place): Bar => {
+    const at = start + place * step
+    return { at: new Date(at).toISOString(), values: {}, isUnsure: gaps.some((gap) => Date.parse(gap.from) < at + step && Date.parse(gap.to) >= at) }
+  })
   for (const line of lines) {
     const bar = bars[Math.floor((Date.parse(line.minute) - start) / step)]
     const counts: Record<string, unknown> = { ...line }
+    if (bar && counts.gap === true) bar.isUnsure = true
     for (const { name } of bar ? series : []) {
       if (bar) bar.values[name] = (bar.values[name] ?? 0) + Number(counts[name])
     }
   }
   return bars
+}
+
+export const MOST_LOSSES = 1_000
+
+export function gapsOf(losses: LossRecord[]) {
+  return losses.filter(({ reason }) => reason === 'RESTART_GAP')
 }
 
 export function sumUp(losses: LossRecord[]) {
@@ -61,12 +77,14 @@ export function sumUp(losses: LossRecord[]) {
     count: counted.reduce((total, { count }) => total + (count ?? 0), 0),
     sources,
     span: spanning(counted),
-    gap: spanning(losses.filter(({ reason }) => reason === 'RESTART_GAP')),
+    gap: spanning(gapsOf(losses)),
+    gaps: gapsOf(losses).length,
+    isCut: losses.length >= MOST_LOSSES,
     isUnowned: losses.some(({ reason }) => reason === 'SOCKET_DROP'),
   }
 }
 
-function spanning(losses: LossRecord[]) {
+function spanning(losses: Span[]) {
   if (losses.length === 0) return undefined
   const sorted = (moments: string[]) => moments.toSorted((one, other) => Date.parse(one) - Date.parse(other))
   return { from: sorted(losses.map(({ from }) => from))[0] ?? '', to: sorted(losses.map(({ to }) => to)).at(-1) ?? '' }

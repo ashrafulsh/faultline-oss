@@ -2,8 +2,8 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { listAccounting, listLosses, listUnownedMessages, useListSilentSources, type LossRecord, type SilentSource, type UnownedMessages } from '../../target/generated/intake'
 import { useSession } from '../session/session'
-import { Amount, asFailure, DataTable, FilterBar, Gauge, PageHeader, StackedBars, StateView, useAddress, type Bar, type Column, type Filter, type Series } from '../ui'
-import { barsOf, BUCKETS, NOBODYS, RANGES, REASONS, spanOf, sumUp, type Range } from './words'
+import { Amount, asFailure, ClockTime, DataTable, FilterBar, Gauge, PageHeader, StackedBars, StateView, useAddress, type Bar, type Column, type Filter, type Series } from '../ui'
+import { barsOf, BUCKETS, gapsOf, NOBODYS, RANGES, REASONS, spanOf, sumUp, type Range } from './words'
 
 const BETWEEN_READS = 10_000
 const MEBIBYTE = 1024 * 1024
@@ -59,7 +59,7 @@ function Chart({ answer, series, alarming, empty }: { answer: { data: Shown | un
   return (
     <>
       {error ? <StateView kind="old" since={new Date(dataUpdatedAt).toISOString()} failure={asFailure(error)} onRetry={refetch} /> : null}
-      {data.bars.every(({ values }) => Object.values(values).every((value) => value === 0)) ? (
+      {data.bars.every(({ values, isUnsure }) => !isUnsure && Object.values(values).every((value) => value === 0)) ? (
         <StateView kind="empty" title={empty} />
       ) : (
         <StackedBars label="Messages by what became of them" series={series} bars={data.bars} minutes={data.minutes} alarming={alarming} />
@@ -69,10 +69,11 @@ function Chart({ answer, series, alarming, empty }: { answer: { data: Shown | un
 }
 
 function verdictOf(losses: LossRecord[], said: string) {
-  const { count, span, gap, isUnowned } = sumUp(losses)
+  const { count, span, gap, isUnowned, isCut } = sumUp(losses)
   if (span && count > 0) {
     return (
       <span className="fl-danger">
+        {isCut ? 'At least ' : ''}
         <Amount value={count} /> {count === 1 ? 'event was' : 'events were'} lost in the {said}.{gap || isUnowned ? ' More may be missing.' : ''}
       </span>
     )
@@ -88,21 +89,30 @@ function OfTheOperator({ range }: { range: Range }) {
   const waiting = counts.data?.content.reduce((total, { spooled }) => total + spooled, 0) ?? 0
   return (
     <>
-      {losses.data ? <p className="fl-verdict">{verdictOf(losses.data.content, losses.data.said)}</p> : null}
+      {losses.data ? (
+        <p className="fl-verdict">
+          {losses.error ? (
+            <>
+              Known at <ClockTime at={new Date(losses.dataUpdatedAt).toISOString()} />:{' '}
+            </>
+          ) : null}
+          {verdictOf(losses.data.content, losses.data.said)}
+        </p>
+      ) : null}
       {waiting > 0 ? (
         <p>
-          <Amount value={waiting} /> {waiting === 1 ? 'event waits' : 'events wait'} on the disk until Kafka takes {waiting === 1 ? 'it' : 'them'}. Nothing of this is lost.
+          <Amount value={waiting} /> {waiting === 1 ? 'event' : 'events'} of the {counts.data?.said} {waiting === 1 ? 'waits' : 'wait'} on the disk until Kafka takes {waiting === 1 ? 'it' : 'them'}. Nothing of this is lost.
         </p>
       ) : null}
       <Part title="What became of the messages">
         <Chart
-          answer={{ ...counts, data: counts.data && { bars: barsOf(counts.data.content, BUCKETS, counts.data.span, counts.data.minutes), minutes: counts.data.minutes } }}
+          answer={{ ...counts, data: counts.data && { bars: barsOf(counts.data.content, BUCKETS, counts.data.span, counts.data.minutes, gapsOf(losses.data?.content ?? [])), minutes: counts.data.minutes } }}
           series={BUCKETS}
           alarming="dropped"
           empty="No device sent anything in this time"
         />
       </Part>
-      <Part title="Losses" about="Without a number, events may be missing and nobody knows how many.">
+      <Part title="Losses" about="Without a number, events may be missing and nobody knows how many. The newest 1,000 of the chosen time are shown.">
         <DataTable
           name="losses"
           prefix="losses"

@@ -16,7 +16,7 @@ function Between({ from, to }: { from: string; to: string }) {
 }
 
 export function LossStrip() {
-  const { data } = useQuery({
+  const { data, isError, dataUpdatedAt, errorUpdatedAt } = useQuery({
     queryKey: ['losses-of-the-last-hour'],
     queryFn: ({ signal }) => {
       const now = Date.now()
@@ -24,22 +24,30 @@ export function LossStrip() {
     },
     refetchInterval: BETWEEN_LOOKS,
   })
-  if (!data?.length) return null
-  const { count, sources, span, gap, isUnowned } = sumUp(data)
+  const recent = data?.length ? data.filter(({ to }) => Date.parse(to) >= Math.max(dataUpdatedAt, errorUpdatedAt) - HOUR) : []
+  if (recent.length === 0) return isError ? <Notice action={null}>Faultline cannot say at the moment whether events were lost.</Notice> : null
+  const { count, sources, span, gap, gaps, isUnowned, isCut } = sumUp(recent)
   return (
     <Notice danger action={<Link to="/admin/intake">See details</Link>}>
       {span ? (
         <>
-          <Amount value={count} /> {count === 1 ? 'event' : 'events'} {sources > 0 ? `from ${String(sources)} ${sources === 1 ? 'source' : 'sources'} ` : ''}
+          {isCut ? 'At least ' : ''}
+          <Amount value={count} /> {count === 1 ? 'event' : 'events'} {sources > 0 ? `from ${isCut ? 'at least ' : ''}${String(sources)} ${sources === 1 ? 'source' : 'sources'} ` : ''}
           {count === 1 ? 'was' : 'were'} lost between <Between {...span} />.{' '}
         </>
       ) : null}
       {gap ? (
         <>
-          Events between <Between {...gap} /> may be missing. Number unknown.{' '}
+          {gaps === 1 ? 'Events between ' : `Faultline did not listen ${String(gaps)} times, for a while, between `}
+          <Between {...gap} />{gaps === 1 ? ' may be missing. Number unknown. ' : '. Events may be missing. Number unknown. '}
         </>
       ) : null}
-      {isUnowned ? 'Some events may have been lost before Faultline could tell whose they were.' : null}
+      {isUnowned ? 'Some events may have been lost before Faultline could tell whose they were. ' : null}
+      {isError ? (
+        <>
+          Known at <ClockTime at={new Date(dataUpdatedAt).toISOString()} />.
+        </>
+      ) : null}
     </Notice>
   )
 }

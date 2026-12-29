@@ -467,7 +467,7 @@ function Charts() {
     <>
       <PageHeader title="Charts" />
       <Case title="A storm in an hour">
-        <StackedBars label="Messages by what became of them" series={SERIES} bars={storm(60)} minutes={1} alarming="dropped" />
+        <StackedBars label="Messages by what became of them" series={SERIES} bars={storm(60).map((bar, place) => ({ ...bar, isUnsure: place > 48 && place < 52 }))} minutes={1} alarming="dropped" />
       </Case>
       <Case title="Nothing at all">
         <StackedBars label="Messages of a calm night" series={SERIES.slice(0, 1)} bars={storm(60).map(({ at }) => ({ at, values: {} }))} minutes={1} alarming="dropped" />
