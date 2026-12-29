@@ -47,8 +47,8 @@ Two more follow. Why they are separate: [ADR-002](docs/adr/002-services.md). Who
 
 ```
 scripts/sql.sh fault "select received_at, body from slice_event order by id desc limit 5"
-scripts/topic.sh intake.raw-event.v3 1
-scripts/topic.sh intake.raw-event.v3.dlt.fault-normaliser 5
+scripts/topic.sh intake.raw-event.v4 1
+scripts/topic.sh intake.raw-event.v4.dlt.fault-normaliser 5
 scripts/queue.sh list
 scripts/redis.sh --scan --pattern 'fl:sess:*'
 ```
@@ -82,7 +82,7 @@ cd e2e && npm ci --ignore-scripts && npx playwright install chromium && npm test
 ## Limits
 
 - The settings of an operator are stored and sent to every service. The features that follow them (SNMP, tickets, paging) are not built yet.
-- While Kafka is down, `intake` drops what arrives and logs how much it dropped. Lines that the system threw away before `intake` could read them are not in that number yet.
+- While Kafka is down, `intake` keeps what arrives on the disk, up to 1 GiB; beyond that it drops and records how much. Lines that the system threw away before `intake` could read them are not in that number yet.
 - Syslog over UDP has no login. Whoever can send from the address of a device can write in its name, so its events count as low trust. It is meant for a closed device network.
 - Syslog over TLS does not read lists of revoked certificates. A stolen certificate is shut out by taking its common name out of the event source.
 - Protection of the VES port against many slow connections ends at 200 connections and timeouts of 10 and 30 seconds. Put a proxy before it when strangers can reach it.

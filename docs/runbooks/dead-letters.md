@@ -9,7 +9,7 @@ Mostly nothing. One change or alarm is missing on a page. A service tried the me
 The dashboard Messaging shows the service and the reader. Events lie in `<topic>.dlt.<reader>` for 14 days, at most 1 GiB of them, jobs in `<queue>.dlq` without an end.
 
 ```
-scripts/topic.sh intake.raw-event.v3.dlt.fault-normaliser 5
+scripts/topic.sh intake.raw-event.v4.dlt.fault-normaliser 5
 scripts/queue.sh list
 docker compose -p faultline-oss logs --since 1h <service> | grep 'gave up\|cannot handle'
 ```
@@ -22,7 +22,7 @@ The header `dlt-reason` says what was wrong.
 2. Send the events of that time again. Nothing is done twice, because every reader remembers what it has done:
 
 ```
-scripts/replay.py intake.raw-event.v3.dlt.fault-normaliser 2027-01-16T09:00:00Z 2027-01-16T10:00:00Z
+scripts/replay.py intake.raw-event.v4.dlt.fault-normaliser 2027-01-16T09:00:00Z 2027-01-16T10:00:00Z
 ```
 
 It takes events of the last 7 days. There is no script for jobs: ask for the same work again on its page. An import that stands still for 15 minutes says so on the page Import; import the same file again, rows that are written stay as they are. Then empty the queue; this removes every job in it for good:

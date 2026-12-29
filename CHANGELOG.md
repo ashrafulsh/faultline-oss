@@ -42,6 +42,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - Devices can send syslog over TLS. A certificate of an authority that the operator has proven tells whose device it is, a connection is closed within seconds when its authority is removed, and an alert warns 14 days before a certificate ends.
 - Devices can send VES events over HTTPS, one or up to 100 at once. Faultline makes the login of each device and shows its password once. An event is confirmed only after Kafka has it, and one that comes again is not stored twice.
 - Every message of a device is counted once when it comes and once when it ends: published, folded, refused or lost. The numbers of each minute can be read for 35 days, and an alert fires when they do not balance. When a device sends more than 50 messages in a second, equal ones that follow each other become one event with a number.
+- While Kafka is away, events of devices wait on the disk, up to 1 GiB, and are sent in their order when it is back. INFORM and VES are answered as soon as the event is safe on the disk. What does not fit is recorded for its source and minute and announced as an event, and after each restart Faultline says from when to when messages may be missing.
 
 ### Changed
 
