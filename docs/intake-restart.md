@@ -2,7 +2,7 @@
 
 ## What people see
 
-A red strip on the pages of the operator: "Events between 10:02:10 and 10:02:31 may be missing. Number unknown." An alarm may be missing, or one that ended may still stand. The strip goes away an hour after the end of that time; the record stays under Administration, Intake.
+A red strip on the pages of the operator: "Events between 10:02:10 and 10:02:31 may be missing. Number unknown." An alarm may be missing, or one that ended may still stand. The strip goes away an hour after the end of that time; the record is kept for 35 days, and Administration, Intake shows those of the last 24 hours.
 
 ## How to confirm it
 

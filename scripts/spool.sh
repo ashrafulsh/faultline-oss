@@ -11,17 +11,25 @@ waiting() {
   awk '{ sum += $1 } END { printf "%d", sum }' <<<"$all"
 }
 
+places() {
+  scripts/sql.sh intake "select instance, lane, file, position from spool_position order by instance, lane" 2>/dev/null || true
+}
+
+cd "$root"
 left=$(waiting)
+place=$(places)
 least=$left
 moved=$SECONDS
 while [ "$left" -gt 0 ]; do
   [ $((SECONDS - moved)) -lt "${SPOOL_PATIENCE:-60}" ] \
-    || refuse "$left bytes of events wait and it does not get less: see whether Kafka runs, and docs/runbooks/spool-filling.md"
+    || refuse "$left bytes of events wait and none is delivered: see whether Kafka runs, and docs/runbooks/spool-filling.md"
   echo "$left bytes of events wait"
   sleep 5
   left=$(waiting)
-  if [ "$left" -lt "$least" ]; then
+  next=$(places)
+  if [ "$left" -lt "$least" ] || [ "$next" != "$place" ]; then
     least=$left
+    place=$next
     moved=$SECONDS
   fi
 done
