@@ -37,8 +37,8 @@ public class Accounts {
   private static final Duration KEPT = Duration.ofDays(35);
   private static final Duration MARGIN = Duration.ofSeconds(1);
   private static final Duration SHOWN = Duration.ofDays(1);
-  private static final UUID NOBODY = new UUID(0, 0);
-  private static final UUID SOCKET = new UUID(0, 1);
+  public static final UUID NOBODY = new UUID(0, 0);
+  public static final UUID SOCKET = new UUID(0, 1);
 
   private record Key(UUID source, Instant minute) {}
 

@@ -638,6 +638,42 @@ paths:
         "403": { $ref: "#/components/responses/NotPermitted" }
         "422": { $ref: "#/components/responses/NotPossible" }
         "503": { $ref: "#/components/responses/Away" }
+  /api/intake/v1/silent-sources:
+    get:
+      operationId: listSilentSources
+      tags: [Accounting]
+      summary: Devices of which nothing came for three intervals
+      description: At most 200, those that are silent the longest first
+      x-permission: alarm:read
+      responses:
+        "200":
+          description: Empty when every expected device speaks
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/SilentSource" } }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "503": { $ref: "#/components/responses/Away" }
+  /api/intake/v1/unowned-messages:
+    get:
+      operationId: listUnownedMessages
+      tags: [Accounting]
+      summary: Messages that belong to no operator, and the disk where events wait
+      x-permission: quarantine:manage
+      parameters:
+        - { name: from, in: query, required: true, description: The first moment, schema: { type: string, format: date-time } }
+        - { name: to, in: query, required: true, description: "The moment after the last, at most one day after the first", schema: { type: string, format: date-time } }
+      responses:
+        "200":
+          description: Oldest minute first; a minute without such messages is left out
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UnownedMessages" }
+        "400": { $ref: "#/components/responses/Refused" }
+        "401": { $ref: "#/components/responses/SignInFirst" }
+        "403": { $ref: "#/components/responses/NotPermitted" }
+        "422": { $ref: "#/components/responses/NotPossible" }
+        "503": { $ref: "#/components/responses/Away" }
   /api/intake/v1/sources/{id}/status:
     parameters:
       - $ref: "#/components/parameters/Id"
@@ -744,14 +780,46 @@ components:
   schemas:
     LossRecord:
       type: object
-      required: [id, sourceId, reason, from, to, count]
+      required: [id, sourceId, sourceName, reason, from, to, count]
       properties:
         id: { type: string, format: uuid }
         sourceId: { type: [string, "null"], format: uuid, description: Null when it may be any source }
+        sourceName: { type: [string, "null"], description: Null when it may be any source or the source is removed }
         reason: { type: string, enum: [QUEUE_FULL, LANE_LIMIT, SOCKET_DROP, SPOOL_FULL, SPOOL_CORRUPT, REFUSED_BY_KAFKA, RESTART_GAP] }
         from: { type: string, format: date-time }
         to: { type: string, format: date-time }
         count: { type: [integer, "null"], format: int64, description: "Null means unknown, never 0" }
+    SilentSource:
+      type: object
+      required: [sourceId, name, elementId, since, lastSeenAt]
+      properties:
+        sourceId: { type: string, format: uuid }
+        name: { type: string }
+        elementId: { type: [string, "null"], format: uuid }
+        since: { type: string, format: date-time, description: When it was called silent }
+        lastSeenAt: { type: [string, "null"], format: date-time, description: Null when nothing ever came }
+    UnownedMessages:
+      type: object
+      required: [spool, minutes]
+      properties:
+        spool: { $ref: "#/components/schemas/SpoolUse" }
+        minutes: { type: array, items: { $ref: "#/components/schemas/UnownedMinute" } }
+    SpoolUse:
+      type: object
+      description: The disk where events of all operators wait while Kafka is away
+      required: [bytes, mostBytes, lanes]
+      properties:
+        bytes: { type: integer, format: int64 }
+        mostBytes: { type: integer, format: int64 }
+        lanes: { type: integer, format: int32, description: Devices that send more than their share and wait in a lane of their own }
+    UnownedMinute:
+      type: object
+      required: [minute, unregistered, damaged, droppedByTheSystem]
+      properties:
+        minute: { type: string, format: date-time }
+        unregistered: { type: integer, format: int64, description: Messages of senders that nobody registered }
+        damaged: { type: integer, format: int64, description: Events that were damaged on the disk so that nobody can read whose they are }
+        droppedByTheSystem: { type: integer, format: int64, description: Datagrams that the system threw away before anybody read them }
     SourceStatus:
       type: object
       required: [sourceId, state, since, lastSeenAt]

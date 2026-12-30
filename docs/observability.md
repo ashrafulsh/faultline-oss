@@ -54,3 +54,5 @@ Rules are in `deploy/observability/alerts.yaml`. They show in Grafana under Aler
 | [intake-counts](runbooks/intake-counts.md) | a message of a device came in more than five minutes ago and was neither published, folded, refused nor counted as lost |
 | [spool-filling](runbooks/spool-filling.md) | more than 100 MiB of events wait on the disk of `intake` for a minute |
 | [intake-loss](runbooks/intake-loss.md) | a message that had come in was lost, or the system dropped one before it could be read |
+
+[Events may be missing after a restart](intake-restart.md) has no alert: each start of `intake` tells the operators by itself.

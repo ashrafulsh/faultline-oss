@@ -31,6 +31,7 @@
     <module>services/fault</module>
     <module>tools/simnet</module>
     <module>load/spikes</module>
+    <module>load/trapgen</module>
   </modules>
 
   <properties>

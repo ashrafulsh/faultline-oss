@@ -159,6 +159,28 @@ class JdbcSourceStateStore implements SourceStateStore {
 
   @Override
   @Transactional(readOnly = true)
+  public List<SourceState.Silent> silent(int most) {
+    return database
+        .sql(
+            """
+            select e.id, e.name, e.element_id, s.since, s.last_seen_at
+              from source_status s join event_source e on e.tenant_id = s.tenant_id and e.id = s.source_id
+             where s.state = 'SILENT' order by s.since, e.id limit ?
+            """)
+        .param(most)
+        .query(
+            (row, number) ->
+                new SourceState.Silent(
+                    row.getObject("id", UUID.class),
+                    row.getString("name"),
+                    row.getObject("element_id", UUID.class),
+                    Rows.moment(row, "since"),
+                    Rows.momentOrNull(row, "last_seen_at")))
+        .list();
+  }
+
+  @Override
+  @Transactional(readOnly = true)
   public Optional<SourceState> find(UUID source) {
     return database
         .sql(

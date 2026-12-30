@@ -1,12 +1,15 @@
 package dev.faultline.intake.adapter.out.jdbc;
 
 import dev.faultline.intake.application.AccountBook;
+import dev.faultline.intake.application.Accounts;
 import dev.faultline.intake.domain.Loss;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,9 +19,11 @@ import org.springframework.transaction.annotation.Transactional;
 class JdbcAccountBook implements AccountBook {
 
   private final JdbcClient database;
+  private final JdbcClient platform;
 
-  JdbcAccountBook(JdbcClient database) {
+  JdbcAccountBook(JdbcClient database, @Qualifier("platformDatabase") DataSource platformDatabase) {
     this.database = database;
+    platform = JdbcClient.create(platformDatabase);
   }
 
   @Override
@@ -52,13 +57,42 @@ class JdbcAccountBook implements AccountBook {
   }
 
   @Override
+  @Transactional(transactionManager = "platformTransactions", readOnly = true)
+  public List<Unowned> unowned(Instant from, Instant to) {
+    return platform
+        .sql(
+            """
+            select minute, sum(rejected) as unregistered,
+                   sum(dropped) filter (where source_id = :nobody) as damaged,
+                   sum(dropped) filter (where source_id = :socket) as thrown
+              from intake_account_minute
+             where minute >= :from and minute < :to and source_id in (:nobody, :socket)
+             group by minute order by minute limit 1440
+            """)
+        .param("from", Timestamp.from(from))
+        .param("to", Timestamp.from(to))
+        .param("nobody", Accounts.NOBODY)
+        .param("socket", Accounts.SOCKET)
+        .query(
+            (row, number) ->
+                new Unowned(
+                    Rows.moment(row, "minute"),
+                    row.getLong("unregistered"),
+                    row.getLong("damaged"),
+                    row.getLong("thrown")))
+        .list();
+  }
+
+  @Override
   public List<Lost> losses(Instant from, Instant to) {
     return database
         .sql(
             """
-            select id, source_id, reason, from_at, to_at, count from loss_record
-             where to_at >= :from and from_at < :to
-             order by to_at desc, id limit 1000
+            select l.id, l.source_id, s.name, l.reason, l.from_at, l.to_at, l.count
+              from loss_record l
+              left join event_source s on s.tenant_id = l.tenant_id and s.id = l.source_id
+             where l.to_at >= :from and l.from_at < :to
+             order by l.to_at desc, l.id limit 1000
             """)
         .param("from", Timestamp.from(from))
         .param("to", Timestamp.from(to))
@@ -67,6 +101,7 @@ class JdbcAccountBook implements AccountBook {
                 new Lost(
                     row.getObject("id", UUID.class),
                     row.getObject("source_id", UUID.class),
+                    row.getString("name"),
                     Loss.Reason.valueOf(row.getString("reason")),
                     Rows.moment(row, "from_at"),
                     Rows.moment(row, "to_at"),

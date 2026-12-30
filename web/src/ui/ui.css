@@ -164,6 +164,12 @@ body {
 .fl-notice > .anticon {
   color: var(--fl-warn);
 }
+.fl-notice-danger {
+  border-bottom: 2px solid var(--fl-danger);
+}
+.fl-notice-danger > .anticon {
+  color: var(--fl-danger);
+}
 .fl-notice > span:not(.anticon) {
   flex: 1 1 200px;
 }
@@ -761,4 +767,122 @@ section :is(.fl-table-tools, .fl-bones-rows .ant-skeleton) {
   .fl-map {
     height: max(320px, 55vh);
   }
+}
+.fl-ink-primary {
+  background: var(--fl-primary);
+}
+.fl-ink-primary-soft {
+  background: var(--fl-primary-soft);
+}
+.fl-ink-edge {
+  background: var(--fl-edge);
+}
+.fl-ink-warn {
+  background: var(--fl-warn);
+}
+.fl-ink-danger {
+  background: var(--fl-danger);
+}
+.fl-unsure {
+  outline: 1px dashed var(--fl-muted);
+  outline-offset: -1px;
+}
+.fl-verdict {
+  font-size: var(--fl-text-title);
+  font-weight: 600;
+}
+.fl-chart {
+  margin: 0;
+}
+.fl-chart-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fl-space-2);
+}
+.fl-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fl-space-1) var(--fl-space-5);
+  margin: 0 0 var(--fl-space-4);
+  padding: 0;
+  list-style: none;
+}
+.fl-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: var(--fl-space-1);
+}
+.fl-plot {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--fl-space-2);
+  color: var(--fl-muted);
+  font-size: var(--fl-text-small);
+}
+.fl-scale,
+.fl-span {
+  display: flex;
+  justify-content: space-between;
+}
+.fl-scale {
+  flex-direction: column;
+  text-align: right;
+  line-height: 1;
+}
+.fl-span {
+  grid-column: 2;
+}
+.fl-bars {
+  display: flex;
+  height: 220px;
+  position: relative;
+  border-top: 1px solid var(--fl-line);
+  border-bottom: 1px solid var(--fl-edge);
+}
+.fl-bars::before {
+  position: absolute;
+  top: 50%;
+  width: 100%;
+  border-top: 1px solid var(--fl-line);
+  content: '';
+}
+.fl-bar {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column-reverse;
+  gap: 1px;
+  min-width: 0;
+  padding: 0 1px;
+}
+.fl-bar > span {
+  flex: 0 0 auto;
+  min-height: 2px;
+}
+.fl-bar.fl-pointed {
+  background: var(--fl-line);
+}
+.fl-bar.fl-marked::after {
+  position: absolute;
+  bottom: -6px;
+  left: 0;
+  width: 100%;
+  height: 4px;
+  background: var(--fl-danger);
+  content: '';
+}
+.fl-gauge {
+  max-width: 480px;
+}
+.fl-gauge > [role='meter'] {
+  height: 8px;
+  margin-top: var(--fl-space-1);
+  background: var(--fl-line);
+}
+.fl-gauge > [role='meter'] > span {
+  display: block;
+  height: 100%;
 }

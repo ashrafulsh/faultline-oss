@@ -152,10 +152,19 @@ class SilentSourcesIT extends ListenerTest {
     assertThat(silent.get("lastSeenAt").asString()).isEqualTo(up.get("lastSeenAt").asString());
     assertThat(silent.get("lossSince").get("count").asInt()).isEqualTo(3);
     assertThat(status().get("state").asString()).isEqualTo("SILENT");
+    assertThat(admin(tenant).get("/api/intake/v1/silent-sources").body())
+        .singleElement()
+        .satisfies(
+            one -> {
+              assertThat(one.get("name").asString()).isEqualTo(host);
+              assertThat(one.get("lastSeenAt").asString())
+                  .isEqualTo(up.get("lastSeenAt").asString());
+            });
     assertThat(status().get("since").asString()).isEqualTo(silent.get("since").asString());
 
     speak();
     assertThat(next().get("state").asString()).isEqualTo("UP");
+    assertThat(admin(tenant).get("/api/intake/v1/silent-sources").body()).isEmpty();
   }
 
   @Test

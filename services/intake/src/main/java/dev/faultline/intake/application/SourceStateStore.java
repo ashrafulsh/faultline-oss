@@ -33,5 +33,7 @@ public interface SourceStateStore {
 
   Map<UUID, LossSince> losses(List<Change> changes);
 
+  List<SourceState.Silent> silent(int most);
+
   Optional<SourceState> find(UUID source);
 }

@@ -14,12 +14,14 @@ import {
   Flex,
   FormField,
   FormPage,
+  Gauge,
   IdText,
   Input,
   Notice,
   PageHeader,
   PartBoundary,
   SplitPage,
+  StackedBars,
   StateView,
   StatusTag,
   Tabs,
@@ -32,7 +34,9 @@ import {
   useAddress,
   When,
   type Area,
+  type Bar,
   type ListAnswer,
+  type Series,
 } from '../ui'
 import { ALARM_COLUMNS, ALARM_FILTERS, ALARM_STATES, ALARMS, MANY_ALARMS, RAISED_AT, WIDE_COLUMNS, type Alarm } from './alarms'
 
@@ -439,6 +443,48 @@ function Maps() {
   )
 }
 
+const SERIES: Series[] = [
+  { name: 'published', title: 'Delivered', ink: 'primary' },
+  { name: 'folded', title: 'Counted as repeats', ink: 'primary-soft' },
+  { name: 'spooled', title: 'Waiting on the disk', ink: 'warn' },
+  { name: 'rejected', title: 'Refused', ink: 'edge' },
+  { name: 'dropped', title: 'Lost', ink: 'danger' },
+]
+const STORM = 40
+
+function storm(length: number): Bar[] {
+  return Array.from({ length }, (_, place) => {
+    const isStorm = place >= STORM && place < STORM + 5
+    return {
+      at: new Date(Date.parse(RAISED_AT) + place * 60_000).toISOString(),
+      values: { published: 800 + ((place * 37) % 190), folded: isStorm ? 5_200 : (place * 7) % 60, spooled: isStorm ? 1_900 : 0, rejected: place % 9, dropped: place === STORM + 2 ? 12 : 0 },
+    }
+  })
+}
+
+function Charts() {
+  return (
+    <>
+      <PageHeader title="Charts" />
+      <Case title="A storm in an hour">
+        <StackedBars label="Messages by what became of them" series={SERIES} bars={storm(60).map((bar, place) => ({ ...bar, isUnsure: place > 48 && place < 52 }))} minutes={1} alarming="dropped" />
+      </Case>
+      <Case title="Nothing at all">
+        <StackedBars label="Messages of a calm night" series={SERIES.slice(0, 1)} bars={storm(60).map(({ at }) => ({ at, values: {} }))} minutes={1} alarming="dropped" />
+      </Case>
+      <Case title="A disk that fills">
+        <Gauge label="Half full" value={512} most={1024} text="512 MiB of 1,024 MiB used" />
+        <Gauge label="Nearly full" value={1000} most={1024} text="1,000 MiB of 1,024 MiB used" />
+      </Case>
+      <Case title="Something was lost">
+        <Notice danger action={<Button type="link">See details</Button>}>
+          1,204 events from 3 sources were lost between 10:02:10 and 10:03:31.
+        </Notice>
+      </Case>
+    </>
+  )
+}
+
 const PAGES: Record<string, { area: string; label: string; Page: () => ReactNode }> = {
   alarms: { area: 'Lists', label: 'Alarms', Page: AlarmList },
   'difficult-rows': { area: 'Lists', label: 'Difficult rows', Page: DifficultRows },
@@ -446,6 +492,7 @@ const PAGES: Record<string, { area: string; label: string; Page: () => ReactNode
   'wide-table': { area: 'Lists', label: 'Wide table', Page: WideTable },
   places: { area: 'Lists', label: 'Places', Page: Places },
   map: { area: 'Lists', label: 'Map', Page: Maps },
+  charts: { area: 'Values', label: 'Charts', Page: Charts },
   states: { area: 'Pages', label: 'Page states', Page: States },
   form: { area: 'Pages', label: 'Form', Page: Forms },
   files: { area: 'Pages', label: 'Files and tabs', Page: Files },

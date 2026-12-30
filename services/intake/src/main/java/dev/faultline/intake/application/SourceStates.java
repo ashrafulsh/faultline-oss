@@ -21,6 +21,8 @@ public class SourceStates {
 
   static final String TOPIC = "intake.source-status.v1";
 
+  private static final int MOST_SILENT = 200;
+
   private final SourceStateStore store;
   private final Outbox outbox;
 
@@ -61,6 +63,11 @@ public class SourceStates {
                             change.lastSeenAt(),
                             losses.get(change.source()))))
             .toList());
+  }
+
+  @Transactional(readOnly = true)
+  public List<SourceState.Silent> silent() {
+    return store.silent(MOST_SILENT);
   }
 
   @Transactional(readOnly = true)

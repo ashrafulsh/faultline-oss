@@ -3,6 +3,7 @@ package dev.faultline.intake.adapter.out.kafka;
 import dev.faultline.intake.application.Accounts;
 import dev.faultline.intake.application.IntakeCounts;
 import dev.faultline.intake.application.RunStore;
+import dev.faultline.intake.application.SpoolGauge;
 import dev.faultline.intake.application.SpoolPosition;
 import dev.faultline.intake.domain.SourceChannel;
 import dev.faultline.intake.domain.SourceEvent;
@@ -28,7 +29,7 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 
 @Component
-class Spools {
+class Spools implements SpoolGauge {
 
   static final int MOST_LANES = 32;
 
@@ -42,6 +43,7 @@ class Spools {
   private final Path folder;
   private final SpoolRoom room;
   private final SpoolRoom roomOfNoisySources;
+  private final long mostBytes;
   private final int perSecond;
   private final int vesPerSecond;
   private final Map<UUID, TokenBucket> quotas = new ConcurrentHashMap<>();
@@ -68,6 +70,7 @@ class Spools {
     this.folder = folder;
     room = new SpoolRoom(mostBytes, null);
     roomOfNoisySources = new SpoolRoom(mostBytes / 2, room);
+    this.mostBytes = mostBytes;
     this.perSecond = perSecond;
     this.vesPerSecond = vesPerSecond;
     metrics.gauge("faultline.intake.spool.bytes", room, SpoolRoom::used);
@@ -140,6 +143,11 @@ class Spools {
 
   private SpoolPosition positionOf(String lane) {
     return positions.getOrDefault(lane, SpoolPosition.START);
+  }
+
+  @Override
+  public Use use() {
+    return new Use(room.used(), mostBytes, (int) active());
   }
 
   private long active() {
