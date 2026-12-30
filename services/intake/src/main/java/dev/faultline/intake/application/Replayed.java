@@ -5,6 +5,7 @@ import dev.faultline.intake.domain.SourceEvent;
 import java.util.List;
 
 public record Replayed(
+    String lane,
     List<SourceEvent> published,
     List<SourceEvent> refused,
     List<Damaged> damaged,

@@ -31,6 +31,14 @@ public record UdpTable(List<Row> rows) {
     return ports.stream().allMatch(this::isEmptyAt);
   }
 
+  public boolean has(int port) {
+    return rows.stream().anyMatch(one -> one.port() == port);
+  }
+
+  public long dropsAt(int port) {
+    return rows.stream().filter(one -> one.port() == port).mapToLong(Row::drops).sum();
+  }
+
   private boolean isEmptyAt(int port) {
     List<Row> own = rows.stream().filter(one -> one.port() == port).toList();
     return !own.isEmpty() && own.stream().allMatch(one -> one.waiting() == 0);

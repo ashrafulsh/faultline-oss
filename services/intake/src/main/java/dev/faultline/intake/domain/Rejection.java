@@ -12,6 +12,7 @@ public enum Rejection {
   UNSUPPORTED_LEVEL,
   MALFORMED,
   UNREGISTERED,
+  UNREGISTERED_LIMIT,
   ADDRESS_MISMATCH;
 
   public String word() {

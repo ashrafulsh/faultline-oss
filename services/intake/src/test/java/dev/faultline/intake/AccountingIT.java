@@ -18,6 +18,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.IntStream;
 import javax.sql.DataSource;
@@ -244,7 +245,7 @@ class AccountingIT extends ListenerTest {
   }
 
   static Entry entry(List<AccountMinute> minutes) {
-    return new Entry(UUID.randomUUID(), MINUTE, MINUTE, minutes, List.of(), null);
+    return new Entry(UUID.randomUUID(), MINUTE, MINUTE, minutes, List.of(), Map.of(), List.of());
   }
 
   private static AccountMinute count(UUID tenant, UUID source, Instant minute) {

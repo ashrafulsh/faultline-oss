@@ -19,6 +19,11 @@ faultline:
   spool:
     folder: ${SPOOL_FOLDER:/data/spool}
     most-bytes: 1073741824
+  receive-buffer-bytes: 4194304
+  fair-share:
+    per-second: 500
+    ves-per-second: 200
+    unregistered-per-second: 100
   syslog:
     udp-port: 5514
     tls-port: 6514

@@ -13,6 +13,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.snmp4j.TransportStateReference;
@@ -42,6 +43,7 @@ class TrapUsm extends USM implements DeviceClocks {
   private final transient Map<EngineId, EngineLogin> known = new HashMap<>();
   private transient @Nullable EngineId ours;
   private transient @Nullable Attempt attempt;
+  private transient BooleanSupplier mayDiscover = () -> false;
 
   TrapUsm(Clock clock) {
     super(SnmpProtocols.known(), new OctetString(ownEngine()), 0);
@@ -133,8 +135,9 @@ class TrapUsm extends USM implements DeviceClocks {
     }
   }
 
-  void begin() {
+  void begin(BooleanSupplier mayDiscover) {
     attempt = null;
+    this.mayDiscover = mayDiscover;
   }
 
   @Nullable Attempt attempt() {
@@ -159,6 +162,16 @@ class TrapUsm extends USM implements DeviceClocks {
       throws IOException {
     UsmSecurityParameters message = (UsmSecurityParameters) securityParameters;
     OctetString engine = new OctetString(message.getAuthoritativeEngineID());
+    if (engine.length() == 0 && !mayDiscover.getAsBoolean()) {
+      attempt =
+          new Attempt(
+              engine,
+              new OctetString(message.getUserName()),
+              securityLevel,
+              message.getAuthoritativeEngineBoots(),
+              SnmpConstants.SNMPv3_USM_ERROR);
+      return SnmpConstants.SNMPv3_USM_ERROR;
+    }
     boolean isOld = isOlderThanTheWindow(engine, message);
     int status =
         super.processIncomingMsg(

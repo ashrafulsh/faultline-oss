@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "An event source fell silent, came back or is watched no longer",
+  "type": "object",
+  "required": ["sourceId", "tenantId", "elementId", "state", "since", "lastSeenAt", "lossSince"],
+  "properties": {
+    "sourceId": { "type": "string", "format": "uuid" },
+    "tenantId": { "type": "string", "format": "uuid" },
+    "elementId": { "type": ["string", "null"], "format": "uuid", "description": "The network element the source belongs to" },
+    "state": { "enum": ["UP", "SILENT", "UNKNOWN"], "description": "SILENT: nothing came for three intervals. UNKNOWN: switched off, removed or without an interval" },
+    "since": { "type": "string", "format": "date-time" },
+    "lastSeenAt": { "type": ["string", "null"], "format": "date-time", "description": "Empty when nothing ever came" },
+    "lossSince": {
+      "type": ["object", "null"],
+      "description": "What was lost or may be missing since the last event for SILENT, during the silence for UP; an empty count means unknown",
+      "required": ["count", "from", "to"],
+      "properties": {
+        "count": { "type": ["integer", "null"], "minimum": 1 },
+        "from": { "type": "string", "format": "date-time" },
+        "to": { "type": "string", "format": "date-time" }
+      }
+    }
+  }
+}

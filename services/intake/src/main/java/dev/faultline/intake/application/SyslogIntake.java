@@ -32,6 +32,7 @@ public class SyslogIntake {
   private final LiveRegistry sources;
   private final Arrivals arrivals;
   private final Quarantine quarantine;
+  private final Strangers strangers;
   private final IntakeCounts counts;
   private final Accounts accounts;
 
@@ -39,11 +40,13 @@ public class SyslogIntake {
       LiveRegistry sources,
       Arrivals arrivals,
       Quarantine quarantine,
+      Strangers strangers,
       IntakeCounts counts,
       Accounts accounts) {
     this.sources = sources;
     this.arrivals = arrivals;
     this.quarantine = quarantine;
+    this.strangers = strangers;
     this.counts = counts;
     this.accounts = accounts;
   }
@@ -105,8 +108,12 @@ public class SyslogIntake {
       Rejection reason,
       byte[] bytes,
       int length) {
-    counts.rejected(reason);
     accounts.rejected(null);
+    if (!strangers.mayCome()) {
+      counts.rejected(Rejection.UNREGISTERED_LIMIT);
+      return;
+    }
+    counts.rejected(reason);
     quarantine.put(
         address,
         channel,

@@ -30,16 +30,16 @@ class SpoolLane implements AutoCloseable {
 
   private final Path folder;
   private final long fileBytes;
-  private final long mostBytes;
+  private final SpoolRoom room;
   private final TreeMap<Long, Long> files = new TreeMap<>();
   private FileChannel tail;
   private long written;
   private long bytes;
 
-  SpoolLane(Path folder, long fileBytes, long mostBytes, SpoolPosition stored) throws IOException {
+  SpoolLane(Path folder, long fileBytes, SpoolRoom room, SpoolPosition stored) throws IOException {
     this.folder = Files.createDirectories(folder);
     this.fileBytes = fileBytes;
-    this.mostBytes = mostBytes;
+    this.room = room;
     try (DirectoryStream<Path> found = Files.newDirectoryStream(folder, "*" + ENDING)) {
       for (Path one : found) {
         String name = one.getFileName().toString();
@@ -54,6 +54,7 @@ class SpoolLane implements AutoCloseable {
     files.put(last, written);
     tail = open(last);
     bytes = files.values().stream().mapToLong(Long::longValue).sum();
+    room.holdsAlready(bytes);
   }
 
   static String name(long file) {
@@ -62,17 +63,21 @@ class SpoolLane implements AutoCloseable {
 
   synchronized boolean append(byte[] event) throws IOException {
     int size = HEAD + event.length;
-    if (event.length == 0 || event.length > LONGEST || bytes + size > mostBytes) {
+    if (event.length == 0 || event.length > LONGEST) {
       return false;
     }
     if (written >= fileBytes && written == files.lastEntry().getValue()) {
       beginFile();
+    }
+    if (!room.take(size)) {
+      return false;
     }
     ByteBuffer record = ByteBuffer.allocate(size);
     record.putInt(event.length).putInt(sum(event, 0, event.length)).put(event).flip();
     try {
       write(tail, record);
     } catch (IOException noRoom) {
+      room.giveBack(size);
       cutTo(written);
       throw noRoom;
     }
@@ -89,7 +94,7 @@ class SpoolLane implements AutoCloseable {
     try {
       force(tail);
     } catch (IOException broken) {
-      bytes -= written - synced;
+      forget(written - synced);
       written = synced;
       cutTo(synced);
       throw broken;
@@ -138,6 +143,10 @@ class SpoolLane implements AutoCloseable {
     return files.containsKey(position.file()) ? all - position.offset() : all;
   }
 
+  synchronized boolean isReadTo(SpoolPosition position) {
+    return left(position) == 0 && written == files.lastEntry().getValue();
+  }
+
   synchronized void removeBefore(SpoolPosition position) throws IOException {
     if (unread(position) == null && written > 0 && written == files.lastEntry().getValue()) {
       beginFile();
@@ -147,8 +156,13 @@ class SpoolLane implements AutoCloseable {
     for (Map.Entry<Long, Long> old : new TreeMap<>(files.headMap(oldest)).entrySet()) {
       Files.deleteIfExists(folder.resolve(name(old.getKey())));
       files.remove(old.getKey());
-      bytes -= old.getValue();
+      forget(old.getValue());
     }
+  }
+
+  private void forget(long gone) {
+    bytes -= gone;
+    room.giveBack(gone);
   }
 
   synchronized long bytes() {
@@ -157,8 +171,24 @@ class SpoolLane implements AutoCloseable {
 
   @Override
   public synchronized void close() throws IOException {
-    sync();
-    tail.close();
+    if (!tail.isOpen()) {
+      return;
+    }
+    try {
+      sync();
+    } finally {
+      tail.close();
+      forget(bytes);
+    }
+  }
+
+  synchronized void delete() throws IOException {
+    close();
+    for (long file : files.keySet()) {
+      Files.deleteIfExists(folder.resolve(name(file)));
+    }
+    files.clear();
+    Files.deleteIfExists(folder);
   }
 
   private @Nullable SpoolPosition unread(SpoolPosition position) {

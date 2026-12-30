@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -34,6 +35,12 @@ final class IntakeProcess {
   private Process process;
 
   IntakeProcess(ConfigurableEnvironment environment, DataSource platformLogin) throws IOException {
+    this(environment, platformLogin, Map.of());
+  }
+
+  IntakeProcess(
+      ConfigurableEnvironment environment, DataSource platformLogin, Map<String, String> more)
+      throws IOException {
     runs = JdbcClient.create(platformLogin);
     Properties settings = new Properties();
     EnumerablePropertySource<?> ofTheTest =
@@ -46,6 +53,7 @@ final class IntakeProcess {
     settings.setProperty("faultline.snmp.trap-port", Integer.toString(trapPort));
     settings.setProperty("faultline.syslog.udp-port", Integer.toString(syslogPort));
     settings.setProperty("faultline.spool.folder", folder.resolve("spool").toString());
+    settings.putAll(more);
     try (OutputStream file = Files.newOutputStream(folder.resolve("test.properties"))) {
       settings.store(file, null);
     }
@@ -53,6 +61,25 @@ final class IntakeProcess {
 
   void start() throws IOException {
     int before = begun();
+    launch();
+    await()
+        .atMost(Duration.ofSeconds(60))
+        .pollInterval(Duration.ofMillis(100))
+        .until(
+            () -> {
+              assertThat(process.isAlive()).as("see " + log()).isTrue();
+              return begun() > before;
+            });
+  }
+
+  String startThatFails() throws IOException, InterruptedException {
+    launch();
+    assertThat(process.waitFor(60, TimeUnit.SECONDS)).as("see " + log()).isTrue();
+    assertThat(process.exitValue()).isNotZero();
+    return said();
+  }
+
+  private void launch() throws IOException {
     process =
         new ProcessBuilder(
                 List.of(
@@ -67,14 +94,14 @@ final class IntakeProcess {
             .redirectErrorStream(true)
             .redirectOutput(ProcessBuilder.Redirect.appendTo(log().toFile()))
             .start();
-    await()
-        .atMost(Duration.ofSeconds(60))
-        .pollInterval(Duration.ofMillis(100))
-        .until(
-            () -> {
-              assertThat(process.isAlive()).as("see " + log()).isTrue();
-              return begun() > before;
-            });
+  }
+
+  boolean isAlive() {
+    return process.isAlive();
+  }
+
+  String said() throws IOException {
+    return Files.readString(log());
   }
 
   void kill() throws InterruptedException {
@@ -82,7 +109,15 @@ final class IntakeProcess {
   }
 
   void hold() throws IOException, InterruptedException {
-    new ProcessBuilder("kill", "-STOP", Long.toString(process.pid())).start().waitFor();
+    signal("-STOP");
+  }
+
+  void goOn() throws IOException, InterruptedException {
+    signal("-CONT");
+  }
+
+  private void signal(String which) throws IOException, InterruptedException {
+    new ProcessBuilder("kill", which, Long.toString(process.pid())).start().waitFor();
   }
 
   void endGracefully(Duration longest) throws InterruptedException {

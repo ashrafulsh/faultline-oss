@@ -169,7 +169,14 @@ class VesIntakeTest {
     IntakeCounts counts = new IntakeCounts(metrics);
     return new VesIntake(
         sources,
-        new Arrivals(publisher, mock(SeenUsers.class), traffic, counts, accounts, clock),
+        new Arrivals(
+            publisher,
+            mock(SeenUsers.class),
+            traffic,
+            mock(SourceWatch.class),
+            counts,
+            accounts,
+            clock),
         traffic,
         new WrongSecrets(clock),
         new VesRepeats(clock),

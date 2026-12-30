@@ -96,6 +96,6 @@ One event goes to `/eventListener/v7`, 1 to 100 events in one request to `/event
 | Its host name is registered at another address | Compare the address in the quarantine with the source. Behind NAT the address changes |
 | No switched-on source has its host name and address | Compare the host name with the source, see whether the source is switched off, or see whether the address still lies in the ranges of the operator |
 | No switched-on source has the name in its certificate | Compare the common name with the source, capital letters too, and see whether the source is switched off |
-| Nothing at all | The line did not reach `intake`: look at the route, the port and the firewall. With TLS the certificate may be refused: it has to be valid now, signed by a proven authority, with one common name, an RSA key of at least 2,048 bits or a curve of at least 256, and no SHA-1 |
+| Nothing at all | The line did not reach `intake`: look at the route, the port and the firewall. While unknown senders together send more than 100 messages in a second, the rest of theirs is only counted. With TLS the certificate may be refused: it has to be valid now, signed by a proven authority, with one common name, an RSA key of at least 2,048 bits or a curve of at least 256, and no SHA-1 |
 
 The operator does not see the quarantine, and a wrong address is not shown at the source: ask the platform administrator.

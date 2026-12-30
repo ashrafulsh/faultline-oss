@@ -2,6 +2,7 @@ package dev.faultline.intake.adapter.in.snmp;
 
 import dev.faultline.intake.adapter.in.snmp.TrapUsm.Attempt;
 import dev.faultline.intake.application.EventPublisher.Receipt;
+import dev.faultline.intake.application.FairRoom;
 import dev.faultline.intake.application.LiveRegistry;
 import dev.faultline.intake.application.OwnEngineStore;
 import dev.faultline.intake.application.Quiet;
@@ -52,7 +53,6 @@ import org.springframework.stereotype.Component;
 public class TrapListener implements SmartLifecycle, CommandResponder {
 
   private static final Logger LOG = LoggerFactory.getLogger(TrapListener.class);
-  private static final int RECEIVE_BUFFER = 4 * 1024 * 1024;
   private static final int LONGEST_USER = 32;
   private static final int HEAP_FOR_A_BYTE = 16;
 
@@ -64,11 +64,13 @@ public class TrapListener implements SmartLifecycle, CommandResponder {
   private final OwnEngineStore engines;
   private final String instance;
   private final int port;
+  private final int receiveBuffer;
   private final AtomicInteger buffer;
   private MessageDispatcherImpl dispatcher = new MessageDispatcherImpl();
   private TrapModel model;
   private Registry registry = Registry.EMPTY;
   private volatile @Nullable TrapSocket socket;
+  private volatile FairRoom room;
   private boolean isDecoded;
   private boolean isAnswered;
   private boolean isMisplaced;
@@ -81,7 +83,8 @@ public class TrapListener implements SmartLifecycle, CommandResponder {
       OwnEngineStore engines,
       MeterRegistry metrics,
       @Value("${faultline.snmp.instance}") String instance,
-      @Value("${faultline.snmp.trap-port}") int port) {
+      @Value("${faultline.snmp.trap-port}") int port,
+      @Value("${faultline.receive-buffer-bytes}") int receiveBuffer) {
     this.sources = sources;
     this.intake = intake;
     this.queues = queues;
@@ -89,6 +92,7 @@ public class TrapListener implements SmartLifecycle, CommandResponder {
     this.engines = engines;
     this.instance = instance;
     this.port = port;
+    this.receiveBuffer = receiveBuffer;
     model = new TrapModel(trapUsm);
     buffer = metrics.gauge("faultline.intake.socket.buffer.bytes", new AtomicInteger());
   }
@@ -110,17 +114,19 @@ public class TrapListener implements SmartLifecycle, CommandResponder {
       opened.addTransportListener(dispatcher);
       dispatcher.addTransportMapping(opened);
       buffer.set(opened.widen());
+      room = new FairRoom("traps");
+      room.open();
       opened.listen();
       socket = opened;
-      queues.watch(port());
+      queues.watch(port(), room);
     } catch (IOException taken) {
       throw new UncheckedIOException("cannot listen for traps on port " + port, taken);
     }
-    if (buffer.get() < RECEIVE_BUFFER) {
+    if (buffer.get() < receiveBuffer) {
       LOG.warn(
           "the socket for traps got a buffer of {} bytes, not {}: raise net.core.rmem_max",
           buffer.get(),
-          RECEIVE_BUFFER);
+          receiveBuffer);
     }
   }
 
@@ -134,6 +140,7 @@ public class TrapListener implements SmartLifecycle, CommandResponder {
   @Override
   public void stop() {
     quiet.await();
+    room.close();
     TrapSocket open;
     synchronized (trapUsm) {
       open = socket;
@@ -159,10 +166,9 @@ public class TrapListener implements SmartLifecycle, CommandResponder {
   }
 
   private void receive(UdpAddress sender, ByteBuffer message, Runnable decode) {
-    quiet.heard();
     ByteBuffer copy = message.duplicate();
     synchronized (trapUsm) {
-      trapUsm.begin();
+      trapUsm.begin(intake::mayDiscover);
       model.begin();
       isDecoded = false;
       isAnswered = false;
@@ -270,7 +276,10 @@ public class TrapListener implements SmartLifecycle, CommandResponder {
       intake.rejected(Rejection.MALFORMED, Optional.empty());
       return;
     }
-    if (attempt.engine().length() == 0 || isClockOfOurs(attempt)) {
+    if (attempt.engine().length() == 0) {
+      return;
+    }
+    if (isClockOfOurs(attempt)) {
       intake.discovery();
       return;
     }
@@ -331,15 +340,20 @@ public class TrapListener implements SmartLifecycle, CommandResponder {
     }
 
     int widen() throws SocketException {
-      setReceiveBufferSize(RECEIVE_BUFFER);
-      socket.setReceiveBufferSize(RECEIVE_BUFFER);
+      setReceiveBufferSize(receiveBuffer);
+      socket.setReceiveBufferSize(receiveBuffer);
       return socket.getReceiveBufferSize();
     }
 
     @Override
     protected void fireProcessMessage(
         UdpAddress sender, ByteBuffer message, TransportStateReference reference) {
-      receive(sender, message, () -> super.fireProcessMessage(sender, message, reference));
+      quiet.heard();
+      ByteBuffer kept = ByteBuffer.allocate(message.remaining()).put(message).flip();
+      room.offer(
+          sender.getInetAddress(),
+          kept.remaining(),
+          () -> receive(sender, kept, () -> super.fireProcessMessage(sender, kept, reference)));
     }
   }
 }

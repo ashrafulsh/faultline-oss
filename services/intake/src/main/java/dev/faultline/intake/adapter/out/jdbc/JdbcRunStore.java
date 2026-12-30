@@ -4,6 +4,8 @@ import dev.faultline.intake.application.RunStore;
 import dev.faultline.intake.application.SpoolPosition;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -23,13 +25,18 @@ class JdbcRunStore implements RunStore {
 
   @Override
   @Transactional(transactionManager = "platformTransactions", readOnly = true)
-  public SpoolPosition position(String instance) {
-    return database
-        .sql("select file, position from spool_position where instance = ? and lane = 'common'")
+  public Map<String, SpoolPosition> positions(String instance) {
+    Map<String, SpoolPosition> perLane = new HashMap<>();
+    database
+        .sql("select lane, file, position from spool_position where instance = ?")
         .param(instance)
-        .query((row, number) -> new SpoolPosition(row.getLong("file"), row.getLong("position")))
-        .optional()
-        .orElse(SpoolPosition.START);
+        .query(
+            row -> {
+              perLane.put(
+                  row.getString("lane"),
+                  new SpoolPosition(row.getLong("file"), row.getLong("position")));
+            });
+    return perLane;
   }
 
   @Override

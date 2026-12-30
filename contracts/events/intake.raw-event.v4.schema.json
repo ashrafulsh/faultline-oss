@@ -264,7 +264,7 @@
         },
         "reason": {
           "type": "string",
-          "description": "QUEUE_FULL, SPOOL_FULL, SPOOL_CORRUPT or REFUSED_BY_KAFKA"
+          "description": "QUEUE_FULL, LANE_LIMIT, SPOOL_FULL, SPOOL_CORRUPT or REFUSED_BY_KAFKA"
         },
         "count": {
           "type": "integer",

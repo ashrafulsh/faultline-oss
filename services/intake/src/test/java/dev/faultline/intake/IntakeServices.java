@@ -12,6 +12,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import org.springframework.boot.test.util.TestPropertyValues;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.core.env.PropertySource;
+import org.springframework.test.context.support.TestPropertySourceUtils;
 
 public final class IntakeServices extends LocalServices {
 
@@ -34,7 +36,23 @@ public final class IntakeServices extends LocalServices {
             "intake_syslog_certificate=" + SERVER.certificate(),
             "intake_syslog_key=" + SERVER.key())
         .applyTo(context);
+    if (!isSetByTheTest(context, "faultline.fair-share.per-second")) {
+      TestPropertyValues.of(
+              "faultline.fair-share.per-second=100000",
+              "faultline.fair-share.ves-per-second=100000",
+              "faultline.fair-share.unregistered-per-second=100000")
+          .applyTo(context);
+    }
     super.initialize(context);
+  }
+
+  private static boolean isSetByTheTest(ConfigurableApplicationContext context, String name) {
+    PropertySource<?> ofTheTest =
+        context
+            .getEnvironment()
+            .getPropertySources()
+            .get(TestPropertySourceUtils.INLINED_PROPERTIES_PROPERTY_SOURCE_NAME);
+    return ofTheTest != null && ofTheTest.containsProperty(name);
   }
 
   private static Path spoolFolder() {

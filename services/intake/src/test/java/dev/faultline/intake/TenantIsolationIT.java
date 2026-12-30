@@ -8,6 +8,7 @@ import dev.faultline.intake.application.ClockStore.Heard;
 import dev.faultline.intake.application.KeyStore;
 import dev.faultline.intake.application.KeyStore.Made;
 import dev.faultline.intake.application.Profiles;
+import dev.faultline.intake.application.SourceStateStore;
 import dev.faultline.intake.application.SourceStore.Element;
 import dev.faultline.intake.application.Sources;
 import dev.faultline.intake.domain.AccountMinute;
@@ -39,6 +40,7 @@ import org.springframework.transaction.support.TransactionOperations;
 class TenantIsolationIT extends TenantIsolation {
 
   @Autowired private AccountStore accounts;
+  @Autowired private SourceStateStore states;
   @Autowired private Profiles profiles;
   @Autowired private Sources sources;
   @Autowired private AddressRanges ranges;
@@ -119,7 +121,9 @@ class TenantIsolationIT extends TenantIsolation {
                           Instant.EPOCH,
                           Instant.EPOCH,
                           1)),
-                  null));
+                  Map.of(),
+                  List.of()));
+          states.heard(List.of(new SourceStateStore.Heard(source, tenant, Instant.now(), false)));
           transactions.executeWithoutResult(begun -> writeSharedRows(tenant));
         });
   }

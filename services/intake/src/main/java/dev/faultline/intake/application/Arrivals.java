@@ -36,11 +36,19 @@ class Arrivals implements SmartLifecycle {
       boolean truncated,
       @Nullable Snmp snmp,
       @Nullable Syslog syslog,
-      @Nullable Map<String, Object> ves) {}
+      @Nullable Map<String, Object> ves) {
+
+    boolean isHeartbeat() {
+      return ves != null
+          && ves.get("commonEventHeader") instanceof Map<?, ?> header
+          && "heartbeat".equals(header.get("domain"));
+    }
+  }
 
   private final EventPublisher publisher;
   private final SeenUsers users;
   private final SourceTraffic traffic;
+  private final SourceWatch watch;
   private final IntakeCounts counts;
   private final Accounts accounts;
   private final Clock clock;
@@ -51,12 +59,14 @@ class Arrivals implements SmartLifecycle {
       EventPublisher publisher,
       SeenUsers users,
       SourceTraffic traffic,
+      SourceWatch watch,
       IntakeCounts counts,
       Accounts accounts,
       Clock clock) {
     this.publisher = publisher;
     this.users = users;
     this.traffic = traffic;
+    this.watch = watch;
     this.counts = counts;
     this.accounts = accounts;
     this.clock = clock;
@@ -75,6 +85,7 @@ class Arrivals implements SmartLifecycle {
       Receipt receipt) {
     users.heard(sender);
     traffic.heard(sender.source());
+    watch.heard(sender, now, content.isHeartbeat());
     counts.received(channel.name());
     accounts.received(sender, now);
     SourceEvent event =

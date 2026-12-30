@@ -44,7 +44,7 @@ class SpoolLaneTest {
       append(lane, events);
       half = behind(lane, 40);
     }
-    try (SpoolLane lane = new SpoolLane(folder, 1_000, MANY, half)) {
+    try (SpoolLane lane = new SpoolLane(folder, 1_000, room(MANY), half)) {
       append(lane, List.of("later"));
 
       List<String> rest = all(lane, half);
@@ -93,7 +93,7 @@ class SpoolLaneTest {
   @Test
   void aFolderThatWasEmptiedStartsBehindTheStoredPosition() throws IOException {
     SpoolPosition stored = new SpoolPosition(7, 900);
-    try (SpoolLane lane = new SpoolLane(folder, 1_000, MANY, stored)) {
+    try (SpoolLane lane = new SpoolLane(folder, 1_000, room(MANY), stored)) {
       append(lane, List.of("new"));
 
       assertThat(all(lane, stored)).containsExactly("new");
@@ -265,7 +265,7 @@ class SpoolLaneTest {
   void aFailedSyncTakesItsEventsBackAndNoOthers() throws IOException {
     boolean[] isBroken = {false};
     try (SpoolLane lane =
-        new SpoolLane(folder, MANY, MANY, SpoolPosition.START) {
+        new SpoolLane(folder, MANY, room(MANY), SpoolPosition.START) {
           @Override
           void force(FileChannel file) throws IOException {
             if (isBroken[0]) {
@@ -291,8 +291,9 @@ class SpoolLaneTest {
   @Test
   void anEventThatWasWrittenInPartLeavesNothingBehind() throws IOException {
     boolean[] isFull = {false};
+    SpoolRoom room = room(MANY);
     try (SpoolLane lane =
-        new SpoolLane(folder, MANY, MANY, SpoolPosition.START) {
+        new SpoolLane(folder, MANY, room, SpoolPosition.START) {
           @Override
           void write(FileChannel file, ByteBuffer record) throws IOException {
             if (isFull[0]) {
@@ -308,6 +309,7 @@ class SpoolLaneTest {
       assertThatThrownBy(() -> lane.append(bytes("does not fit"))).isInstanceOf(IOException.class);
 
       isFull[0] = false;
+      assertThat(room.used()).isEqualTo(lane.bytes());
       append(lane, List.of("later"));
       assertThat(all(lane, SpoolPosition.START)).containsExactly("first", "later");
     }
@@ -325,7 +327,7 @@ class SpoolLaneTest {
   }
 
   private SpoolLane lane(long fileBytes, long mostBytes) throws IOException {
-    return new SpoolLane(folder, fileBytes, mostBytes, SpoolPosition.START);
+    return new SpoolLane(folder, fileBytes, room(mostBytes), SpoolPosition.START);
   }
 
   private List<Path> files() throws IOException {
@@ -382,5 +384,45 @@ class SpoolLaneTest {
 
   private static byte[] bytes(String text) {
     return text.getBytes(StandardCharsets.UTF_8);
+  }
+
+  private static SpoolRoom room(long most) {
+    return new SpoolRoom(most, null);
+  }
+
+  @Test
+  void lanesShareTheirRoomAndLeaveTheRestToOthers() throws IOException {
+    SpoolRoom all = new SpoolRoom(1_000, null);
+    SpoolRoom some = new SpoolRoom(500, all);
+    try (SpoolLane one = new SpoolLane(folder.resolve("one"), MANY, some, SpoolPosition.START);
+        SpoolLane two = new SpoolLane(folder.resolve("two"), MANY, some, SpoolPosition.START);
+        SpoolLane common = new SpoolLane(folder, MANY, all, SpoolPosition.START)) {
+      byte[] event = new byte[300 - SpoolLane.HEAD];
+      assertThat(one.append(event)).isTrue();
+      assertThat(two.append(event)).isFalse();
+      assertThat(common.append(event)).isTrue();
+      assertThat(common.append(event)).isTrue();
+      assertThat(common.append(event)).isFalse();
+      one.delete();
+      assertThat(all.used()).isEqualTo(600);
+      assertThat(two.append(event)).isTrue();
+    }
+    assertThat(all.used()).isZero();
+    assertThat(folder.resolve("one")).doesNotExist();
+  }
+
+  @Test
+  void aDeletedLaneGoesOnBehindItsStoredPosition() throws IOException {
+    SpoolPosition end;
+    try (SpoolLane lane = lane(MANY, MANY)) {
+      append(lane, events(3));
+      end = lane.read(SpoolPosition.START, 3).next();
+      lane.delete();
+    }
+    try (SpoolLane lane = new SpoolLane(folder, MANY, room(MANY), end)) {
+      append(lane, List.of("later"));
+
+      assertThat(all(lane, end)).containsExactly("later");
+    }
   }
 }

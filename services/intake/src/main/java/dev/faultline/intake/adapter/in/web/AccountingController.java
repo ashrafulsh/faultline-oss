@@ -3,9 +3,12 @@ package dev.faultline.intake.adapter.in.web;
 import dev.faultline.intake.adapter.in.web.generated.AccountingApi;
 import dev.faultline.intake.adapter.in.web.generated.AccountingMinute;
 import dev.faultline.intake.adapter.in.web.generated.LossRecord;
+import dev.faultline.intake.adapter.in.web.generated.SourceStatus;
 import dev.faultline.intake.application.AccountBook;
 import dev.faultline.intake.application.AccountBook.Line;
 import dev.faultline.intake.application.AccountBook.Lost;
+import dev.faultline.intake.application.SourceStates;
+import dev.faultline.intake.domain.SourceState;
 import dev.faultline.platform.identity.Permission;
 import dev.faultline.platform.identity.RequiresPermission;
 import dev.faultline.platform.web.Problems;
@@ -25,9 +28,11 @@ class AccountingController implements AccountingApi {
   private static final Instant LATEST = Instant.parse("9999-12-31T00:00:00Z");
 
   private final AccountBook book;
+  private final SourceStates states;
 
-  AccountingController(AccountBook book) {
+  AccountingController(AccountBook book, SourceStates states) {
     this.book = book;
+    this.states = states;
   }
 
   @Override
@@ -45,6 +50,18 @@ class AccountingController implements AccountingApi {
     checkRange(from, to);
     return ResponseEntity.ok(
         book.losses(from, to).stream().map(AccountingController::shown).toList());
+  }
+
+  @Override
+  @RequiresPermission(Permission.ALARM_READ)
+  public ResponseEntity<SourceStatus> getSourceStatus(UUID id) {
+    SourceState state = states.of(id);
+    return ResponseEntity.ok(
+        new SourceStatus(
+            state.source(),
+            SourceStatus.StateEnum.valueOf(state.state().name()),
+            state.since(),
+            state.lastSeenAt()));
   }
 
   private static void checkRange(Instant from, Instant to) {

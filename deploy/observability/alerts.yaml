@@ -258,7 +258,7 @@ groups:
               refId: value
               instant: true
               expr: >-
-                sum(increase(faultline_intake_lost_total[10m]))
+                sum(increase(faultline_intake_lost_total[10m])) + sum(increase(faultline_intake_socket_dropped_total[10m]))
           - refId: over
             datasourceUid: __expr__
             model: { refId: over, type: threshold, expression: value, conditions: [{ evaluator: { type: gt, params: [0] } }] }

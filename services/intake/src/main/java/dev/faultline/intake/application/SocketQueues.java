@@ -4,7 +4,9 @@ import java.time.Instant;
 
 public interface SocketQueues {
 
-  void watch(int port);
+  void watch(int port, FairRoom room);
 
   Instant emptyAt();
+
+  long drops();
 }
