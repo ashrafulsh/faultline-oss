@@ -40,7 +40,7 @@
     <spring-cloud.version>2026.0.1</spring-cloud.version>
     <datasource-micrometer.version>2.3.1</datasource-micrometer.version>
     <lz4.version>1.16.0</lz4.version>
-    <snappy.version>1.1.10.12</snappy.version>
+    <snappy.version>1.1.10.13</snappy.version>
     <snmp4j.version>3.13.2</snmp4j.version>
     <json-schema-validator.version>3.0.9</json-schema-validator.version>
     <archunit.version>1.5.1</archunit.version>
